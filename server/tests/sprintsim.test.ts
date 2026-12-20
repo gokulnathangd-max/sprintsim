@@ -1,0 +1,406 @@
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import http from 'node:http';
+import { setDbForTesting } from '../src/db.ts';
+import { createApp } from '../src/index.ts';
+
+class CookieClient {
+  private cookies = new Map<string, string>();
+  private baseUrl: string;
+
+  constructor(baseUrl: string) {
+    this.baseUrl = baseUrl;
+  }
+
+  async request(method: string, path: string, body?: unknown): Promise<{ status: number; data: any }> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (this.cookies.size > 0) {
+      headers['Cookie'] = Array.from(this.cookies.entries())
+        .map(([k, v]) => `${k}=${v}`)
+        .join('; ');
+    }
+
+    const res = await fetch(`${this.baseUrl}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+
+    const setCookie = res.headers.getSetCookie?.() || [];
+    for (const raw of setCookie) {
+      const [pair] = raw.split(';');
+      const eqIdx = pair.indexOf('=');
+      if (eqIdx > 0) {
+        const k = pair.slice(0, eqIdx).trim();
+        const v = pair.slice(eqIdx + 1).trim();
+        if (v === '') this.cookies.delete(k);
+        else this.cookies.set(k, v);
+      }
+    }
+
+    const data = await res.json().catch(() => ({}));
+    return { status: res.status, data };
+  }
+}
+
+describe('SprintSim End-to-End API & State Machine Enforcement', () => {
+  let server: http.Server;
+  let baseUrl: string;
+  let db: DatabaseSync;
+
+  before(async () => {
+    db = new DatabaseSync(':memory:');
+    setDbForTesting(db);
+    const app = createApp();
+    await new Promise<void>((resolve) => {
+      server = app.listen(0, '127.0.0.1', () => {
+        const addr = server.address() as { port: number };
+        baseUrl = `http://127.0.0.1:${addr.port}`;
+        resolve();
+      });
+    });
+  });
+
+  after(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    db.close();
+  });
+
+  it('loads pre-seeded demo data with 6 tickets across all stages, 1 stuck > 24h, and 1 QA-rejected ticket', async () => {
+    const mentor = new CookieClient(baseUrl);
+    const loginRes = await mentor.request('POST', '/api/auth/login', {
+      email: 'elena.vance@sprintsim.io',
+      password: 'Password123!',
+    });
+    assert.equal(loginRes.status, 200);
+    assert.equal(loginRes.data.user.accountType, 'MENTOR');
+
+    const roomsRes = await mentor.request('GET', '/api/rooms');
+    assert.equal(roomsRes.status, 200);
+    assert.equal(roomsRes.data.rooms.length, 1);
+    assert.equal(roomsRes.data.rooms[0].inviteCode, 'ACM204');
+    assert.equal(roomsRes.data.rooms[0].stuckCount, 1);
+
+    const detailRes = await mentor.request('GET', '/api/rooms/room_acme_billing');
+    assert.equal(detailRes.status, 200);
+    const tickets = detailRes.data.tickets;
+    assert.equal(tickets.length, 6);
+    assert.ok(tickets.some((t: any) => t.isStuck === true && t.stage === 'QA_TESTING'));
+    assert.ok(tickets.some((t: any) => t.wasRejected === true && t.lastRejectionType === 'QA_TESTING'));
+    assert.ok(tickets.some((t: any) => t.isLocked === true && t.stage === 'DONE'));
+  });
+
+  it('enforces full lifecycle, role gates, no-self-approval carryover after rotation, and badge verification', async () => {
+    const mentor = new CookieClient(baseUrl);
+    const devA = new CookieClient(baseUrl);
+    const devB = new CookieClient(baseUrl);
+    const lead = new CookieClient(baseUrl);
+    const qa = new CookieClient(baseUrl);
+    const devops = new CookieClient(baseUrl);
+    const lateStudent = new CookieClient(baseUrl);
+
+    await mentor.request('POST', '/api/auth/signup', {
+      name: 'Mentor Test',
+      email: 'mentor.test@acme.io',
+      password: 'Password123!',
+      accountType: 'MENTOR',
+    });
+
+    const signupStudent = async (client: CookieClient, name: string, email: string) => {
+      const r = await client.request('POST', '/api/auth/signup', {
+        name,
+        email,
+        password: 'Password123!',
+        accountType: 'STUDENT',
+      });
+      return r.data.user.id as string;
+    };
+
+    const devAId = await signupStudent(devA, 'Dev A', 'deva@acme.io');
+    const devBId = await signupStudent(devB, 'Dev B', 'devb@acme.io');
+    const leadId = await signupStudent(lead, 'Lead C', 'leadc@acme.io');
+    const qaId = await signupStudent(qa, 'QA D', 'qad@acme.io');
+    const devopsId = await signupStudent(devops, 'DevOps E', 'devopse@acme.io');
+    await signupStudent(lateStudent, 'Late Student', 'late@acme.io');
+
+    // 1. Mentor creates room
+    const createRoom = await mentor.request('POST', '/api/rooms', {
+      name: 'Ledger Engine Sprint',
+      scope: 'Build immutable double-entry ledger with strict release gating.',
+      durationDays: 15,
+    });
+    assert.equal(createRoom.status, 201);
+    const { id: roomId, inviteCode } = createRoom.data.room;
+    assert.match(inviteCode, /^[A-Z0-9]{6}$/);
+
+    // 2. Students join lobby
+    for (const c of [devA, devB, lead, qa, devops]) {
+      const j = await c.request('POST', '/api/rooms/join', { inviteCode });
+      assert.equal(j.status, 201);
+    }
+
+    // Mentor assigns starting roles
+    await mentor.request('POST', `/api/rooms/${roomId}/assign-role`, { userId: devAId, role: 'BACKEND_DEV' });
+    await mentor.request('POST', `/api/rooms/${roomId}/assign-role`, { userId: devBId, role: 'FRONTEND_DEV' });
+    await mentor.request('POST', `/api/rooms/${roomId}/assign-role`, { userId: leadId, role: 'TECH_LEAD' });
+    await mentor.request('POST', `/api/rooms/${roomId}/assign-role`, { userId: qaId, role: 'QA_ENGINEER' });
+    await mentor.request('POST', `/api/rooms/${roomId}/assign-role`, { userId: devopsId, role: 'DEVOPS_ENGINEER' });
+
+    // Create 2 tickets
+    const t1Res = await mentor.request('POST', `/api/rooms/${roomId}/tickets`, {
+      title: 'Double-Entry Ledger Transfer',
+      userStory: 'As a finance system, I need atomic debit/credit ledger entries.',
+      acceptanceCriteria: '- Debit equals credit\n- Atomic transaction rollback on error',
+      priority: 'HIGH',
+      roleTrack: 'BACKEND_DEV',
+      assigneeId: devAId,
+    });
+    assert.equal(t1Res.status, 201);
+    const t1Id = t1Res.data.ticketId;
+
+    const t2Res = await mentor.request('POST', `/api/rooms/${roomId}/tickets`, {
+      title: 'Ledger Export Filter UI',
+      userStory: 'As an auditor, I want date filters on the ledger view.',
+      acceptanceCriteria: '- Date range validated\n- Accessible table controls',
+      priority: 'MEDIUM',
+      roleTrack: 'FRONTEND_DEV',
+      assigneeId: devBId,
+    });
+    assert.equal(t2Res.status, 201);
+    const t2Id = t2Res.data.ticketId;
+
+    // 3. Mentor starts workflow -> Lobby locks
+    const startRes = await mentor.request('POST', `/api/rooms/${roomId}/start`);
+    assert.equal(startRes.status, 200);
+
+    // Late student cannot join locked lobby
+    const lateJoin = await lateStudent.request('POST', '/api/rooms/join', { inviteCode });
+    assert.equal(lateJoin.status, 403);
+
+    // 4. Test state-machine & role gates on Ticket 1
+    // QA cannot start work
+    const badStart = await qa.request('POST', `/api/rooms/${roomId}/tickets/${t1Id}/transition`, {
+      action: 'START_WORK',
+    });
+    assert.equal(badStart.status, 403);
+
+    // Dev A starts work
+    const goodStart = await devA.request('POST', `/api/rooms/${roomId}/tickets/${t1Id}/transition`, {
+      action: 'START_WORK',
+    });
+    assert.equal(goodStart.status, 200);
+
+    // Dev A cannot submit without valid PR link + 2-line summary
+    const badPr = await devA.request('POST', `/api/rooms/${roomId}/tickets/${t1Id}/transition`, {
+      action: 'SUBMIT_FOR_REVIEW',
+      prLink: 'not-a-url',
+      prSummary: 'Single line only',
+    });
+    assert.equal(badPr.status, 400);
+
+    const goodPr = await devA.request('POST', `/api/rooms/${roomId}/tickets/${t1Id}/transition`, {
+      action: 'SUBMIT_FOR_REVIEW',
+      prLink: 'https://github.com/acme/ledger/pull/1',
+      prSummary: 'Line 1: Added atomic debit/credit ledger posting.\nLine 2: Added unit test for rollback on insufficient funds.',
+    });
+    assert.equal(goodPr.status, 200);
+
+    // Dev A cannot approve own PR
+    const devApprove = await devA.request('POST', `/api/rooms/${roomId}/tickets/${t1Id}/transition`, {
+      action: 'APPROVE_PR',
+    });
+    assert.equal(devApprove.status, 403);
+
+    // Tech Lead cannot request changes without comment
+    const emptyReject = await lead.request('POST', `/api/rooms/${roomId}/tickets/${t1Id}/transition`, {
+      action: 'REQUEST_CHANGES',
+      reviewComment: '',
+    });
+    assert.equal(emptyReject.status, 400);
+
+    // Tech Lead approves PR -> QA Testing
+    const leadApprove = await lead.request('POST', `/api/rooms/${roomId}/tickets/${t1Id}/transition`, {
+      action: 'APPROVE_PR',
+    });
+    assert.equal(leadApprove.status, 200);
+
+    // QA cannot reject without Steps to Reproduce & Expected vs Actual
+    const badQaReject = await qa.request('POST', `/api/rooms/${roomId}/tickets/${t1Id}/transition`, {
+      action: 'REJECT_QA',
+      stepsToReproduce: 'Tested it',
+      expectedVsActual: '',
+    });
+    assert.equal(badQaReject.status, 400);
+
+    // QA passes Ticket 1 -> Ready for Release
+    const qaPass = await qa.request('POST', `/api/rooms/${roomId}/tickets/${t1Id}/transition`, {
+      action: 'PASS_QA',
+    });
+    assert.equal(qaPass.status, 200);
+
+    // DevOps cannot close without all 3 checklist items
+    const badDeploy = await devops.request('POST', `/api/rooms/${roomId}/tickets/${t1Id}/transition`, {
+      action: 'DEPLOY_CLOSE',
+      checklist: { ciPassing: true, envVerified: false, rollbackReady: true },
+    });
+    assert.equal(badDeploy.status, 400);
+
+    // DevOps deploys & closes Ticket 1 -> Done (Locked)
+    const goodDeploy = await devops.request('POST', `/api/rooms/${roomId}/tickets/${t1Id}/transition`, {
+      action: 'DEPLOY_CLOSE',
+      checklist: { ciPassing: true, envVerified: true, rollbackReady: true },
+      releaseNotes: 'Shipped ledger v1.0.0',
+    });
+    assert.equal(goodDeploy.status, 200);
+
+    // Locked ticket rejects Mentor Force Override and edits
+    const overrideLocked = await mentor.request('POST', `/api/rooms/${roomId}/tickets/${t1Id}/transition`, {
+      action: 'FORCE_OVERRIDE',
+      targetStage: 'IN_PROGRESS',
+      reason: 'Testing lock',
+    });
+    assert.equal(overrideLocked.status, 403);
+
+    // 5. Test NO SELF-APPROVAL CARRYOVER after Role Rotation on Ticket 2
+    await devB.request('POST', `/api/rooms/${roomId}/tickets/${t2Id}/transition`, { action: 'START_WORK' });
+    await devB.request('POST', `/api/rooms/${roomId}/tickets/${t2Id}/transition`, {
+      action: 'SUBMIT_FOR_REVIEW',
+      prLink: 'https://github.com/acme/ledger/pull/2',
+      prSummary: 'Line 1: Built date range filter component.\nLine 2: Added validation and keyboard focus management.',
+    });
+
+    // Mentor shifts team rotation -> Dev B (FRONTEND_DEV) rotates to TECH_LEAD!
+    const rotateRes = await mentor.request('POST', `/api/rooms/${roomId}/rotate`, {
+      note: 'Day 6 Rotation',
+    });
+    assert.equal(rotateRes.status, 200);
+
+    // Verify Dev B is now TECH_LEAD AND Ticket 2 is flagged needsReassignment
+    const afterRotate = await mentor.request('GET', `/api/rooms/${roomId}`);
+    const devBMember = afterRotate.data.members.find((m: any) => m.userId === devBId);
+    assert.equal(devBMember.currentRole, 'TECH_LEAD');
+    const t2After = afterRotate.data.tickets.find((t: any) => t.id === t2Id);
+    assert.equal(t2After.needsReassignment, true);
+
+    // CRITICAL: Dev B (now TECH_LEAD) MUST BE BLOCKED from approving Ticket 2 (they are originalAuthorId)
+    const selfApproveAfterRotate = await devB.request(
+      'POST',
+      `/api/rooms/${roomId}/tickets/${t2Id}/transition`,
+      { action: 'APPROVE_PR' }
+    );
+    assert.equal(selfApproveAfterRotate.status, 403);
+    assert.match(selfApproveAfterRotate.data.error, /original author/i);
+
+    // Mentor can Force Override Ticket 2 to QA_TESTING
+    const overrideRes = await mentor.request('POST', `/api/rooms/${roomId}/tickets/${t2Id}/transition`, {
+      action: 'FORCE_OVERRIDE',
+      targetStage: 'QA_TESTING',
+      reason: 'Original author rotated to Tech Lead; Mentor reviewed PR directly.',
+    });
+    assert.equal(overrideRes.status, 200);
+
+    // 6. Badge verification: Student with 0 handoffs (devops after rotation? Wait devops closed t1! Let's check lead or devA)
+    const badgeRes = await mentor.request('POST', `/api/rooms/${roomId}/badges`, {
+      studentId: devAId,
+      badgeType: 'FULL_LIFECYCLE',
+      mentorNote: 'Strong atomic transaction work.',
+    });
+    assert.equal(badgeRes.status, 201);
+    const { verificationId } = badgeRes.data;
+
+    // Public verification endpoint (unauthenticated client)
+    const anon = new CookieClient(baseUrl);
+    const verifyRes = await anon.request('GET', `/api/verify/${verificationId}`);
+    assert.equal(verifyRes.status, 200);
+    assert.equal(verifyRes.data.badge.studentName, 'Dev A');
+    assert.equal(verifyRes.data.badge.statsSummary.prsSubmitted, 1);
+  });
+
+  it('enforces Guided Learning Paths, sequential task unlocking, proof-of-work flags, XP/ranks, and public profiles', async () => {
+    const student = new CookieClient(baseUrl);
+    const signup = await student.request('POST', '/api/auth/signup', {
+      name: 'Solo Learner',
+      email: 'solo@sprintsim.io',
+      password: 'Password123!',
+      accountType: 'STUDENT',
+    });
+    assert.equal(signup.status, 201);
+    const userId = signup.data.user.id;
+    assert.equal(signup.data.user.rank.rank, 'Intern');
+
+    const pathsRes = await student.request('GET', '/api/paths');
+    assert.equal(pathsRes.status, 200);
+    assert.equal(pathsRes.data.paths.length, 4);
+
+    // Inspect Backend Path Room 1
+    const roomRes = await student.request('GET', '/api/guided-rooms/gr_backend_1');
+    assert.equal(roomRes.status, 200);
+    assert.equal(roomRes.data.tasks.length, 5);
+    assert.equal(roomRes.data.tasks[0].unlocked, true);
+    assert.equal(roomRes.data.tasks[1].unlocked, false);
+
+    // Cannot skip ahead to Task 2 before Task 1
+    const skipRes = await student.request('POST', '/api/guided-rooms/gr_backend_1/tasks/gt_be1_2/submit', {
+      flag: 'SPR{missing_payload_hash_check}',
+    });
+    assert.equal(skipRes.status, 403);
+
+    // Task 1 requires keyword '409'
+    const badT1 = await student.request('POST', '/api/guided-rooms/gr_backend_1/tasks/gt_be1_1/submit', {
+      answer: 'Acknowledged',
+    });
+    assert.equal(badT1.status, 400);
+
+    const okT1 = await student.request('POST', '/api/guided-rooms/gr_backend_1/tasks/gt_be1_1/submit', {
+      answer: 'Confirmed HTTP 409 Conflict requirement',
+    });
+    assert.equal(okT1.status, 200);
+    assert.equal(okT1.data.xpAwarded, 40);
+    assert.equal(okT1.data.streakDays, 1);
+
+    // Task 2 rejects wrong flag, accepts exact flag
+    const badFlag = await student.request('POST', '/api/guided-rooms/gr_backend_1/tasks/gt_be1_2/submit', {
+      flag: 'SPR{wrong}',
+    });
+    assert.equal(badFlag.status, 400);
+
+    const okT2 = await student.request('POST', '/api/guided-rooms/gr_backend_1/tasks/gt_be1_2/submit', {
+      flag: 'SPR{missing_payload_hash_check}',
+    });
+    assert.equal(okT2.status, 200);
+
+    // Task 3 PR URL + 2 lines
+    const okT3 = await student.request('POST', '/api/guided-rooms/gr_backend_1/tasks/gt_be1_3/submit', {
+      prLink: 'https://github.com/fintech/checkout/pull/99',
+      prSummary: 'Line 1: Added SHA-256 payload check.\nLine 2: Added 409 conflict integration tests.',
+    });
+    assert.equal(okT3.status, 200);
+
+    // Task 4 QA rejection response
+    const okT4 = await student.request('POST', '/api/guided-rooms/gr_backend_1/tasks/gt_be1_4/submit', {
+      comment: 'Fixed zero-decimal JPY handling in minor unit converter and added regression test.',
+    });
+    assert.equal(okT4.status, 200);
+
+    // Task 5 Release flag -> completes Room 1 (+100 bonus XP)
+    const okT5 = await student.request('POST', '/api/guided-rooms/gr_backend_1/tasks/gt_be1_5/submit', {
+      flag: 'SPR{idempotency_409_verified}',
+    });
+    assert.equal(okT5.status, 200);
+    assert.equal(okT5.data.roomCompleted, true);
+    assert.equal(okT5.data.xpTotal, 350); // 40+50+60+50+50 + 100 bonus
+    assert.equal(okT5.data.rank.rank, 'Junior Engineer'); // >= 300 XP
+
+    // Public profile endpoint works unauthenticated
+    const anon = new CookieClient(baseUrl);
+    const profRes = await anon.request('GET', `/api/profile/${userId}`);
+    assert.equal(profRes.status, 200);
+    assert.equal(profRes.data.profile.name, 'Solo Learner');
+    assert.equal(profRes.data.profile.xpTotal, 350);
+    assert.equal(profRes.data.profile.rank.rank, 'Junior Engineer');
+    assert.equal(profRes.data.profile.completedGuidedRooms, 1);
+  });
+});

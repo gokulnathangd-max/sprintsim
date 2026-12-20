@@ -1,0 +1,270 @@
+import { useMemo, useState } from 'react';
+import { AlertTriangle, Clock, Plus, RefreshCw, ShieldAlert, UserCheck } from 'lucide-react';
+import { ROLE_META, formatAgeHours, formatDateTime } from '../constants';
+import { CrimsonPill, StagePill } from './StatusPill';
+import type { AuditLogEntry, RoomMember, Ticket, TransitionAction } from '../types';
+
+interface OversightViewProps {
+  tickets: Ticket[];
+  members: RoomMember[];
+  auditLogs: AuditLogEntry[];
+  roomStatus: 'LOBBY' | 'ACTIVE' | 'COMPLETED';
+  onSelectTicket: (ticket: Ticket) => void;
+  onAction: (ticket: Ticket, action: TransitionAction) => void;
+  onReassignTicket: (ticketId: string, assigneeId: string | null) => Promise<void>;
+  onOpenCreateTicket: () => void;
+}
+
+export function OversightView({
+  tickets,
+  members,
+  auditLogs,
+  roomStatus,
+  onSelectTicket,
+  onAction,
+  onReassignTicket,
+  onOpenCreateTicket,
+}: OversightViewProps) {
+  const [eventFilter, setEventFilter] = useState<'ALL' | 'REJECTIONS' | 'ROTATIONS' | 'OVERRIDES'>('ALL');
+
+  const stuckTickets = tickets.filter((t) => t.isStuck);
+  const reassignTickets = tickets.filter((t) => t.needsReassignment && !t.isLocked);
+
+  const filteredLogs = useMemo(() => {
+    return auditLogs.filter((log) => {
+      if (eventFilter === 'REJECTIONS') {
+        return log.actionType === 'PR_REJECTED' || log.actionType === 'QA_REJECTED';
+      }
+      if (eventFilter === 'ROTATIONS') {
+        return log.actionType === 'ROLE_ROTATED' || log.actionType === 'ROLE_ASSIGNED';
+      }
+      if (eventFilter === 'OVERRIDES') {
+        return log.actionType === 'FORCE_OVERRIDE';
+      }
+      return true;
+    });
+  }, [auditLogs, eventFilter]);
+
+  return (
+    <div className="space-y-6">
+      {/* Top Action Row */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-[#0F172A]">Mentor Oversight &amp; Safety Net</h2>
+          <p className="text-xs text-[#64748B] mt-0.5">
+            Monitor SLA bottlenecks, resolve in-flight reassignments after rotations, and review the immutable audit trail.
+          </p>
+        </div>
+        {roomStatus !== 'COMPLETED' && (
+          <button
+            type="button"
+            onClick={onOpenCreateTicket}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#0F172A] text-white text-xs font-medium hover:bg-[#1E293B]"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            New Ticket / Change Request
+          </button>
+        )}
+      </div>
+
+      {/* Bottlenecks & Reassignment Alerts */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Stuck > 24h */}
+        <div className="bg-white border border-[#E2E8F0] rounded-lg p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-semibold text-[#0F172A] flex items-center gap-2">
+              <Clock className="w-4 h-4 text-[#B91C1C]" />
+              Stuck &gt; 24h in Review / QA ({stuckTickets.length})
+            </h3>
+          </div>
+
+          {stuckTickets.length === 0 ? (
+            <div className="p-4 rounded bg-[#F8FAFC] border border-[#E2E8F0] text-xs text-[#64748B]">
+              No tickets are currently exceeding the 24-hour Review/QA SLA.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {stuckTickets.map((t) => (
+                <div
+                  key={t.id}
+                  className="p-3.5 rounded-md border border-[#FECACA] bg-[#FEF2F2]/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-xs font-semibold text-[#0F172A] tabular-nums">{t.ticketKey}</span>
+                      <StagePill stage={t.stage} />
+                      <CrimsonPill label={`Idle ${formatAgeHours(t.stageEnteredAt)}`} />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onSelectTicket(t)}
+                      className="text-xs font-medium text-[#0F172A] hover:text-[#2563EB] text-left truncate block max-w-full"
+                    >
+                      {t.title}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onSelectTicket(t)}
+                      className="px-2.5 py-1.5 rounded border border-[#E2E8F0] bg-white text-xs font-medium text-[#0F172A]"
+                    >
+                      Inspect
+                    </button>
+                    {roomStatus === 'ACTIVE' && (
+                      <button
+                        type="button"
+                        onClick={() => onAction(t, 'FORCE_OVERRIDE')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-[#B91C1C] text-white text-xs font-medium hover:bg-[#991B1B]"
+                      >
+                        <ShieldAlert className="w-3.5 h-3.5" />
+                        Force Override
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Needs Reassignment */}
+        <div className="bg-white border border-[#E2E8F0] rounded-lg p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-semibold text-[#0F172A] flex items-center gap-2">
+              <UserCheck className="w-4 h-4 text-[#B45309]" />
+              In-Flight Tickets Needing Reassignment ({reassignTickets.length})
+            </h3>
+          </div>
+
+          {reassignTickets.length === 0 ? (
+            <div className="p-4 rounded bg-[#F8FAFC] border border-[#E2E8F0] text-xs text-[#64748B]">
+              All unfinished tickets are aligned with current role assignments.
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {reassignTickets.map((t) => (
+                <div
+                  key={t.id}
+                  className="p-3.5 rounded-md border border-[#FDE68A] bg-[#FFFBEB]/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-xs font-semibold text-[#0F172A] tabular-nums">{t.ticketKey}</span>
+                      <StagePill stage={t.stage} />
+                    </div>
+                    <div className="text-xs font-medium text-[#0F172A] truncate">{t.title}</div>
+                    <div className="text-[11px] text-[#64748B] mt-0.5">
+                      Previous owner: {t.assigneeName || 'Unassigned'}
+                    </div>
+                  </div>
+                  <select
+                    value={t.assigneeId || ''}
+                    onChange={(e) => onReassignTicket(t.id, e.target.value || null)}
+                    className="px-2.5 py-1.5 text-xs border border-[#E2E8F0] rounded bg-white text-[#0F172A] font-medium shrink-0"
+                  >
+                    <option value="">Unassigned</option>
+                    {members.map((m) => (
+                      <option key={m.userId} value={m.userId}>
+                        {m.name} ({m.currentRole ? ROLE_META[m.currentRole].shortLabel : 'No role'})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Live Audit Timeline */}
+      <div className="bg-white border border-[#E2E8F0] rounded-lg">
+        <div className="px-5 py-4 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-sm font-semibold text-[#0F172A]">
+            Live Room Audit Timeline ({filteredLogs.length})
+          </h3>
+          <div className="flex items-center gap-1.5">
+            {(
+              [
+                ['ALL', 'All Events'],
+                ['REJECTIONS', 'Rejections'],
+                ['ROTATIONS', 'Role Rotations'],
+                ['OVERRIDES', 'Force Overrides'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setEventFilter(key)}
+                className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                  eventFilter === key
+                    ? 'bg-[#0F172A] text-white'
+                    : 'bg-[#F8FAFC] text-[#475569] hover:bg-[#F1F5F9]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="divide-y divide-[#F1F5F9] max-h-[520px] overflow-y-auto">
+          {filteredLogs.length === 0 ? (
+            <div className="p-6 text-xs text-[#64748B]">No matching audit events found.</div>
+          ) : (
+            filteredLogs.map((log) => {
+              const isRejection = log.actionType === 'PR_REJECTED' || log.actionType === 'QA_REJECTED';
+              const isOverride = log.actionType === 'FORCE_OVERRIDE';
+              const isRotation = log.actionType === 'ROLE_ROTATED' || log.actionType === 'ROLE_ASSIGNED';
+
+              return (
+                <div key={log.id} className="px-5 py-3.5 flex items-start justify-between gap-4 text-xs">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <span
+                      className={`mt-0.5 p-1.5 rounded ${
+                        isOverride
+                          ? 'bg-[#FEF2F2] text-[#B91C1C]'
+                          : isRejection
+                          ? 'bg-[#FFFBEB] text-[#B45309]'
+                          : isRotation
+                          ? 'bg-[#EEF2FF] text-[#4338CA]'
+                          : 'bg-[#F1F5F9] text-[#475569]'
+                      }`}
+                    >
+                      {isOverride ? (
+                        <ShieldAlert className="w-3.5 h-3.5" />
+                      ) : isRejection ? (
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                      ) : (
+                        <RefreshCw className="w-3.5 h-3.5" />
+                      )}
+                    </span>
+
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                        <span className="font-semibold text-[#0F172A]">{log.actorName}</span>
+                        {log.actorRole && (
+                          <span className="px-1.5 py-0.5 rounded bg-[#F1F5F9] text-[#475569] text-[10px] font-medium">
+                            {log.actorRole === 'MENTOR'
+                              ? 'Mentor'
+                              : ROLE_META[log.actorRole as keyof typeof ROLE_META]?.label || log.actorRole}
+                          </span>
+                        )}
+                        <span className="text-[11px] font-mono text-[#64748B]">{log.actionType}</span>
+                      </div>
+                      <p className="text-[#334155] leading-relaxed">{log.summary}</p>
+                    </div>
+                  </div>
+                  <span className="text-[11px] text-[#64748B] tabular-nums shrink-0">
+                    {formatDateTime(log.createdAt)}
+                  </span>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

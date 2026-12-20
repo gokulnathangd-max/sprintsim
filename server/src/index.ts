@@ -1,0 +1,51 @@
+import express from 'express';
+import cookieParser from 'cookie-parser';
+import path from 'node:path';
+import fs from 'node:fs';
+import { getDb } from './db.ts';
+import { seedDemoData } from './seed.ts';
+import authRouter from './routes/auth.ts';
+import roomsRouter from './routes/rooms.ts';
+import ticketsRouter from './routes/tickets.ts';
+import badgesRouter from './routes/badges.ts';
+import pathsRouter from './routes/paths.ts';
+
+export function createApp() {
+  const db = getDb();
+  seedDemoData(db);
+
+  const app = express();
+  app.use(express.json());
+  app.use(cookieParser());
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, service: 'SprintSim API' });
+  });
+
+  app.use('/api/auth', authRouter);
+  app.use('/api/rooms', roomsRouter);
+  app.use('/api/rooms/:roomId/tickets', ticketsRouter);
+  app.use('/api', badgesRouter);
+  app.use('/api', pathsRouter);
+
+  const distDir = path.resolve(process.cwd(), 'dist');
+  if (fs.existsSync(distDir)) {
+    app.use(express.static(distDir));
+    app.get(/^(?!\/api).*/, (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  return app;
+}
+
+const isDirectRun =
+  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+
+if (isDirectRun) {
+  const port = Number(process.env.PORT) || 3001;
+  const app = createApp();
+  app.listen(port, () => {
+    console.log(`SprintSim server listening on http://localhost:${port}`);
+  });
+}

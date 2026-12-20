@@ -1,0 +1,160 @@
+import type {
+  DemoAccount,
+  GuidedRoomDetail,
+  IssuedBadge,
+  LearningPathSummary,
+  PublicBadgeVerification,
+  PublicEngineerProfile,
+  RankProgress,
+  RoomDetail,
+  RoomSummary,
+  StudentPerformance,
+  TransitionAction,
+  User,
+} from './types';
+
+async function request<T>(url: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options?.headers || {}),
+    },
+    ...options,
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Request failed (${res.status})`);
+  }
+  return data as T;
+}
+
+export const api = {
+  auth: {
+    me: () => request<{ user: User | null }>('/api/auth/me'),
+    demoAccounts: () => request<{ accounts: DemoAccount[] }>('/api/auth/demo-accounts'),
+    demoLogin: (userId: string) =>
+      request<{ user: User }>('/api/auth/demo-login', {
+        method: 'POST',
+        body: JSON.stringify({ userId }),
+      }),
+    login: (email: string, password: string) =>
+      request<{ user: User }>('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      }),
+    signup: (payload: {
+      name: string;
+      email: string;
+      password: string;
+      accountType: 'MENTOR' | 'STUDENT';
+      title?: string;
+    }) =>
+      request<{ user: User }>('/api/auth/signup', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+  },
+  rooms: {
+    list: () => request<{ rooms: RoomSummary[] }>('/api/rooms'),
+    create: (payload: { name: string; scope: string; durationDays: number }) =>
+      request<{ room: { id: string; inviteCode: string } }>('/api/rooms', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    join: (inviteCode: string) =>
+      request<{ roomId: string; status: string; alreadyMember: boolean }>('/api/rooms/join', {
+        method: 'POST',
+        body: JSON.stringify({ inviteCode }),
+      }),
+    detail: (roomId: string) => request<RoomDetail>(`/api/rooms/${roomId}`),
+    ackRoleChange: (roomId: string) =>
+      request<{ ok: boolean }>(`/api/rooms/${roomId}/ack-role-change`, { method: 'POST' }),
+    assignRole: (roomId: string, payload: { userId: string; role: string; note?: string }) =>
+      request<{ ok: boolean }>(`/api/rooms/${roomId}/assign-role`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    rotateTeam: (roomId: string, note?: string) =>
+      request<{ ok: boolean }>(`/api/rooms/${roomId}/rotate`, {
+        method: 'POST',
+        body: JSON.stringify({ note }),
+      }),
+    start: (roomId: string) => request<{ ok: boolean }>(`/api/rooms/${roomId}/start`, { method: 'POST' }),
+    complete: (roomId: string) => request<{ ok: boolean }>(`/api/rooms/${roomId}/complete`, { method: 'POST' }),
+  },
+  tickets: {
+    create: (
+      roomId: string,
+      payload: {
+        title: string;
+        userStory: string;
+        acceptanceCriteria: string;
+        priority: 'HIGH' | 'MEDIUM' | 'LOW';
+        roleTrack: 'BACKEND_DEV' | 'FRONTEND_DEV' | 'FULLSTACK';
+        assigneeId?: string | null;
+        isChangeRequest?: boolean;
+      }
+    ) =>
+      request<{ ticketId: string; ticketKey: string }>(`/api/rooms/${roomId}/tickets`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    update: (
+      roomId: string,
+      ticketId: string,
+      payload: Partial<{
+        title: string;
+        userStory: string;
+        acceptanceCriteria: string;
+        priority: 'HIGH' | 'MEDIUM' | 'LOW';
+        roleTrack: 'BACKEND_DEV' | 'FRONTEND_DEV' | 'FULLSTACK';
+        assigneeId: string | null;
+      }>
+    ) =>
+      request<{ ok: boolean }>(`/api/rooms/${roomId}/tickets/${ticketId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }),
+    transition: (roomId: string, ticketId: string, action: TransitionAction, payload: Record<string, unknown> = {}) =>
+      request<{ ok: boolean; nextStage: string }>(`/api/rooms/${roomId}/tickets/${ticketId}/transition`, {
+        method: 'POST',
+        body: JSON.stringify({ action, ...payload }),
+      }),
+  },
+  badges: {
+    performance: (roomId: string) =>
+      request<{ performance: StudentPerformance[] }>(`/api/rooms/${roomId}/performance`),
+    issue: (roomId: string, payload: { studentId: string; badgeType: string; mentorNote?: string }) =>
+      request<{ id: string; verificationId: string; badgeTitle: string }>(`/api/rooms/${roomId}/badges`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    mine: () => request<{ badges: IssuedBadge[] }>('/api/badges/mine'),
+    verifyPublic: (verificationId: string) =>
+      request<{ badge: PublicBadgeVerification }>(`/api/verify/${verificationId}`),
+  },
+  paths: {
+    list: () => request<{ paths: LearningPathSummary[] }>('/api/paths'),
+    roomDetail: (guidedRoomId: string) =>
+      request<GuidedRoomDetail>(`/api/guided-rooms/${guidedRoomId}`),
+    submitTask: (guidedRoomId: string, taskId: string, payload: Record<string, unknown>) =>
+      request<{
+        ok: boolean;
+        xpAwarded: number;
+        roomCompleted: boolean;
+        pathCompleted: boolean;
+        verificationId: string | null;
+        xpTotal: number;
+        streakDays: number;
+        rank: RankProgress;
+      }>(`/api/guided-rooms/${guidedRoomId}/tasks/${taskId}/submit`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    profile: (userId: string) =>
+      request<{ profile: PublicEngineerProfile }>(`/api/profile/${userId}`),
+  },
+};
