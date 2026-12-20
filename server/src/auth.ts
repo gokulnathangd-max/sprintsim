@@ -67,11 +67,12 @@ export function verifySessionToken(token: string): { uid: string; exp: number } 
   }
 }
 
-export function setSessionCookie(res: Response, userId: string): void {
+export function setSessionCookie(res: Response, userId: string, isHttps = false): void {
   const token = signSessionToken(userId);
   res.cookie(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: 'lax',
+    secure: isHttps,
     path: '/',
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });

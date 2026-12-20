@@ -86,7 +86,7 @@ router.post('/demo-login', (req, res) => {
     return;
   }
 
-  setSessionCookie(res, user.id);
+  setSessionCookie(res, user.id, req.secure);
   res.json({ user: formatUserPayload(user) });
 });
 
@@ -134,7 +134,7 @@ router.post('/signup', (req, res) => {
      VALUES (?, ?, ?, ?, ?, ?, ?)`
   ).run(id, cleanName, cleanEmail, hashPassword(cleanPassword), cleanType, defaultTitle, new Date().toISOString());
 
-  setSessionCookie(res, id);
+  setSessionCookie(res, id, req.secure);
   res.status(201).json({
     user: formatUserPayload({
       id,
@@ -179,7 +179,7 @@ router.post('/login', (req, res) => {
     return;
   }
 
-  setSessionCookie(res, row.id);
+  setSessionCookie(res, row.id, req.secure);
   res.json({ user: formatUserPayload(row) });
 });
 

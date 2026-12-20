@@ -15,6 +15,7 @@ export function createApp() {
   seedDemoData(db);
 
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json());
   app.use(cookieParser());
 
@@ -45,7 +46,7 @@ const isDirectRun =
 if (isDirectRun) {
   const port = Number(process.env.PORT) || 3001;
   const app = createApp();
-  app.listen(port, () => {
-    console.log(`SprintSim server listening on http://localhost:${port}`);
+  app.listen(port, '0.0.0.0', () => {
+    console.log(`SprintSim server listening on http://0.0.0.0:${port}`);
   });
 }
