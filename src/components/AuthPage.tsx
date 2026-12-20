@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Layers, ArrowRight, UserCheck } from 'lucide-react';
+import { ArrowRight, Layers, Terminal } from 'lucide-react';
 import { api } from '../api';
 import { ROLE_META } from '../constants';
 import { ThemeToggle } from '../theme';
@@ -57,196 +57,222 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-center py-12 px-4 sm:px-6">
-      <div className="max-w-5xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left column: Form */}
-        <div className="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-lg p-8">
-          <div className="flex items-center justify-between mb-6">
-            <div className="flex items-center gap-2.5">
-              <span className="w-8 h-8 rounded-md bg-[#0F172A] text-white flex items-center justify-center">
-                <Layers className="w-4 h-4" />
-              </span>
-              <div>
-                <h1 className="text-lg font-semibold text-[#0F172A] tracking-tight">SprintSim</h1>
-                <p className="text-xs text-[#64748B]">Mentor-Led Corporate Engineering Simulation</p>
-              </div>
-            </div>
-            <ThemeToggle />
-          </div>
-
-          <div className="flex border-b border-[#E2E8F0] mb-6">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('login');
-                setError(null);
-              }}
-              className={`pb-2.5 px-1 mr-6 text-sm font-medium border-b-2 transition-colors ${
-                mode === 'login'
-                  ? 'border-[#0F172A] text-[#0F172A]'
-                  : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('signup');
-                setError(null);
-              }}
-              className={`pb-2.5 px-1 text-sm font-medium border-b-2 transition-colors ${
-                mode === 'signup'
-                  ? 'border-[#0F172A] text-[#0F172A]'
-                  : 'border-transparent text-[#64748B] hover:text-[#0F172A]'
-              }`}
-            >
-              Create Account
-            </button>
-          </div>
-
-          {error && (
-            <div className="mb-4 px-3 py-2.5 rounded-md bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C] font-medium">
-              {error}
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {mode === 'signup' && (
-              <>
-                <div>
-                  <label className="block text-xs font-medium text-[#334155] mb-1.5">Account Type</label>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {(['STUDENT', 'MENTOR'] as const).map((type) => (
-                      <button
-                        key={type}
-                        type="button"
-                        onClick={() => setAccountType(type)}
-                        className={`px-3 py-2.5 rounded-md border text-left transition-colors ${
-                          accountType === type
-                            ? 'border-[#0F172A] bg-[#F8FAFC] text-[#0F172A]'
-                            : 'border-[#E2E8F0] bg-white text-[#64748B] hover:bg-[#F8FAFC]'
-                        }`}
-                      >
-                        <div className="text-xs font-semibold">
-                          {type === 'MENTOR' ? 'Mentor' : 'Student'}
-                        </div>
-                        <div className="text-[11px] text-[#64748B] mt-0.5">
-                          {type === 'MENTOR' ? 'Admin / PM / Override' : 'Engineering Team Member'}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="auth-name" className="block text-xs font-medium text-[#334155] mb-1.5">
-                    Full Name
-                  </label>
-                  <input
-                    id="auth-name"
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Jordan Taylor"
-                    className="w-full px-3 py-2 text-sm border border-[#E2E8F0] rounded-md bg-white text-[#0F172A]"
-                  />
-                </div>
-              </>
-            )}
-
-            <div>
-              <label htmlFor="auth-email" className="block text-xs font-medium text-[#334155] mb-1.5">
-                Work / University Email
-              </label>
-              <input
-                id="auth-email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@sprintsim.io"
-                className="w-full px-3 py-2 text-sm border border-[#E2E8F0] rounded-md bg-white text-[#0F172A]"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="auth-password" className="block text-xs font-medium text-[#334155] mb-1.5">
-                Password
-              </label>
-              <input
-                id="auth-password"
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full px-3 py-2 text-sm border border-[#E2E8F0] rounded-md bg-white text-[#0F172A]"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-[#0F172A] text-white text-sm font-medium hover:bg-[#1E293B] disabled:opacity-60 transition-colors"
-            >
-              {loading ? 'Authenticating...' : mode === 'login' ? 'Sign In to Workspace' : 'Create Account'}
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </form>
-        </div>
-
-        {/* Right column: Seeded Demo Workspace Switcher */}
-        <div className="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-lg p-8">
-          <div className="flex items-center justify-between mb-2">
-            <h2 className="text-sm font-semibold text-[#0F172A]">Pre-Seeded 15-Day Sprint Sandbox</h2>
-            <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-[#F1F5F9] text-[#475569] tabular-nums">
-              Room ACM204
+    <div className="min-h-screen bg-canvas swiss-grid-bg flex flex-col">
+      {/* Top Architectural Bar */}
+      <header className="border-b border-hairline bg-surface">
+        <div className="max-w-6xl mx-auto px-6 h-14 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <span className="w-7 h-7 rounded-[4px] bg-[#111315] dark:bg-[#F3F4F6] text-white dark:text-[#0E1013] flex items-center justify-center">
+              <Layers className="w-4 h-4" />
+            </span>
+            <span className="text-sm font-bold tracking-tight text-ink">SprintSim</span>
+            <span className="hidden sm:inline-block font-mono text-[11px] text-ink-faint border-l border-hairline pl-3">
+              CORPORATE ENGINEERING SIMULATION // REV 2.4
             </span>
           </div>
-          <p className="text-xs text-[#64748B] leading-relaxed mb-5">
-            Explore the active <strong className="text-[#0F172A] font-medium">Acme Billing Portal — Payments v2</strong> room immediately. All role gates, QA rejections, stuck tickets, and rotations are live. Password for all seeded accounts: <code className="px-1 py-0.5 bg-[#F1F5F9] rounded text-[#0F172A]">Password123!</code>
-          </p>
+          <ThemeToggle />
+        </div>
+      </header>
 
-          <div className="space-y-2">
-            {demoAccounts.map((acc) => (
+      {/* Main Split Editorial Frame */}
+      <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
+        <div className="max-w-5xl w-full bg-surface border border-hairline rounded-[4px] overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+          {/* Left Pane: Workspace Authentication */}
+          <div className="lg:col-span-6 p-8 sm:p-10 border-b lg:border-b-0 lg:border-r border-hairline">
+            <div className="font-mono text-[11px] uppercase tracking-widest text-ink-faint mb-2">
+              01 // Workspace Access
+            </div>
+            <h1 className="text-2xl font-bold tracking-tight text-ink">
+              Enter your engineering desk.
+            </h1>
+            <p className="text-xs text-ink-muted mt-1.5 leading-relaxed">
+              Ship production features inside role-gated squads or train through self-paced incident rooms.
+            </p>
+
+            <div className="flex border-b border-hairline mt-7 mb-6">
               <button
-                key={acc.id}
                 type="button"
-                disabled={loading}
-                onClick={() => handleDemoLogin(acc.id)}
-                className="w-full flex items-center justify-between p-3 rounded-md border border-[#E2E8F0] hover:border-[#94A3B8] hover:bg-[#F8FAFC] transition-colors text-left"
+                onClick={() => {
+                  setMode('login');
+                  setError(null);
+                }}
+                className={`pb-2.5 mr-6 text-xs font-mono uppercase tracking-wider border-b-2 transition-colors ${
+                  mode === 'login'
+                    ? 'border-ink text-ink font-semibold'
+                    : 'border-transparent text-ink-muted hover:text-ink'
+                }`}
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="w-8 h-8 rounded-md bg-[#F1F5F9] text-[#0F172A] flex items-center justify-center shrink-0">
-                    <UserCheck className="w-4 h-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[#0F172A] truncate">{acc.name}</div>
-                    <div className="text-[11px] text-[#64748B] truncate">{acc.email}</div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0 ml-2">
-                  <span
-                    className={`px-2 py-0.5 rounded text-[11px] font-medium ${
-                      acc.account_type === 'MENTOR'
-                        ? 'bg-[#0F172A] text-white'
-                        : 'bg-[#EFF6FF] text-[#1D4ED8]'
-                    }`}
-                  >
-                    {acc.account_type === 'MENTOR'
-                      ? 'Mentor'
-                      : acc.current_role
-                      ? ROLE_META[acc.current_role].label
-                      : 'Student'}
-                  </span>
-                </div>
+                Sign In
               </button>
-            ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('signup');
+                  setError(null);
+                }}
+                className={`pb-2.5 text-xs font-mono uppercase tracking-wider border-b-2 transition-colors ${
+                  mode === 'signup'
+                    ? 'border-ink text-ink font-semibold'
+                    : 'border-transparent text-ink-muted hover:text-ink'
+                }`}
+              >
+                Create Account
+              </button>
+            </div>
+
+            {error && (
+              <div className="mb-4 px-3 py-2.5 rounded-[4px] bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C] font-medium">
+                {error}
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {mode === 'signup' && (
+                <>
+                  <div>
+                    <label className="block text-[11px] font-mono uppercase tracking-wider text-ink-muted mb-1.5">
+                      Seat Classification
+                    </label>
+                    <div className="grid grid-cols-2 border border-hairline rounded-[4px] overflow-hidden divide-x divide-hairline">
+                      {(['STUDENT', 'MENTOR'] as const).map((type) => (
+                        <button
+                          key={type}
+                          type="button"
+                          onClick={() => setAccountType(type)}
+                          className={`px-3 py-2.5 text-left transition-colors ${
+                            accountType === type ? 'bg-subtle text-ink' : 'bg-surface text-ink-muted hover:bg-inset'
+                          }`}
+                        >
+                          <div className="text-xs font-semibold">
+                            {type === 'MENTOR' ? 'Mentor' : 'Student'}
+                          </div>
+                          <div className="text-[11px] text-ink-muted mt-0.5">
+                            {type === 'MENTOR' ? 'PM / Tech Lead Override' : 'Squad Engineer'}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="auth-name" className="block text-[11px] font-mono uppercase tracking-wider text-ink-muted mb-1.5">
+                      Full Name
+                    </label>
+                    <input
+                      id="auth-name"
+                      type="text"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Jordan Taylor"
+                      className="w-full px-3 py-2 text-sm border rounded-[4px]"
+                    />
+                  </div>
+                </>
+              )}
+
+              <div>
+                <label htmlFor="auth-email" className="block text-[11px] font-mono uppercase tracking-wider text-ink-muted mb-1.5">
+                  Corporate / University Email
+                </label>
+                <input
+                  id="auth-email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@sprintsim.io"
+                  className="w-full px-3 py-2 text-sm border rounded-[4px]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="auth-password" className="block text-[11px] font-mono uppercase tracking-wider text-ink-muted mb-1.5">
+                  Password
+                </label>
+                <input
+                  id="auth-password"
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full px-3 py-2 text-sm border rounded-[4px]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full btn-primary inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-[4px] text-xs font-semibold uppercase tracking-wider font-mono disabled:opacity-60"
+              >
+                {loading ? 'Authenticating...' : mode === 'login' ? 'Enter Workspace' : 'Provision Account'}
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </form>
+          </div>
+
+          {/* Right Pane: Sandbox Cohort Seat Roster */}
+          <div className="lg:col-span-6 bg-inset flex flex-col justify-between">
+            <div className="p-8 sm:p-10">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <span className="font-mono text-[11px] uppercase tracking-widest text-ink-faint">
+                  02 // Sandbox Roster
+                </span>
+                <span className="font-mono text-[11px] px-2 py-0.5 rounded-[3px] border border-hairline bg-surface text-ink tabular-nums">
+                  COHORT ACM204
+                </span>
+              </div>
+              <h2 className="text-base font-semibold text-ink">Acme Billing Portal — Payments v2</h2>
+              <p className="text-xs text-ink-muted mt-1 leading-relaxed">
+                Select any pre-seeded engineering seat below to inspect live role gates, QA bug rejections, and role rotation history immediately.
+              </p>
+
+              {/* Roster Table */}
+              <div className="mt-6 border border-hairline rounded-[4px] bg-surface divide-y divide-hairline overflow-hidden">
+                {demoAccounts.map((acc) => (
+                  <button
+                    key={acc.id}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => handleDemoLogin(acc.id)}
+                    className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-subtle transition-colors text-left"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-ink truncate">{acc.name}</div>
+                      <div className="text-[11px] font-mono text-ink-muted truncate">{acc.email}</div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={`px-2 py-0.5 rounded-[3px] text-[10px] font-mono uppercase tracking-wider border ${
+                          acc.account_type === 'MENTOR'
+                            ? 'bg-[#111315] text-white dark:bg-[#F3F4F6] dark:text-[#0E1013] border-transparent'
+                            : 'bg-inset text-ink border-hairline'
+                        }`}
+                      >
+                        {acc.account_type === 'MENTOR'
+                          ? 'Mentor'
+                          : acc.current_role
+                          ? ROLE_META[acc.current_role].shortLabel
+                          : 'Intern'}
+                      </span>
+                      <ArrowRight className="w-3 h-3 text-ink-faint" />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="px-8 py-4 border-t border-hairline bg-surface flex items-center justify-between text-[11px] font-mono text-ink-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <Terminal className="w-3.5 h-3.5" />
+                DEMO PASS: Password123!
+              </span>
+              <span>DAY 08 / 15</span>
+            </div>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

@@ -33,7 +33,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     try {
       localStorage.setItem('sprintsim_theme', theme);
     } catch {
-      // ignore storage errors
+      // ignore
     }
   }, [theme]);
 
@@ -48,27 +48,34 @@ export function useTheme() {
   return useContext(ThemeContext);
 }
 
-export function ThemeToggle() {
+export function ThemeToggle({ fullWidth = false }: { fullWidth?: boolean }) {
   const { theme, toggleTheme } = useTheme();
   return (
     <button
       type="button"
       onClick={toggleTheme}
-      aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Night Mode'}
-      title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Night Mode'}
-      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#1E293B] text-xs font-medium text-[#475569] dark:text-[#CBD5E1] hover:text-[#0F172A] dark:hover:text-white transition-colors"
+      aria-label={theme === 'dark' ? 'Switch to Light Paper Mode' : 'Switch to Obsidian Night Mode'}
+      title={theme === 'dark' ? 'Switch to Light Paper Mode' : 'Switch to Obsidian Night Mode'}
+      className={`inline-flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border border-hairline bg-surface text-xs font-medium text-ink-secondary hover:bg-subtle transition-colors ${
+        fullWidth ? 'w-full' : ''
+      }`}
     >
-      {theme === 'dark' ? (
-        <>
-          <Sun className="w-3.5 h-3.5 text-[#FBBF24]" />
-          <span className="hidden sm:inline">Light</span>
-        </>
-      ) : (
-        <>
-          <Moon className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Night</span>
-        </>
-      )}
+      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider">
+        {theme === 'dark' ? (
+          <>
+            <Sun className="w-3.5 h-3.5 text-[#FBBF24]" />
+            <span>Paper</span>
+          </>
+        ) : (
+          <>
+            <Moon className="w-3.5 h-3.5" />
+            <span>Obsidian</span>
+          </>
+        )}
+      </span>
+      <span className="text-[10px] font-mono text-ink-faint">
+        {theme === 'dark' ? 'NIGHT' : 'DAY'}
+      </span>
     </button>
   );
 }

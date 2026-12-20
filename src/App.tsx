@@ -47,15 +47,15 @@ function AppShell() {
         path="*"
         element={
           checkingAuth ? (
-            <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center text-sm text-[#64748B]">
-              Loading SprintSim workspace...
+            <div className="min-h-screen bg-canvas flex items-center justify-center text-xs font-mono uppercase tracking-widest text-ink-muted">
+              Initializing SprintSim Desk...
             </div>
           ) : !user ? (
             <AuthPage onAuthenticated={setUser} />
           ) : (
-            <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
+            <div className="min-h-screen bg-canvas flex flex-col lg:pl-60">
               <Navbar user={user} onLogout={handleLogout} />
-              <main className="flex-1">
+              <main className="flex-1 min-w-0">
                 <Routes>
                   <Route
                     path="/"

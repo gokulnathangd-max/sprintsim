@@ -53,34 +53,35 @@ export function StudentDashboard({ user }: { user: User }) {
   const rank = user.rank;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-10">
-      {/* Header + Rank / Streak Summary */}
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+    <div className="min-h-full">
+      {/* Architectural Desk Header */}
+      <div className="border-b border-hairline bg-surface swiss-grid-bg px-6 lg:px-8 py-6">
+        <div className="max-w-6xl mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
           <div>
-            <h1 className="text-xl font-semibold text-[#0F172A] tracking-tight">Engineering Intern Workspace</h1>
-            <p className="text-sm text-[#64748B] mt-1">
-              Signed in as {user.name}. Master corporate workflows in Solo Learning Paths or ship with a Live Mentor Squad.
+            <div className="font-mono text-[11px] uppercase tracking-widest text-ink-faint mb-1">
+              01 // Engineering Intern Desk
+            </div>
+            <h1 className="text-xl font-bold text-ink tracking-tight">{user.name}</h1>
+            <p className="text-xs text-ink-muted mt-1">
+              Train solo in Role Mastery Paths or collaborate inside gated Mentor Squad Rooms.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-3">
             {rank && (
-              <div className="flex items-center gap-4 px-4 py-2.5 rounded-md bg-[#F8FAFC] border border-[#E2E8F0]">
-                <div>
-                  <div className="text-[11px] text-[#64748B]">Current Rank</div>
-                  <div className="text-sm font-semibold text-[#0F172A]">{rank.rank}</div>
+              <div className="inline-flex items-center divide-x divide-hairline border border-hairline rounded-[4px] bg-surface">
+                <div className="px-3.5 py-2">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-ink-faint">Rank</div>
+                  <div className="text-xs font-semibold text-ink">{rank.rank}</div>
                 </div>
-                <div className="h-7 w-px bg-[#E2E8F0]" />
-                <div>
-                  <div className="text-[11px] text-[#64748B]">Earned XP</div>
-                  <div className="text-sm font-semibold text-[#0F172A] tabular-nums">{rank.xpTotal} XP</div>
+                <div className="px-3.5 py-2">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-ink-faint">XP</div>
+                  <div className="text-xs font-mono font-semibold text-ink tabular-nums">{rank.xpTotal}</div>
                 </div>
-                <div className="h-7 w-px bg-[#E2E8F0]" />
-                <div>
-                  <div className="text-[11px] text-[#64748B]">Streak</div>
-                  <div className="text-sm font-semibold text-[#B45309] inline-flex items-center gap-1 tabular-nums">
-                    <Flame className="w-3.5 h-3.5" />
+                <div className="px-3.5 py-2">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-ink-faint">Streak</div>
+                  <div className="text-xs font-mono font-semibold text-[#B45309] inline-flex items-center gap-1 tabular-nums">
+                    <Flame className="w-3 h-3" />
                     {user.streakDays ?? 0}d
                   </div>
                 </div>
@@ -89,221 +90,222 @@ export function StudentDashboard({ user }: { user: User }) {
 
             <Link
               to={`/profile/${user.id}`}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-md border border-[#E2E8F0] bg-white text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-[4px] border border-hairline bg-surface text-xs font-medium text-ink hover:bg-subtle"
             >
               <UserCheck className="w-3.5 h-3.5" />
-              Public Profile &amp; Badges
+              Public Dossier
             </Link>
           </div>
         </div>
       </div>
 
-      {/* TRACK 1: Guided Learning Paths (Solo Mode) */}
-      <section>
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#64748B] flex items-center gap-1.5">
+      <div className="max-w-6xl mx-auto px-6 lg:px-8 py-8 space-y-10">
+        {/* TRACK 1: Role Mastery Paths (Hairline 4-Cell Grid) */}
+        <section>
+          <div className="flex items-center justify-between border-b border-hairline pb-2.5 mb-4">
+            <h2 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-ink-muted inline-flex items-center gap-2">
               <Compass className="w-3.5 h-3.5" />
-              Track 1 — Role Mastery Paths (Solo Mode)
+              Track 01 // Role Mastery Paths (Solo Mode)
             </h2>
+            <Link to="/paths" className="text-xs font-mono text-link hover:underline inline-flex items-center gap-1">
+              ALL LABS
+              <ArrowRight className="w-3 h-3" />
+            </Link>
           </div>
-          <Link to="/paths" className="text-xs font-medium text-[#2563EB] hover:underline inline-flex items-center gap-1">
-            Browse All Guided Rooms
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {paths.map((path) => {
-            const pct = path.totalTasks > 0 ? Math.round((path.completedTasks / path.totalTasks) * 100) : 0;
-            const firstRoom = path.rooms[0];
-            return (
-              <Link
-                key={path.id}
-                to={firstRoom ? `/guided-rooms/${firstRoom.id}` : '/paths'}
-                className="bg-white border border-[#E2E8F0] hover:border-[#94A3B8] rounded-lg p-5 transition-colors flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-2.5">
+          <div className="border border-hairline rounded-[4px] bg-surface grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-hairline overflow-hidden">
+            {paths.map((path, idx) => {
+              const pct = path.totalTasks > 0 ? Math.round((path.completedTasks / path.totalTasks) * 100) : 0;
+              const firstRoom = path.rooms[0];
+              return (
+                <Link
+                  key={path.id}
+                  to={firstRoom ? `/guided-rooms/${firstRoom.id}` : '/paths'}
+                  className="p-5 hover:bg-inset transition-colors flex flex-col justify-between gap-4"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      <span className="font-mono text-[10px] text-ink-faint">0{idx + 1}</span>
+                      <span className="font-mono text-[11px] text-ink-muted tabular-nums">
+                        ~{path.estimatedMinutes}m
+                      </span>
+                    </div>
                     <RolePill role={path.role} />
-                    <span className="text-[11px] font-medium text-[#64748B] tabular-nums">
-                      ~{path.estimatedMinutes}m
-                    </span>
+                    <h3 className="text-sm font-semibold text-ink mt-2.5">{path.title}</h3>
+                    <p className="text-xs text-ink-muted mt-1.5 line-clamp-2 leading-relaxed">
+                      {path.description}
+                    </p>
                   </div>
-                  <h3 className="text-sm font-semibold text-[#0F172A]">{path.title}</h3>
-                  <p className="text-xs text-[#64748B] mt-1.5 line-clamp-2 leading-relaxed">{path.description}</p>
-                </div>
 
-                <div className="mt-4 pt-3 border-t border-[#F1F5F9] space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] tabular-nums">
-                    <span className="text-[#64748B]">
-                      {path.completedTasks}/{path.totalTasks} tasks
-                    </span>
-                    <span className="font-semibold text-[#0F172A]">{pct}%</span>
+                  <div className="pt-3 border-t border-hairline space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
+                      <span className="text-ink-muted">
+                        {path.completedTasks}/{path.totalTasks} TASKS
+                      </span>
+                      <span className="font-semibold text-ink">{pct}%</span>
+                    </div>
+                    <div className="w-full h-1.5 bg-subtle rounded-[2px] overflow-hidden">
+                      <div className="h-full bg-[#047857] dark:bg-[#34D399]" style={{ width: `${pct}%` }} />
+                    </div>
                   </div>
-                  <div className="w-full h-1.5 rounded-full bg-[#F1F5F9] overflow-hidden">
-                    <div className="h-full bg-[#047857]" style={{ width: `${pct}%` }} />
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
 
-      {/* TRACK 2: Live Squad Rooms (Mentor-Led Mode) */}
-      <section className="space-y-4">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
-          Track 2 — Live Squad Rooms (Mentor-Led Mode)
-        </h2>
+        {/* TRACK 2: Live Squad Rooms */}
+        <section className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-hairline pb-2.5">
+            <h2 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-ink-muted">
+              Track 02 // Live Squad Rooms (Mentor-Led Mode)
+            </h2>
 
-        {/* Join Room Bar */}
-        <div className="bg-white border border-[#E2E8F0] rounded-lg p-6">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div>
-              <h3 className="text-sm font-semibold text-[#0F172A]">Join a Live Squad Room</h3>
-              <p className="text-xs text-[#64748B] mt-0.5">
-                Enter the 6-character invite code shared by your Engineering Mentor.
-              </p>
-            </div>
             <form onSubmit={handleJoin} className="flex items-center gap-2">
               <div className="relative">
-                <KeyRound className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+                <KeyRound className="w-3.5 h-3.5 text-ink-faint absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   maxLength={6}
                   value={inviteCode}
                   onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                  placeholder="ACM204"
-                  className="pl-9 pr-3 py-2 w-44 text-sm font-semibold tracking-widest uppercase border border-[#E2E8F0] rounded-md tabular-nums"
+                  placeholder="CODE (ACM204)"
+                  className="pl-8 pr-2.5 py-1.5 w-40 text-xs font-mono font-semibold tracking-widest uppercase border rounded-[4px] tabular-nums"
                 />
               </div>
               <button
                 type="submit"
                 disabled={joining || inviteCode.trim().length !== 6}
-                className="px-4 py-2 rounded-md bg-[#0F172A] text-white text-sm font-medium hover:bg-[#1E293B] disabled:opacity-50 transition-colors"
+                className="btn-primary px-3.5 py-1.5 rounded-[4px] text-xs font-mono uppercase tracking-wider font-semibold disabled:opacity-40"
               >
-                {joining ? 'Joining...' : 'Join Room'}
+                {joining ? 'Joining...' : 'Join Squad'}
               </button>
             </form>
           </div>
+
           {joinError && (
-            <div className="mt-3 px-3 py-2 rounded bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]">
+            <div className="px-3 py-2 rounded-[4px] bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]">
               {joinError}
             </div>
           )}
-        </div>
 
-        {loading ? (
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-sm text-[#64748B]">
-            Loading your rooms...
-          </div>
-        ) : rooms.length === 0 ? (
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-8 text-center">
-            <p className="text-sm text-[#475569] font-medium">You have not joined any live squad rooms yet.</p>
-            <p className="text-xs text-[#64748B] mt-1">Ask your Mentor for a 6-character invite code above.</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {rooms.map((room) => (
-              <Link
-                key={room.id}
-                to={`/rooms/${room.id}`}
-                className="bg-white border border-[#E2E8F0] hover:border-[#94A3B8] rounded-lg p-5 transition-colors flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2 mb-2">
-                        <span
-                          className={`px-2 py-0.5 rounded text-[11px] font-medium ${
-                            room.status === 'ACTIVE'
-                              ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                              : room.status === 'COMPLETED'
-                              ? 'bg-[#ECFDF5] text-[#047857]'
-                              : 'bg-[#FFFBEB] text-[#B45309]'
-                          }`}
-                        >
-                          {room.status === 'ACTIVE'
-                            ? 'Active Sprint'
+          {loading ? (
+            <div className="bg-surface border border-hairline rounded-[4px] p-6 text-xs font-mono text-ink-muted">
+              Loading your rooms...
+            </div>
+          ) : rooms.length === 0 ? (
+            <div className="bg-surface border border-hairline rounded-[4px] p-8 text-center">
+              <p className="text-sm text-ink font-medium">No live squad rooms joined yet.</p>
+              <p className="text-xs text-ink-muted mt-1">
+                Enter a 6-character invite code from your Mentor above to join a sprint cohort.
+              </p>
+            </div>
+          ) : (
+            <div className="border border-hairline rounded-[4px] bg-surface divide-y divide-hairline overflow-hidden">
+              {rooms.map((room) => (
+                <Link
+                  key={room.id}
+                  to={`/rooms/${room.id}`}
+                  className="p-5 hover:bg-inset transition-colors flex flex-col md:flex-row md:items-center md:justify-between gap-4"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                      <span
+                        className={`px-2 py-0.5 rounded-[3px] text-[10px] font-mono uppercase tracking-wider font-semibold ${
+                          room.status === 'ACTIVE'
+                            ? 'bg-[#EFF6FF] text-[#1D4ED8]'
                             : room.status === 'COMPLETED'
-                            ? 'Completed'
-                            : 'Lobby'}
-                        </span>
-                        <RolePill role={room.myRole} />
-                      </div>
-                      <h3 className="text-base font-semibold text-[#0F172A]">{room.name}</h3>
+                            ? 'bg-[#ECFDF5] text-[#047857]'
+                            : 'bg-[#FFFBEB] text-[#B45309]'
+                        }`}
+                      >
+                        {room.status === 'ACTIVE'
+                          ? 'Active Sprint'
+                          : room.status === 'COMPLETED'
+                          ? 'Completed'
+                          : 'Lobby'}
+                      </span>
+                      <span className="font-mono text-[11px] px-2 py-0.5 rounded-[3px] bg-subtle border border-hairline text-ink">
+                        {room.inviteCode}
+                      </span>
+                      <RolePill role={room.myRole} />
                     </div>
-                    <ArrowRight className="w-4 h-4 text-[#94A3B8] shrink-0 mt-1" />
+                    <h3 className="text-base font-semibold text-ink">{room.name}</h3>
+                    <p className="text-xs text-ink-muted mt-1 line-clamp-1">{room.scope}</p>
                   </div>
-                  <p className="text-xs text-[#64748B] mt-2 line-clamp-2 leading-relaxed">{room.scope}</p>
-                </div>
 
-                <div className="mt-5 pt-4 border-t border-[#F1F5F9] flex flex-wrap items-center gap-4 text-xs text-[#475569] tabular-nums">
-                  <span>Mentor: {room.mentorName}</span>
-                  <span className="inline-flex items-center gap-1">
-                    <Users className="w-3.5 h-3.5 text-[#64748B]" />
-                    {room.studentCount} Engineers
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Calendar className="w-3.5 h-3.5 text-[#64748B]" />
-                    {room.status === 'LOBBY'
-                      ? `${room.durationDays}d Plan`
-                      : `Day ${room.sprintDay} of ${room.durationDays}`}
-                  </span>
-                </div>
-              </Link>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* My Verified Badges */}
-      <section>
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-[#64748B] mb-4">
-          My Verified Badges ({badges.length})
-        </h2>
-
-        {badges.length === 0 ? (
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-xs text-[#64748B]">
-            No verified badges earned yet. Complete a Role Mastery Path above or earn Mentor sign-off in a Live Squad Room.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {badges.map((badge) => (
-              <div key={badge.id} className="bg-white border border-[#E2E8F0] rounded-lg p-5 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#ECFDF5] text-[#047857] text-xs font-semibold">
-                      <Award className="w-3.5 h-3.5" />
-                      Verified Credential
+                  <div className="flex items-center gap-5 text-xs font-mono text-ink-secondary tabular-nums shrink-0">
+                    <span>MENTOR: {room.mentorName}</span>
+                    <span className="inline-flex items-center gap-1">
+                      <Users className="w-3.5 h-3.5 text-ink-faint" />
+                      {room.studentCount}
                     </span>
-                    <span className="text-[11px] font-mono text-[#64748B] tabular-nums">
-                      {badge.verificationId}
+                    <span className="inline-flex items-center gap-1">
+                      <Calendar className="w-3.5 h-3.5 text-ink-faint" />
+                      {room.status === 'LOBBY'
+                        ? `${room.durationDays}D`
+                        : `DAY ${String(room.sprintDay).padStart(2, '0')}/${room.durationDays}`}
                     </span>
+                    <ArrowRight className="w-4 h-4 text-ink-faint" />
                   </div>
-                  <h3 className="text-sm font-semibold text-[#0F172A]">{badge.badgeTitle}</h3>
-                  <p className="text-xs text-[#64748B] mt-1">{badge.projectTitle}</p>
-                  <div className="mt-3 text-xs text-[#475569] space-y-1 tabular-nums">
-                    <div>Signed off by {badge.mentorName}</div>
-                    <div>Issued {formatShortDate(badge.issuedAt)}</div>
-                    <div>{badge.statsSummary.totalHandoffs} verified handoffs</div>
-                  </div>
-                </div>
-                <div className="mt-4 pt-3 border-t border-[#F1F5F9]">
-                  <Link
-                    to={`/verify/${badge.verificationId}`}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2563EB] hover:underline"
-                  >
-                    Open Public Verification Page
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
-              </div>
-            ))}
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Verified Credentials */}
+        <section>
+          <div className="border-b border-hairline pb-2.5 mb-4">
+            <h2 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-ink-muted">
+              Verified Credentials ({badges.length})
+            </h2>
           </div>
-        )}
-      </section>
+
+          {badges.length === 0 ? (
+            <div className="bg-surface border border-hairline rounded-[4px] p-6 text-xs font-mono text-ink-muted">
+              No verified credentials issued yet. Complete a Role Mastery Path above or earn Mentor sign-off in a Live Squad Room.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {badges.map((badge) => (
+                <div
+                  key={badge.id}
+                  className="bg-surface border border-hairline rounded-[4px] p-5 flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-hairline">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider font-semibold text-[#047857]">
+                        <Award className="w-3.5 h-3.5" />
+                        Verified
+                      </span>
+                      <span className="text-[11px] font-mono text-ink-muted tabular-nums">
+                        {badge.verificationId}
+                      </span>
+                    </div>
+                    <h3 className="text-sm font-semibold text-ink">{badge.badgeTitle}</h3>
+                    <p className="text-xs text-ink-muted mt-1">{badge.projectTitle}</p>
+                    <div className="mt-3 text-[11px] font-mono text-ink-secondary space-y-1 tabular-nums">
+                      <div>SIGN-OFF: {badge.mentorName}</div>
+                      <div>ISSUED: {formatShortDate(badge.issuedAt)}</div>
+                      <div>HANDOFFS: {badge.statsSummary.totalHandoffs}</div>
+                    </div>
+                  </div>
+                  <div className="mt-4 pt-3 border-t border-hairline">
+                    <Link
+                      to={`/verify/${badge.verificationId}`}
+                      className="inline-flex items-center gap-1.5 text-xs font-mono font-medium text-link hover:underline"
+                    >
+                      OPEN CERTIFICATE
+                      <ExternalLink className="w-3 h-3" />
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

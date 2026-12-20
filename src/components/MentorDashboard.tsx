@@ -51,161 +51,179 @@ export function MentorDashboard({ user }: { user: User }) {
   const completedRooms = rooms.filter((r) => r.status === 'COMPLETED');
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
-        <div>
-          <h1 className="text-xl font-semibold text-[#0F172A] tracking-tight">Mentor Command Center</h1>
-          <p className="text-sm text-[#64748B] mt-1">
-            Welcome back, {user.name}. Manage active internship sprint rooms, role rotations, and sign-offs.
-          </p>
+    <div className="min-h-full">
+      {/* Architectural Header Strip */}
+      <div className="border-b border-hairline bg-surface swiss-grid-bg px-6 lg:px-8 py-6">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <div className="font-mono text-[11px] uppercase tracking-widest text-ink-faint mb-1">
+              01 // Mentor Command Desk
+            </div>
+            <h1 className="text-xl font-bold text-ink tracking-tight">Live Squad Cohorts</h1>
+            <p className="text-xs text-ink-muted mt-1">
+              Engineering Manager: {user.name}. Launch rooms, rotate squad roles, and sign off proof-of-work badges.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowCreate(true)}
+            className="btn-primary inline-flex items-center justify-center gap-2 px-4 py-2 rounded-[4px] text-xs font-mono uppercase tracking-wider font-semibold shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Create New Room
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowCreate(true)}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-[#0F172A] text-white text-sm font-medium hover:bg-[#1E293B] transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          Create New Room
-        </button>
       </div>
 
-      {/* Active & Lobby Rooms */}
-      <section className="mb-10">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
-            Active & Lobby Rooms ({activeRooms.length})
-          </h2>
-        </div>
+      <div className="max-w-6xl mx-auto px-6 lg:px-8 py-8 space-y-10">
+        {/* Active & Lobby Rooms */}
+        <section>
+          <div className="flex items-center justify-between border-b border-hairline pb-2.5 mb-4">
+            <h2 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-ink-muted">
+              Active &amp; Lobby Cohorts ({activeRooms.length})
+            </h2>
+          </div>
 
-        {loading ? (
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-8 text-sm text-[#64748B]">
-            Loading simulation rooms...
-          </div>
-        ) : activeRooms.length === 0 ? (
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-8 text-center">
-            <p className="text-sm text-[#475569] font-medium">No active sprint rooms yet.</p>
-            <p className="text-xs text-[#64748B] mt-1">Create a room to generate a 6-character invite code for your cohort.</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {activeRooms.map((room) => (
-              <Link
-                key={room.id}
-                to={`/rooms/${room.id}`}
-                className="bg-white border border-[#E2E8F0] hover:border-[#94A3B8] rounded-lg p-5 transition-colors flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2 mb-1.5">
-                        <span
-                          className={`px-2 py-0.5 rounded text-[11px] font-medium ${
-                            room.status === 'ACTIVE'
-                              ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                              : 'bg-[#FFFBEB] text-[#B45309]'
-                          }`}
-                        >
-                          {room.status === 'ACTIVE' ? 'Active Sprint' : 'Lobby Open'}
+          {loading ? (
+            <div className="bg-surface border border-hairline rounded-[4px] p-8 text-xs font-mono text-ink-muted">
+              Loading simulation rooms...
+            </div>
+          ) : activeRooms.length === 0 ? (
+            <div className="bg-surface border border-hairline rounded-[4px] p-8 text-center">
+              <p className="text-sm text-ink font-medium">No active sprint rooms yet.</p>
+              <p className="text-xs text-ink-muted mt-1">
+                Create a room to generate a 6-character invite code for your cohort.
+              </p>
+            </div>
+          ) : (
+            <div className="border border-hairline rounded-[4px] bg-surface divide-y divide-hairline overflow-hidden">
+              {activeRooms.map((room) => (
+                <Link
+                  key={room.id}
+                  to={`/rooms/${room.id}`}
+                  className="p-5 hover:bg-inset transition-colors flex flex-col md:flex-row md:items-center md:justify-between gap-4"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                      <span
+                        className={`px-2 py-0.5 rounded-[3px] text-[10px] font-mono uppercase tracking-wider font-semibold ${
+                          room.status === 'ACTIVE'
+                            ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                            : 'bg-[#FFFBEB] text-[#B45309]'
+                        }`}
+                      >
+                        {room.status === 'ACTIVE' ? 'Active Sprint' : 'Lobby Open'}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-[3px] bg-subtle border border-hairline text-ink text-[11px] font-mono font-semibold tracking-wider tabular-nums">
+                        CODE: {room.inviteCode}
+                      </span>
+                      {room.stuckCount > 0 && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[3px] bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] text-[10px] font-mono font-semibold uppercase">
+                          <AlertTriangle className="w-3 h-3" />
+                          {room.stuckCount} Stuck &gt; 24h
                         </span>
-                        <span className="px-2 py-0.5 rounded bg-[#F1F5F9] text-[#0F172A] text-[11px] font-semibold tracking-wider tabular-nums">
-                          Code: {room.inviteCode}
-                        </span>
-                      </div>
-                      <h3 className="text-base font-semibold text-[#0F172A]">{room.name}</h3>
+                      )}
                     </div>
-                    <ArrowRight className="w-4 h-4 text-[#94A3B8] shrink-0 mt-1" />
+                    <h3 className="text-base font-semibold text-ink">{room.name}</h3>
+                    <p className="text-xs text-ink-muted mt-1 line-clamp-1">{room.scope}</p>
                   </div>
-                  <p className="text-xs text-[#64748B] mt-2 line-clamp-2 leading-relaxed">{room.scope}</p>
-                </div>
 
-                <div className="mt-5 pt-4 border-t border-[#F1F5F9] flex flex-wrap items-center gap-4 text-xs text-[#475569] tabular-nums">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Users className="w-3.5 h-3.5 text-[#64748B]" />
-                    {room.studentCount} {room.studentCount === 1 ? 'Student' : 'Students'}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-[#64748B]" />
-                    {room.status === 'LOBBY'
-                      ? `${room.durationDays}-Day Plan`
-                      : `Day ${room.sprintDay} of ${room.durationDays}`}
-                  </span>
-                  <span>
-                    {room.doneCount}/{room.ticketCount} Done
-                  </span>
-                  {room.stuckCount > 0 && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FEF2F2] text-[#B91C1C] font-medium">
-                      <AlertTriangle className="w-3 h-3" />
-                      {room.stuckCount} Stuck &gt; 24h
+                  <div className="flex items-center gap-5 text-xs font-mono text-ink-secondary tabular-nums shrink-0">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-ink-faint" />
+                      {room.studentCount} Seats
                     </span>
-                  )}
-                </div>
-              </Link>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Completed Rooms */}
-      <section>
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-[#64748B] mb-4">
-          Completed Rooms ({completedRooms.length})
-        </h2>
-        {completedRooms.length === 0 ? (
-          <div className="bg-white border border-[#E2E8F0] rounded-lg p-6 text-xs text-[#64748B]">
-            Completed sprint cohorts and archived boards will appear here once closed.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {completedRooms.map((room) => (
-              <Link
-                key={room.id}
-                to={`/rooms/${room.id}`}
-                className="bg-white border border-[#E2E8F0] hover:border-[#94A3B8] rounded-lg p-5 transition-colors flex items-center justify-between"
-              >
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-[#ECFDF5] text-[#047857]">
-                      <CheckCircle2 className="w-3 h-3" />
-                      Completed
+                    <span className="inline-flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-ink-faint" />
+                      {room.status === 'LOBBY'
+                        ? `${room.durationDays}D`
+                        : `DAY ${String(room.sprintDay).padStart(2, '0')}/${room.durationDays}`}
                     </span>
-                    <span className="text-[11px] text-[#64748B] tabular-nums">Code: {room.inviteCode}</span>
+                    <span className="font-semibold text-ink">
+                      {room.doneCount}/{room.ticketCount} SHIPPED
+                    </span>
+                    <ArrowRight className="w-4 h-4 text-ink-faint" />
                   </div>
-                  <h3 className="text-sm font-semibold text-[#0F172A]">{room.name}</h3>
-                  <p className="text-xs text-[#64748B] mt-1 tabular-nums">
-                    {room.studentCount} Students • {room.doneCount}/{room.ticketCount} Shipped
-                  </p>
-                </div>
-                <ArrowRight className="w-4 h-4 text-[#94A3B8]" />
-              </Link>
-            ))}
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Completed Rooms */}
+        <section>
+          <div className="flex items-center justify-between border-b border-hairline pb-2.5 mb-4">
+            <h2 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-ink-muted">
+              Archived Cohorts ({completedRooms.length})
+            </h2>
           </div>
-        )}
-      </section>
+
+          {completedRooms.length === 0 ? (
+            <div className="bg-surface border border-hairline rounded-[4px] p-6 text-xs font-mono text-ink-muted">
+              Completed sprint cohorts and archived release boards appear here once closed.
+            </div>
+          ) : (
+            <div className="border border-hairline rounded-[4px] bg-surface divide-y divide-hairline overflow-hidden">
+              {completedRooms.map((room) => (
+                <Link
+                  key={room.id}
+                  to={`/rooms/${room.id}`}
+                  className="p-4 hover:bg-inset transition-colors flex items-center justify-between gap-4"
+                >
+                  <div>
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[3px] text-[10px] font-mono uppercase bg-[#ECFDF5] text-[#047857]">
+                        <CheckCircle2 className="w-3 h-3" />
+                        Completed
+                      </span>
+                      <span className="text-[11px] font-mono text-ink-muted tabular-nums">
+                        {room.inviteCode}
+                      </span>
+                    </div>
+                    <h3 className="text-sm font-semibold text-ink">{room.name}</h3>
+                  </div>
+                  <div className="flex items-center gap-4 text-xs font-mono text-ink-muted tabular-nums">
+                    <span>
+                      {room.studentCount} Seats • {room.doneCount}/{room.ticketCount} Shipped
+                    </span>
+                    <ArrowRight className="w-4 h-4 text-ink-faint" />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
 
       {/* Create Room Modal */}
       {showCreate && (
-        <div className="fixed inset-0 z-50 bg-[#0F172A]/40 flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E2E8F0] rounded-lg shadow-lg max-w-lg w-full p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-semibold text-[#0F172A]">Create New Simulation Room</h2>
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-surface border border-hairline rounded-[4px] shadow-xl max-w-lg w-full p-6">
+            <div className="flex items-center justify-between pb-3 mb-4 border-b border-hairline">
+              <div>
+                <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                  New Squad Cohort
+                </div>
+                <h2 className="text-base font-semibold text-ink">Create Simulation Room</h2>
+              </div>
               <button
                 type="button"
                 onClick={() => setShowCreate(false)}
-                className="p-1 text-[#64748B] hover:text-[#0F172A] rounded"
+                className="p-1 text-ink-muted hover:text-ink rounded-[4px]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {createError && (
-              <div className="mb-4 px-3 py-2 rounded bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]">
+              <div className="mb-4 px-3 py-2 rounded-[4px] bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]">
                 {createError}
               </div>
             )}
 
             <form onSubmit={handleCreateRoom} className="space-y-4">
               <div>
-                <label htmlFor="room-name" className="block text-xs font-medium text-[#334155] mb-1.5">
+                <label htmlFor="room-name" className="block text-[11px] font-mono uppercase tracking-wider text-ink-muted mb-1.5">
                   Room / Project Name
                 </label>
                 <input
@@ -215,12 +233,12 @@ export function MentorDashboard({ user }: { user: User }) {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g., Enterprise Checkout & Ledger Service"
-                  className="w-full px-3 py-2 text-sm border border-[#E2E8F0] rounded-md"
+                  className="w-full px-3 py-2 text-sm border rounded-[4px]"
                 />
               </div>
 
               <div>
-                <label htmlFor="room-scope" className="block text-xs font-medium text-[#334155] mb-1.5">
+                <label htmlFor="room-scope" className="block text-[11px] font-mono uppercase tracking-wider text-ink-muted mb-1.5">
                   Project Scope / Engineering Brief
                 </label>
                 <textarea
@@ -230,12 +248,12 @@ export function MentorDashboard({ user }: { user: User }) {
                   value={scope}
                   onChange={(e) => setScope(e.target.value)}
                   placeholder="Describe the system goals, deliverables, and quality bar for this 15-day sprint..."
-                  className="w-full px-3 py-2 text-sm border border-[#E2E8F0] rounded-md"
+                  className="w-full px-3 py-2 text-sm border rounded-[4px]"
                 />
               </div>
 
               <div>
-                <label htmlFor="room-duration" className="block text-xs font-medium text-[#334155] mb-1.5">
+                <label htmlFor="room-duration" className="block text-[11px] font-mono uppercase tracking-wider text-ink-muted mb-1.5">
                   Sprint Duration (Days)
                 </label>
                 <input
@@ -245,24 +263,24 @@ export function MentorDashboard({ user }: { user: User }) {
                   max={60}
                   value={durationDays}
                   onChange={(e) => setDurationDays(Number(e.target.value))}
-                  className="w-32 px-3 py-2 text-sm border border-[#E2E8F0] rounded-md tabular-nums"
+                  className="w-32 px-3 py-2 text-sm font-mono border rounded-[4px] tabular-nums"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-hairline">
                 <button
                   type="button"
                   onClick={() => setShowCreate(false)}
-                  className="px-3.5 py-2 rounded-md border border-[#E2E8F0] text-xs font-medium text-[#475569] hover:bg-[#F8FAFC]"
+                  className="px-3.5 py-2 rounded-[4px] border border-hairline text-xs font-medium text-ink-secondary hover:bg-subtle"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={creating}
-                  className="px-4 py-2 rounded-md bg-[#0F172A] text-white text-xs font-medium hover:bg-[#1E293B] disabled:opacity-60"
+                  className="btn-primary px-4 py-2 rounded-[4px] text-xs font-mono uppercase tracking-wider font-semibold disabled:opacity-60"
                 >
-                  {creating ? 'Creating...' : 'Create Room & Generate Code'}
+                  {creating ? 'Provisioning...' : 'Create Room & Code'}
                 </button>
               </div>
             </form>

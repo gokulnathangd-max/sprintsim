@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../api';
-import { ROLE_META } from '../constants';
+import { ROLE_META, STAGES, STAGE_META } from '../constants';
 import { CreateTicketModal } from './CreateTicketModal';
 import { GuidedRoomContent } from './GuidedRoomPage';
 import { KanbanBoard } from './KanbanBoard';
@@ -183,23 +183,25 @@ export function RoomView({ user }: { user: User }) {
     !myMembership.roleChangeAck &&
     myMembership.lastRoleChangeTo !== null;
 
+  const activeRole = myMembership?.currentRole;
+
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6">
+    <div className="px-4 sm:px-6 lg:px-8 py-6 max-w-[1440px] mx-auto">
       {/* Room Header */}
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 mb-5">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div className="bg-surface border border-hairline rounded-[4px] mb-5 overflow-hidden">
+        <div className="p-5 swiss-grid-bg flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2 mb-1.5">
-              <Link to="/" className="inline-flex items-center gap-1 text-xs font-medium text-[#2563EB] hover:underline">
+              <Link to="/" className="inline-flex items-center gap-1 text-xs font-mono text-link hover:underline">
                 <ArrowLeft className="w-3.5 h-3.5" />
-                Dashboard
+                DESK
               </Link>
-              <span className="text-[#CBD5E1]">/</span>
-              <span className="px-2 py-0.5 rounded bg-[#F1F5F9] text-[#0F172A] text-[11px] font-semibold tracking-wider tabular-nums">
+              <span className="text-ink-faint">/</span>
+              <span className="px-2 py-0.5 rounded-[3px] bg-surface border border-hairline text-ink text-[11px] font-mono font-semibold tracking-wider tabular-nums">
                 {room.inviteCode}
               </span>
               <span
-                className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                className={`px-2 py-0.5 rounded-[3px] text-[10px] font-mono uppercase tracking-wider font-semibold ${
                   room.status === 'ACTIVE'
                     ? 'bg-[#EFF6FF] text-[#1D4ED8]'
                     : room.status === 'COMPLETED'
@@ -210,22 +212,22 @@ export function RoomView({ user }: { user: User }) {
                 {room.status === 'ACTIVE' ? 'Active Sprint' : room.status === 'COMPLETED' ? 'Completed' : 'Lobby'}
               </span>
               {room.status !== 'LOBBY' && (
-                <span className="inline-flex items-center gap-1 text-xs text-[#475569] tabular-nums">
-                  <Calendar className="w-3.5 h-3.5 text-[#64748B]" />
-                  Day {room.sprintDay} of {room.durationDays}
+                <span className="inline-flex items-center gap-1 text-xs font-mono text-ink-secondary tabular-nums">
+                  <Calendar className="w-3.5 h-3.5 text-ink-faint" />
+                  DAY {String(room.sprintDay).padStart(2, '0')}/{room.durationDays}
                 </span>
               )}
               {room.stuckCount > 0 && <CrimsonPill label={`${room.stuckCount} Stuck > 24h`} />}
             </div>
 
-            <h1 className="text-lg font-semibold text-[#0F172A] tracking-tight">{room.name}</h1>
-            <p className="text-xs text-[#64748B] mt-0.5 max-w-3xl">{room.scope}</p>
+            <h1 className="text-lg font-bold text-ink tracking-tight">{room.name}</h1>
+            <p className="text-xs text-ink-muted mt-0.5 max-w-3xl">{room.scope}</p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {!isMentor && myMembership && (
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#F8FAFC] border border-[#E2E8F0]">
-                <span className="text-xs text-[#64748B]">Active Role:</span>
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-[4px] bg-surface border border-hairline">
+                <span className="text-[11px] font-mono uppercase text-ink-faint">Seat:</span>
                 <RolePill role={myMembership.currentRole} />
               </div>
             )}
@@ -235,39 +237,68 @@ export function RoomView({ user }: { user: User }) {
                 <button
                   type="button"
                   onClick={() => setShowRotateModal(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#E2E8F0] bg-white text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[4px] border border-hairline bg-surface text-xs font-medium text-ink hover:bg-subtle"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  Manage Roles / Rotate Team
+                  Manage Roles / Rotate
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('performance')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#0F172A] text-white text-xs font-medium hover:bg-[#1E293B]"
+                  className="btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[4px] text-xs font-mono uppercase tracking-wider font-semibold"
                 >
                   <Award className="w-3.5 h-3.5" />
-                  Review Team Performance
+                  Performance &amp; Sign-Off
                 </button>
               </>
             )}
 
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-xs text-[#475569] tabular-nums">
-              <Users className="w-3.5 h-3.5 text-[#64748B]" />
-              {members.length} Engineers
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[4px] bg-surface border border-hairline text-xs font-mono text-ink-secondary tabular-nums">
+              <Users className="w-3.5 h-3.5 text-ink-faint" />
+              {members.length}
             </div>
           </div>
         </div>
 
+        {/* 6-Stage Gate Pipeline Telemetry Strip */}
+        {room.status !== 'LOBBY' && (
+          <div className="grid grid-cols-3 sm:grid-cols-6 border-t border-hairline divide-y sm:divide-y-0 sm:divide-x divide-hairline bg-inset">
+            {STAGES.map((st, idx) => {
+              const count = tickets.filter((t) => t.stage === st).length;
+              const ownsGate =
+                (st === 'TODO' && (activeRole === 'BACKEND_DEV' || activeRole === 'FRONTEND_DEV')) ||
+                (st === 'IN_PROGRESS' && (activeRole === 'BACKEND_DEV' || activeRole === 'FRONTEND_DEV')) ||
+                (st === 'CODE_REVIEW' && activeRole === 'TECH_LEAD') ||
+                (st === 'QA_TESTING' && activeRole === 'QA_ENGINEER') ||
+                (st === 'READY_FOR_RELEASE' && activeRole === 'DEVOPS_ENGINEER');
+
+              return (
+                <div
+                  key={st}
+                  className={`px-3 py-2 flex items-center justify-between text-[11px] font-mono ${
+                    ownsGate ? 'bg-surface' : ''
+                  }`}
+                >
+                  <span className={`truncate ${ownsGate ? 'text-ink font-semibold' : 'text-ink-muted'}`}>
+                    0{idx + 1} {STAGE_META[st].label}
+                  </span>
+                  <span className="tabular-nums font-semibold text-ink ml-1">{count}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {/* Navigation Tabs (when Active or Completed) */}
         {room.status !== 'LOBBY' && (
-          <div className="flex flex-wrap items-center gap-1 mt-5 pt-4 border-t border-[#F1F5F9]">
+          <div className="flex flex-wrap items-center gap-1 px-4 py-2.5 border-t border-hairline bg-surface">
             <button
               type="button"
               onClick={() => setActiveTab('board')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] text-xs font-medium transition-colors ${
                 activeTab === 'board'
-                  ? 'bg-[#0F172A] text-white'
-                  : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                  ? 'btn-primary'
+                  : 'text-ink-muted hover:bg-subtle hover:text-ink'
               }`}
             >
               <Kanban className="w-3.5 h-3.5" />
@@ -278,10 +309,10 @@ export function RoomView({ user }: { user: User }) {
               <button
                 type="button"
                 onClick={() => setActiveTab('mission')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] text-xs font-medium transition-colors ${
                   activeTab === 'mission'
-                    ? 'bg-[#0F172A] text-white'
-                    : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                    ? 'btn-primary'
+                    : 'text-ink-muted hover:bg-subtle hover:text-ink'
                 }`}
               >
                 <Flag className="w-3.5 h-3.5" />
@@ -292,10 +323,10 @@ export function RoomView({ user }: { user: User }) {
             <button
               type="button"
               onClick={() => setActiveTab('guide')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] text-xs font-medium transition-colors ${
                 activeTab === 'guide'
-                  ? 'bg-[#0F172A] text-white'
-                  : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                  ? 'btn-primary'
+                  : 'text-ink-muted hover:bg-subtle hover:text-ink'
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" />
@@ -307,16 +338,16 @@ export function RoomView({ user }: { user: User }) {
                 <button
                   type="button"
                   onClick={() => setActiveTab('oversight')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] text-xs font-medium transition-colors ${
                     activeTab === 'oversight'
-                      ? 'bg-[#0F172A] text-white'
-                      : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                      ? 'btn-primary'
+                      : 'text-ink-muted hover:bg-subtle hover:text-ink'
                   }`}
                 >
                   <Activity className="w-3.5 h-3.5" />
                   Oversight &amp; Timeline
                   {room.stuckCount > 0 && (
-                    <span className="ml-1 px-1.5 py-0.2 rounded bg-[#FEF2F2] text-[#B91C1C] text-[10px] font-semibold tabular-nums">
+                    <span className="ml-1 px-1.5 py-0.2 rounded-[2px] bg-[#FEF2F2] text-[#B91C1C] text-[10px] font-mono font-semibold tabular-nums">
                       {room.stuckCount}
                     </span>
                   )}
@@ -325,10 +356,10 @@ export function RoomView({ user }: { user: User }) {
                 <button
                   type="button"
                   onClick={() => setActiveTab('performance')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] text-xs font-medium transition-colors ${
                     activeTab === 'performance'
-                      ? 'bg-[#0F172A] text-white'
-                      : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                      ? 'btn-primary'
+                      : 'text-ink-muted hover:bg-subtle hover:text-ink'
                   }`}
                 >
                   <Award className="w-3.5 h-3.5" />

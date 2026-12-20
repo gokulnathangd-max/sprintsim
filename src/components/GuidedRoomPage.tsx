@@ -4,8 +4,6 @@ import {
   ArrowLeft,
   Award,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
   ExternalLink,
   Flag,
   HelpCircle,
@@ -30,7 +28,7 @@ export function GuidedRoomContent({
   const [detail, setDetail] = useState<GuidedRoomDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [showHintId, setShowHintId] = useState<string | null>(null);
   const [completionNotice, setCompletionNotice] = useState<{
     xpAwarded: number;
@@ -43,8 +41,8 @@ export function GuidedRoomContent({
     try {
       const res = await api.paths.roomDetail(guidedRoomId);
       setDetail(res);
-      setExpandedTaskId((prev) => {
-        if (prev) return prev;
+      setSelectedTaskId((prev) => {
+        if (prev && res.tasks.some((t) => t.id === prev && t.unlocked)) return prev;
         const firstIncomplete = res.tasks.find((t) => !t.completed && t.unlocked);
         return firstIncomplete ? firstIncomplete.id : res.tasks[0]?.id || null;
       });
@@ -72,20 +70,20 @@ export function GuidedRoomContent({
 
     const updated = await api.paths.roomDetail(guidedRoomId);
     const nextTask = updated.tasks.find((t) => !t.completed && t.unlocked);
-    if (nextTask) setExpandedTaskId(nextTask.id);
+    if (nextTask) setSelectedTaskId(nextTask.id);
   }
 
   if (loading) {
     return (
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-8 text-sm text-[#64748B]">
-        Loading guided tasks...
+      <div className="bg-surface border border-hairline rounded-[4px] p-8 text-xs font-mono text-ink-muted">
+        Initializing lab environment...
       </div>
     );
   }
 
   if (error || !detail) {
     return (
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-8 text-sm text-[#B91C1C]">
+      <div className="bg-surface border border-hairline rounded-[4px] p-8 text-xs font-mono text-[#B91C1C]">
         {error || 'Guided room not found.'}
       </div>
     );
@@ -94,58 +92,101 @@ export function GuidedRoomContent({
   const { room, tasks } = detail;
   const completedCount = tasks.filter((t) => t.completed).length;
   const pct = tasks.length > 0 ? Math.round((completedCount / tasks.length) * 100) : 0;
+  const activeTask = tasks.find((t) => t.id === selectedTaskId) || tasks[0];
 
   return (
-    <div className="space-y-6">
-      {/* Room Briefing Header */}
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-6">
-        {!embedded && (
-          <div className="flex flex-wrap items-center gap-2 text-xs mb-3">
-            <Link to="/paths" className="inline-flex items-center gap-1 font-medium text-[#2563EB] hover:underline">
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Role Mastery Paths
-            </Link>
-            {room.path && (
-              <>
-                <span className="text-[#CBD5E1]">/</span>
-                <span className="text-[#64748B]">{room.path.title}</span>
-              </>
-            )}
-          </div>
-        )}
-
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <div className="space-y-5">
+      {/* Lab Telemetry Header */}
+      <div className="bg-surface border border-hairline rounded-[4px] overflow-hidden">
+        <div className="p-5 swiss-grid-bg border-b border-hairline flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div>
-            <div className="flex flex-wrap items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 rounded bg-[#F1F5F9] text-[#0F172A] text-[11px] font-semibold">
+            {!embedded && (
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono mb-2">
+                <Link to="/paths" className="inline-flex items-center gap-1 text-link hover:underline">
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  PATHS
+                </Link>
+                {room.path && (
+                  <>
+                    <span className="text-ink-faint">/</span>
+                    <span className="text-ink-muted uppercase">{room.path.title}</span>
+                  </>
+                )}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2 mb-1.5">
+              <span className="px-2 py-0.5 rounded-[3px] bg-surface border border-hairline text-ink text-[11px] font-mono font-semibold uppercase">
                 {room.companyName}
               </span>
               {room.role !== 'FULLSTACK' && <RolePill role={room.role as EngineeringRole} />}
-              <span className="px-2 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] text-[11px] font-semibold tabular-nums">
-                +{room.xpReward} Total Room XP
+              <span className="px-2 py-0.5 rounded-[3px] bg-[#EFF6FF] text-[#1D4ED8] text-[11px] font-mono font-semibold tabular-nums">
+                +{room.xpReward} XP
               </span>
             </div>
-            <h1 className="text-lg font-semibold text-[#0F172A] tracking-tight">{room.title}</h1>
-            <p className="text-xs text-[#64748B] mt-1 max-w-3xl leading-relaxed">{room.scenarioSummary}</p>
+
+            <h1 className="text-lg font-bold text-ink tracking-tight">{room.title}</h1>
+            <p className="text-xs text-ink-muted mt-1 max-w-3xl leading-relaxed">{room.scenarioSummary}</p>
           </div>
 
-          <div className="shrink-0 min-w-[200px]">
-            <div className="flex items-center justify-between text-xs mb-1.5 tabular-nums">
-              <span className="text-[#64748B]">
-                {completedCount}/{tasks.length} Tasks Verified
+          <div className="shrink-0 min-w-[200px] p-3.5 rounded-[4px] border border-hairline bg-surface">
+            <div className="flex items-center justify-between text-[11px] font-mono mb-1.5 tabular-nums">
+              <span className="text-ink-muted">
+                {completedCount}/{tasks.length} TASKS VERIFIED
               </span>
-              <span className="font-semibold text-[#0F172A]">{pct}%</span>
+              <span className="font-semibold text-ink">{pct}%</span>
             </div>
-            <div className="w-full h-2 rounded-full bg-[#F1F5F9] overflow-hidden">
-              <div className="h-full bg-[#047857] transition-all" style={{ width: `${pct}%` }} />
+            <div className="w-full h-1.5 rounded-[2px] bg-subtle overflow-hidden">
+              <div className="h-full bg-[#047857] dark:bg-[#34D399] transition-all" style={{ width: `${pct}%` }} />
             </div>
           </div>
+        </div>
+
+        {/* Segmented Task Stepper Rail */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-hairline bg-inset">
+          {tasks.map((t) => {
+            const isSelected = activeTask?.id === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                disabled={!t.unlocked}
+                onClick={() => {
+                  if (t.unlocked) setSelectedTaskId(t.id);
+                }}
+                className={`px-3.5 py-3 text-left transition-colors flex items-center justify-between gap-2 ${
+                  isSelected
+                    ? 'bg-surface border-b-2 border-b-[#111315] dark:border-b-[#F3F4F6]'
+                    : t.unlocked
+                    ? 'hover:bg-surface/70'
+                    : 'opacity-50 cursor-not-allowed'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-ink-faint">
+                    TASK 0{t.taskNumber}
+                  </div>
+                  <div className="text-xs font-semibold text-ink truncate mt-0.5">
+                    {t.title.replace(/^Task \d+:\s*/i, '')}
+                  </div>
+                </div>
+
+                {t.completed ? (
+                  <CheckCircle2 className="w-4 h-4 text-[#047857] shrink-0" />
+                ) : t.unlocked ? (
+                  <span className="w-2 h-2 rounded-[1px] bg-[#1D4ED8] shrink-0" />
+                ) : (
+                  <Lock className="w-3.5 h-3.5 text-ink-faint shrink-0" />
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {/* XP / Completion Feedback Banner */}
       {completionNotice && (
-        <div className="p-4 rounded-lg bg-[#ECFDF5] border border-[#A7F3D0] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-[#047857]">
+        <div className="p-4 rounded-[4px] bg-[#ECFDF5] border border-[#A7F3D0] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-[#047857]">
           <div className="flex items-start gap-2.5">
             <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
             <div>
@@ -157,128 +198,107 @@ export function GuidedRoomContent({
           {completionNotice.verificationId && (
             <Link
               to={`/verify/${completionNotice.verificationId}`}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#047857] text-white font-medium shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] bg-[#047857] text-white font-mono text-[11px] font-semibold shrink-0"
             >
               <Award className="w-3.5 h-3.5" />
-              View Earned Badge
+              VIEW CERTIFICATE
               <ExternalLink className="w-3 h-3" />
             </Link>
           )}
         </div>
       )}
 
-      {/* Sequential Digestible Tasks */}
-      <div className="space-y-3">
-        {tasks.map((task) => {
-          const isExpanded = expandedTaskId === task.id;
-          return (
-            <div
-              key={task.id}
-              className={`bg-white border rounded-lg overflow-hidden transition-colors ${
-                task.completed
-                  ? 'border-[#A7F3D0]'
-                  : task.unlocked
-                  ? 'border-[#E2E8F0]'
-                  : 'border-[#E2E8F0] opacity-75'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  if (task.unlocked) setExpandedTaskId(isExpanded ? null : task.id);
-                }}
-                className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-[#F8FAFC]"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  {task.completed ? (
-                    <span className="w-6 h-6 rounded-full bg-[#ECFDF5] text-[#047857] flex items-center justify-center shrink-0">
-                      <CheckCircle2 className="w-4 h-4" />
-                    </span>
-                  ) : task.unlocked ? (
-                    <span className="w-6 h-6 rounded-full bg-[#EFF6FF] text-[#1D4ED8] text-xs font-semibold flex items-center justify-center shrink-0 tabular-nums">
-                      {task.taskNumber}
-                    </span>
-                  ) : (
-                    <span className="w-6 h-6 rounded-full bg-[#F1F5F9] text-[#94A3B8] flex items-center justify-center shrink-0">
-                      <Lock className="w-3.5 h-3.5" />
-                    </span>
-                  )}
-
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-[#0F172A] truncate">{task.title}</div>
-                    <div className="text-[11px] text-[#64748B]">
-                      {task.completed
-                        ? 'Verified Proof-of-Work Submitted'
-                        : task.unlocked
-                        ? `Requires ${task.taskType.replace('_', ' ')} • +${task.xpReward} XP`
-                        : `Locked — Complete Task ${task.taskNumber - 1} to unlock`}
-                    </div>
-                  </div>
+      {/* Split-Pane Engineering Lab Workspace */}
+      {activeTask && (
+        <div className="bg-surface border border-hairline rounded-[4px] grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+          {/* Left Pane: Task Briefing & Terminal Artifact */}
+          <div className="lg:col-span-7 p-6 border-b lg:border-b-0 lg:border-r border-hairline space-y-5">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-hairline">
+              <div>
+                <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                  Task 0{activeTask.taskNumber} // {activeTask.taskType.replace('_', ' ')}
                 </div>
+                <h2 className="text-base font-bold text-ink mt-0.5">{activeTask.title}</h2>
+              </div>
+              <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-[3px] bg-subtle border border-hairline text-ink tabular-nums">
+                +{activeTask.xpReward} XP
+              </span>
+            </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-[#F1F5F9] text-[#475569] tabular-nums">
-                    +{task.xpReward} XP
+            <p className="text-sm text-ink-secondary leading-relaxed">{activeTask.instructions}</p>
+
+            {activeTask.artifactSnippet && (
+              <div className="rounded-[4px] border border-[#262B35] bg-[#111315] text-[#E5E7EB] overflow-hidden">
+                <div className="px-4 py-2 border-b border-[#262B35] bg-[#181B22] flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-[#9CA3AF]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Terminal className="w-3.5 h-3.5" />
+                    Scenario Artifact // Read-Only
                   </span>
-                  {task.unlocked &&
-                    (isExpanded ? (
-                      <ChevronDown className="w-4 h-4 text-[#64748B]" />
-                    ) : (
-                      <ChevronRight className="w-4 h-4 text-[#64748B]" />
-                    ))}
+                  <span>UTF-8</span>
                 </div>
-              </button>
+                <pre className="p-4 text-xs font-mono whitespace-pre-wrap leading-relaxed overflow-x-auto">
+                  {activeTask.artifactSnippet}
+                </pre>
+              </div>
+            )}
 
-              {isExpanded && task.unlocked && (
-                <div className="px-5 pb-5 pt-2 border-t border-[#F1F5F9] space-y-4">
-                  <p className="text-xs text-[#334155] leading-relaxed">{task.instructions}</p>
+            {activeTask.hint && (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setShowHintId(showHintId === activeTask.id ? null : activeTask.id)}
+                  className="inline-flex items-center gap-1.5 text-xs font-mono text-link hover:underline"
+                >
+                  <HelpCircle className="w-3.5 h-3.5" />
+                  {showHintId === activeTask.id ? 'HIDE MENTOR HINT' : 'SHOW MENTOR HINT'}
+                </button>
+                {showHintId === activeTask.id && (
+                  <div className="mt-2 p-3 rounded-[4px] bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#B45309]">
+                    {activeTask.hint}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
-                  {task.artifactSnippet && (
-                    <div className="rounded-md border border-[#E2E8F0] bg-[#0F172A] text-[#E2E8F0] p-4 overflow-x-auto">
-                      <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-[#94A3B8] mb-2">
-                        <Terminal className="w-3.5 h-3.5" />
-                        Scenario Artifact / Terminal Output
-                      </div>
-                      <pre className="text-xs font-mono whitespace-pre-wrap leading-relaxed">
-                        {task.artifactSnippet}
-                      </pre>
-                    </div>
-                  )}
+          {/* Right Pane: Proof-of-Work Verification Console */}
+          <div className="lg:col-span-5 p-6 bg-inset flex flex-col justify-between">
+            <div className="space-y-4">
+              <div className="pb-3 border-b border-hairline flex items-center justify-between">
+                <span className="font-mono text-[11px] uppercase tracking-widest text-ink-muted font-semibold inline-flex items-center gap-1.5">
+                  <Flag className="w-3.5 h-3.5 text-[#1D4ED8]" />
+                  Verification Console
+                </span>
+                <span className="font-mono text-[10px] text-ink-faint">
+                  {activeTask.completed ? 'VERIFIED' : 'AWAITING ARTIFACT'}
+                </span>
+              </div>
 
-                  {task.hint && (
-                    <div>
-                      <button
-                        type="button"
-                        onClick={() => setShowHintId(showHintId === task.id ? null : task.id)}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-[#2563EB] hover:underline"
-                      >
-                        <HelpCircle className="w-3.5 h-3.5" />
-                        {showHintId === task.id ? 'Hide Hint' : 'Need a Hint?'}
-                      </button>
-                      {showHintId === task.id && (
-                        <div className="mt-2 p-3 rounded bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#B45309]">
-                          {task.hint}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {task.completed ? (
-                    <div className="p-3.5 rounded-md bg-[#ECFDF5] border border-[#A7F3D0] text-xs text-[#047857]">
-                      <div className="font-semibold mb-1">Submitted Proof-of-Work Artifact</div>
-                      <pre className="font-mono text-[11px] whitespace-pre-wrap">
-                        {JSON.stringify(task.submission, null, 2)}
-                      </pre>
-                    </div>
-                  ) : (
-                    <TaskSubmissionForm task={task} onSubmit={(payload) => handleTaskSubmit(task, payload)} />
-                  )}
+              {activeTask.completed ? (
+                <div className="p-4 rounded-[4px] bg-[#ECFDF5] border border-[#A7F3D0] text-xs text-[#047857] space-y-2">
+                  <div className="font-mono font-semibold uppercase tracking-wider flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4" />
+                    Verified Proof-of-Work Submitted
+                  </div>
+                  <pre className="font-mono text-[11px] whitespace-pre-wrap leading-relaxed">
+                    {JSON.stringify(activeTask.submission, null, 2)}
+                  </pre>
                 </div>
+              ) : (
+                <TaskSubmissionForm
+                  key={activeTask.id}
+                  task={activeTask}
+                  onSubmit={(payload) => handleTaskSubmit(activeTask, payload)}
+                />
               )}
             </div>
-          );
-        })}
-      </div>
+
+            <div className="mt-6 pt-4 border-t border-hairline text-[11px] font-mono text-ink-faint">
+              Artifacts are checked server-side before unlocking the next stage.
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -324,14 +344,11 @@ function TaskSubmissionForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="p-4 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] space-y-3">
-      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0F172A]">
-        <Flag className="w-3.5 h-3.5 text-[#1D4ED8]" />
-        {task.promptLabel}
-      </div>
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="text-xs font-medium text-ink leading-relaxed">{task.promptLabel}</div>
 
       {error && (
-        <div className="px-3 py-2 rounded bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]">
+        <div className="px-3 py-2 rounded-[4px] bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]">
           {error}
         </div>
       )}
@@ -343,7 +360,7 @@ function TaskSubmissionForm({
           value={answer}
           onChange={(e) => setAnswer(e.target.value)}
           placeholder="Enter your briefing confirmation..."
-          className="w-full px-3 py-2 text-sm border border-[#E2E8F0] rounded-md bg-white"
+          className="w-full px-3 py-2 text-sm border rounded-[4px]"
         />
       )}
 
@@ -354,7 +371,7 @@ function TaskSubmissionForm({
           value={flag}
           onChange={(e) => setFlag(e.target.value)}
           placeholder="SPR{...}"
-          className="w-full px-3 py-2 text-sm font-mono border border-[#E2E8F0] rounded-md bg-white"
+          className="w-full px-3 py-2 text-sm font-mono border rounded-[4px]"
         />
       )}
 
@@ -366,60 +383,58 @@ function TaskSubmissionForm({
             value={prLink}
             onChange={(e) => setPrLink(e.target.value)}
             placeholder="https://github.com/fintech-corp/checkout-api/pull/204"
-            className="w-full px-3 py-2 text-sm border border-[#E2E8F0] rounded-md bg-white"
+            className="w-full px-3 py-2 text-sm border rounded-[4px]"
           />
           <textarea
-            rows={3}
+            rows={4}
             required
             value={prSummary}
             onChange={(e) => setPrSummary(e.target.value)}
             placeholder={'Line 1: Added SHA-256 payload fingerprint validation.\nLine 2: Added unit tests for HTTP 409 conflict responses.'}
-            className="w-full px-3 py-2 text-sm border border-[#E2E8F0] rounded-md bg-white"
+            className="w-full px-3 py-2 text-sm border rounded-[4px]"
           />
         </div>
       )}
 
       {task.taskType === 'REVIEW_COMMENT' && (
         <textarea
-          rows={3}
+          rows={4}
           required
           value={comment}
           onChange={(e) => setComment(e.target.value)}
           placeholder="Write your engineering review / remediation response..."
-          className="w-full px-3 py-2 text-sm border border-[#E2E8F0] rounded-md bg-white"
+          className="w-full px-3 py-2 text-sm border rounded-[4px]"
         />
       )}
 
       {task.taskType === 'BUG_REPORT' && (
         <div className="space-y-3">
           <textarea
-            rows={2}
+            rows={3}
             required
             value={stepsToReproduce}
             onChange={(e) => setStepsToReproduce(e.target.value)}
             placeholder="Steps to Reproduce..."
-            className="w-full px-3 py-2 text-sm border border-[#E2E8F0] rounded-md bg-white"
+            className="w-full px-3 py-2 text-sm border rounded-[4px]"
           />
           <textarea
-            rows={2}
+            rows={3}
             required
             value={expectedVsActual}
             onChange={(e) => setExpectedVsActual(e.target.value)}
             placeholder="Expected vs. Actual Behavior..."
-            className="w-full px-3 py-2 text-sm border border-[#E2E8F0] rounded-md bg-white"
+            className="w-full px-3 py-2 text-sm border rounded-[4px]"
           />
         </div>
       )}
 
-      <div className="flex justify-end">
-        <button
-          type="submit"
-          disabled={submitting}
-          className="px-4 py-2 rounded-md bg-[#0F172A] text-white text-xs font-medium hover:bg-[#1E293B] disabled:opacity-50"
-        >
-          {submitting ? 'Verifying...' : 'Verify & Unlock Next Task'}
-        </button>
-      </div>
+      <button
+        type="submit"
+        disabled={submitting}
+        className="w-full btn-primary px-4 py-2.5 rounded-[4px] text-xs font-mono uppercase tracking-wider font-semibold disabled:opacity-50"
+      >
+        {submitting ? 'Verifying...' : 'Verify & Unlock Next Task'}
+      </button>
     </form>
   );
 }
@@ -428,7 +443,7 @@ export function GuidedRoomPage({ onProgressUpdated }: { onProgressUpdated?: () =
   const { guidedRoomId } = useParams<{ guidedRoomId: string }>();
   if (!guidedRoomId) return null;
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <GuidedRoomContent guidedRoomId={guidedRoomId} onProgressUpdated={onProgressUpdated} />
     </div>
   );

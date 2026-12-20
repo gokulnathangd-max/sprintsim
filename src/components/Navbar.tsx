@@ -1,5 +1,16 @@
+import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Compass, Flame, Layers, LogOut, ShieldCheck, User as UserIcon } from 'lucide-react';
+import {
+  Compass,
+  FileBadge2,
+  Flame,
+  Kanban,
+  Layers,
+  LogOut,
+  Menu,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import { ThemeToggle } from '../theme';
 import type { User } from '../types';
 
@@ -10,89 +21,199 @@ interface NavbarProps {
 
 export function Navbar({ user, onLogout }: NavbarProps) {
   const location = useLocation();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
   const isPaths = location.pathname.startsWith('/paths') || location.pathname.startsWith('/guided-rooms');
+  const isProfile = location.pathname.startsWith('/profile');
+  const isHomeOrRoom = !isPaths && !isProfile;
 
-  return (
-    <header className="bg-white border-b border-[#E2E8F0] sticky top-0 z-30">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-4 min-w-0">
-          <Link to="/" className="flex items-center gap-2.5 text-[#0F172A] font-semibold tracking-tight shrink-0">
-            <span className="w-7 h-7 rounded-md bg-[#0F172A] text-white flex items-center justify-center">
-              <Layers className="w-4 h-4" />
-            </span>
-            <span className="text-[15px]">SprintSim</span>
-          </Link>
+  const navItems = [
+    {
+      to: '/',
+      label: user.accountType === 'MENTOR' ? 'Live Squads' : 'Squad Desk',
+      code: '01',
+      active: isHomeOrRoom,
+      icon: Kanban,
+    },
+    {
+      to: '/paths',
+      label: 'Mastery Paths',
+      code: '02',
+      active: isPaths,
+      icon: Compass,
+    },
+    ...(user.accountType === 'STUDENT'
+      ? [
+          {
+            to: `/profile/${user.id}`,
+            label: 'Public Dossier',
+            code: '03',
+            active: isProfile,
+            icon: FileBadge2,
+          },
+        ]
+      : []),
+  ];
 
-          <nav className="hidden md:flex items-center gap-1 ml-2 shrink-0">
-            <Link
-              to="/"
-              className={`px-2.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
-                !isPaths && !location.pathname.startsWith('/profile')
-                  ? 'bg-[#F1F5F9] text-[#0F172A]'
-                  : 'text-[#64748B] hover:text-[#0F172A]'
-              }`}
-            >
-              {user.accountType === 'MENTOR' ? 'Live Squad Rooms' : 'Workspace'}
-            </Link>
-            <Link
-              to="/paths"
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
-                isPaths ? 'bg-[#F1F5F9] text-[#0F172A]' : 'text-[#64748B] hover:text-[#0F172A]'
-              }`}
-            >
-              <Compass className="w-3.5 h-3.5 shrink-0" />
-              Guided Paths
-            </Link>
-            {user.accountType === 'STUDENT' && (
-              <Link
-                to={`/profile/${user.id}`}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
-                  location.pathname.startsWith('/profile')
-                    ? 'bg-[#F1F5F9] text-[#0F172A]'
-                    : 'text-[#64748B] hover:text-[#0F172A]'
-                }`}
-              >
-                <UserIcon className="w-3.5 h-3.5 shrink-0" />
-                Public Profile
-              </Link>
-            )}
+  const railContent = (
+    <div className="flex flex-col h-full bg-surface border-r border-hairline">
+      {/* Brand Header */}
+      <div className="px-5 h-14 border-b border-hairline flex items-center justify-between">
+        <Link to="/" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5">
+          <span className="w-6 h-6 rounded-[4px] bg-[#111315] dark:bg-[#F3F4F6] text-white dark:text-[#0E1013] flex items-center justify-center">
+            <Layers className="w-3.5 h-3.5" />
+          </span>
+          <div>
+            <div className="text-sm font-bold tracking-tight text-ink leading-none">SprintSim</div>
+            <div className="text-[10px] font-mono uppercase tracking-widest text-ink-faint mt-0.5">
+              ENG // DESK
+            </div>
+          </div>
+        </Link>
+        <button
+          type="button"
+          onClick={() => setMobileOpen(false)}
+          className="lg:hidden p-1 text-ink-muted hover:text-ink"
+          aria-label="Close navigation"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Navigation */}
+      <div className="px-3 py-5 flex-1 space-y-6 overflow-y-auto">
+        <div>
+          <div className="px-2.5 mb-2 text-[10px] font-mono uppercase tracking-widest text-ink-faint">
+            Workspace Tracks
+          </div>
+          <nav className="space-y-1">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  onClick={() => setMobileOpen(false)}
+                  className={`flex items-center justify-between px-2.5 py-2 rounded-[4px] text-xs font-medium transition-colors ${
+                    item.active
+                      ? 'bg-subtle text-ink border border-hairline'
+                      : 'text-ink-muted hover:text-ink hover:bg-inset border border-transparent'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2.5 whitespace-nowrap">
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    {item.label}
+                  </span>
+                  <span className="font-mono text-[10px] text-ink-faint">{item.code}</span>
+                </Link>
+              );
+            })}
           </nav>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          {user.accountType === 'STUDENT' && user.rank && (
-            <div className="hidden lg:flex items-center gap-2 px-2.5 py-1 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-xs tabular-nums">
-              <span className="font-semibold text-[#0F172A]">{user.rank.rank}</span>
-              <span className="text-[#CBD5E1]">•</span>
-              <span className="text-[#475569] font-medium">{user.xpTotal ?? 0} XP</span>
-              <span className="text-[#CBD5E1]">•</span>
-              <span className="inline-flex items-center gap-1 text-[#B45309] font-medium">
-                <Flame className="w-3.5 h-3.5" />
+        {/* Student Rank & Streak Telemetry */}
+        {user.accountType === 'STUDENT' && user.rank && (
+          <div className="mx-1 p-3.5 rounded-[4px] border border-hairline bg-inset space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-mono uppercase tracking-widest text-ink-faint">
+                Rank Telemetry
+              </span>
+              <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[#B45309] tabular-nums">
+                <Flame className="w-3 h-3" />
                 {user.streakDays ?? 0}d
               </span>
             </div>
-          )}
-
-          <ThemeToggle />
-
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] whitespace-nowrap">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#475569]" />
-            <span className="text-xs font-medium text-[#0F172A]">{user.name}</span>
-            <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-white border border-[#E2E8F0] text-[#475569]">
-              {user.accountType === 'MENTOR' ? 'Mentor' : 'Student'}
-            </span>
+            <div>
+              <div className="text-xs font-semibold text-ink">{user.rank.rank}</div>
+              <div className="text-[11px] font-mono text-ink-muted tabular-nums mt-0.5">
+                {user.xpTotal ?? 0} XP
+                {user.rank.nextThreshold ? ` / ${user.rank.nextThreshold}` : ' (MAX)'}
+              </div>
+            </div>
+            <div className="w-full h-1.5 bg-subtle rounded-[2px] overflow-hidden">
+              <div
+                className="h-full bg-[#047857] dark:bg-[#34D399] transition-all"
+                style={{ width: `${user.rank.progressPercent}%` }}
+              />
+            </div>
           </div>
+        )}
+      </div>
 
+      {/* Footer: Theme + Active Seat */}
+      <div className="p-3 border-t border-hairline space-y-2.5 bg-inset">
+        <ThemeToggle fullWidth />
+
+        <div className="p-2.5 rounded-[4px] border border-hairline bg-surface">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-ink truncate">{user.name}</div>
+              <div className="text-[10px] font-mono uppercase tracking-wider text-ink-muted flex items-center gap-1 mt-0.5">
+                <ShieldCheck className="w-3 h-3" />
+                {user.accountType === 'MENTOR' ? 'Mentor Seat' : 'Intern Seat'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onLogout}
+              title="Sign out"
+              aria-label="Sign out"
+              className="p-1.5 rounded-[4px] text-ink-muted hover:text-[#B91C1C] hover:bg-[#FEF2F2] transition-colors shrink-0"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Desktop Fixed Left Rail */}
+      <aside className="hidden lg:block lg:w-60 lg:fixed lg:inset-y-0 lg:left-0 z-30">
+        {railContent}
+      </aside>
+
+      {/* Mobile / Tablet Top Strip */}
+      <header className="lg:hidden bg-surface border-b border-hairline sticky top-0 z-30 px-4 h-13 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            className="p-1.5 rounded-[4px] border border-hairline text-ink"
+            aria-label="Open menu"
+          >
+            <Menu className="w-4 h-4" />
+          </button>
+          <Link to="/" className="flex items-center gap-2 font-bold text-sm text-ink">
+            <span className="w-6 h-6 rounded-[4px] bg-[#111315] dark:bg-[#F3F4F6] text-white dark:text-[#0E1013] flex items-center justify-center">
+              <Layers className="w-3.5 h-3.5" />
+            </span>
+            SprintSim
+          </Link>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
           <button
             type="button"
             onClick={onLogout}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium text-[#475569] hover:text-[#0F172A] hover:bg-[#F1F5F9] transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[4px] border border-hairline text-xs text-ink-muted hover:text-ink"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Sign out</span>
+            Sign out
           </button>
         </div>
-      </div>
-    </header>
+      </header>
+
+      {/* Mobile Drawer */}
+      {mobileOpen && (
+        <div className="lg:hidden fixed inset-0 z-50 flex">
+          <div className="w-64 h-full shadow-xl">{railContent}</div>
+          <div className="flex-1 bg-black/40" onClick={() => setMobileOpen(false)} />
+        </div>
+      )}
+    </>
   );
 }
