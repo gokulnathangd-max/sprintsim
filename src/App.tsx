@@ -38,24 +38,22 @@ function AppShell() {
 
   return (
     <Routes>
-      {/* Public Credential & Profile Routes */}
       <Route path="/verify/:verificationId" element={<BadgeVerifyPage />} />
       <Route path="/profile/:userId" element={<PublicProfilePage />} />
 
-      {/* Authenticated App Routes */}
       <Route
         path="*"
         element={
           checkingAuth ? (
-            <div className="min-h-screen bg-canvas flex items-center justify-center text-xs font-mono uppercase tracking-widest text-ink-muted">
-              Initializing SprintSim Desk...
+            <div className="min-h-screen bg-canvas flex items-center justify-center text-sm text-ink-muted">
+              Loading SprintSim...
             </div>
           ) : !user ? (
             <AuthPage onAuthenticated={setUser} />
           ) : (
-            <div className="min-h-screen bg-canvas flex flex-col lg:pl-60">
+            <div className="min-h-screen bg-canvas flex flex-col">
               <Navbar user={user} onLogout={handleLogout} />
-              <main className="flex-1 min-w-0">
+              <main className="flex-1">
                 <Routes>
                   <Route
                     path="/"

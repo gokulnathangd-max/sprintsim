@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { Copy, Check, Play, Plus, Users, Lock } from 'lucide-react';
-import { ROLES, ROLE_META } from '../constants';
+import { Check, CheckCircle2, Copy, Play, Plus, Users } from 'lucide-react';
+import { ROLES, ROLE_META, STAGES, STAGE_META } from '../constants';
 import { RolePill } from './StatusPill';
-import { WorkflowGuide } from './WorkflowGuide';
 import type { EngineeringRole, RoomDetail, User } from '../types';
 
 interface RoomLobbyProps {
@@ -39,43 +38,39 @@ export function RoomLobby({
     try {
       await onStartWorkflow();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to start workflow.');
+      setError(err instanceof Error ? err.message : 'Unable to start project.');
     } finally {
       setStarting(false);
     }
   }
 
-  const allAssigned = members.length > 0 && members.every((m) => m.currentRole !== null);
+  const hasMembers = members.length > 0;
+  const allAssigned = hasMembers && members.every((m) => m.currentRole !== null);
 
   return (
-    <div className="space-y-8">
-      {/* Lobby Banner */}
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+    <div className="space-y-6">
+      {/* 3-Step Room Setup Guide */}
+      <div className="bg-surface border border-hairline rounded-xl p-6">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-hairline">
           <div>
-            <div className="flex flex-wrap items-center gap-2 mb-2">
-              <span className="px-2 py-0.5 rounded bg-[#FFFBEB] text-[#B45309] text-xs font-semibold">
-                Room Lobby Open
-              </span>
-              <span className="text-xs text-[#64748B] tabular-nums">
-                {room.durationDays}-Day Internship Sprint
-              </span>
-            </div>
-            <h2 className="text-lg font-semibold text-[#0F172A]">Pre-Sprint Team Briefing &amp; Role Assignment</h2>
-            <p className="text-xs text-[#475569] mt-1 max-w-2xl leading-relaxed">{room.scope}</p>
+            <span className="inline-block px-2 py-0.5 rounded-md bg-[#FFFBEB] text-[#B45309] text-xs font-medium mb-2">
+              Room Lobby
+            </span>
+            <h2 className="text-lg font-semibold text-ink">Set Up Team &amp; Start Project</h2>
+            <p className="text-xs text-ink-muted mt-1 max-w-2xl leading-relaxed">{room.scope}</p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <div className="flex items-center gap-2 px-3 py-2 rounded-md bg-[#F8FAFC] border border-[#E2E8F0]">
-              <span className="text-xs text-[#64748B]">Invite Code:</span>
-              <span className="text-sm font-bold tracking-widest text-[#0F172A] tabular-nums">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-inset border border-hairline">
+              <span className="text-xs text-ink-muted">Room Code:</span>
+              <span className="text-sm font-semibold tracking-widest text-ink tabular-nums">
                 {room.inviteCode}
               </span>
               <button
                 type="button"
                 onClick={copyCode}
-                className="p-1 rounded hover:bg-[#E2E8F0] text-[#475569]"
-                title="Copy invite code"
+                className="p-1 rounded hover:bg-subtle text-ink-muted"
+                title="Copy room code"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-[#047857]" /> : <Copy className="w-3.5 h-3.5" />}
               </button>
@@ -86,78 +81,102 @@ export function RoomLobby({
                 <button
                   type="button"
                   onClick={onOpenCreateTicket}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#E2E8F0] bg-white text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-hairline bg-surface text-xs font-medium text-ink hover:bg-subtle"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  Add Backlog Ticket ({tickets.length})
+                  Add Task ({tickets.length})
                 </button>
                 <button
                   type="button"
                   onClick={handleStart}
                   disabled={starting || !allAssigned}
-                  title={!allAssigned ? 'Assign starting roles to all joined students first.' : undefined}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#0F172A] text-white text-xs font-medium hover:bg-[#1E293B] disabled:opacity-50"
+                  title={!allAssigned ? 'Assign a role to every student first.' : undefined}
+                  className="btn-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium disabled:opacity-45"
                 >
                   <Play className="w-3.5 h-3.5" />
-                  {starting ? 'Starting...' : 'Start Workflow'}
+                  {starting ? 'Starting...' : 'Start Project'}
                 </button>
               </>
             )}
           </div>
         </div>
 
-        {error && (
-          <div className="mt-4 px-3 py-2 rounded bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]">
-            {error}
-          </div>
-        )}
+        {/* 3 Setup Steps */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-5">
+          {[
+            {
+              step: 'Step 1',
+              title: 'Students Join Room',
+              desc: `Share code ${room.inviteCode} with students`,
+              done: hasMembers,
+            },
+            {
+              step: 'Step 2',
+              title: 'Assign Team Roles',
+              desc: 'Pick a role for each student below',
+              done: allAssigned,
+            },
+            {
+              step: 'Step 3',
+              title: 'Start Project',
+              desc: 'Lock lobby and open the 6-step board',
+              done: false,
+            },
+          ].map((item) => (
+            <div
+              key={item.step}
+              className={`p-3.5 rounded-lg border ${
+                item.done ? 'border-[#A7F3D0] bg-[#ECFDF5]/50' : 'border-hairline bg-inset'
+              }`}
+            >
+              <div className="flex items-center justify-between text-xs mb-1">
+                <span className="font-semibold text-ink">{item.step}</span>
+                {item.done && <CheckCircle2 className="w-4 h-4 text-[#047857]" />}
+              </div>
+              <div className="text-xs font-medium text-ink">{item.title}</div>
+              <div className="text-[11px] text-ink-muted mt-0.5">{item.desc}</div>
+            </div>
+          ))}
+        </div>
 
-        {!isMentor && (
-          <div className="mt-4 pt-4 border-t border-[#F1F5F9] flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2 text-[#475569]">
-              <Lock className="w-3.5 h-3.5 text-[#64748B]" />
-              <span>
-                Waiting for Mentor <strong className="text-[#0F172A]">{room.mentorName}</strong> to lock the lobby and launch the 6-column board.
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-[#64748B]">Your Assigned Role:</span>
-              <RolePill role={myMembership?.currentRole} />
-            </div>
+        {error && (
+          <div className="mt-4 px-3 py-2 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]">
+            {error}
           </div>
         )}
       </div>
 
-      {/* Team Roster */}
-      <div className="bg-white border border-[#E2E8F0] rounded-lg p-6">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-sm font-semibold text-[#0F172A] flex items-center gap-2">
-            <Users className="w-4 h-4 text-[#475569]" />
-            Joined Cohort Roster ({members.length})
+      {/* Team Members & Role Assignment */}
+      <div className="bg-surface border border-hairline rounded-xl p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h3 className="text-sm font-semibold text-ink flex items-center gap-2">
+            <Users className="w-4 h-4 text-ink-muted" />
+            Team Members ({members.length})
           </h3>
-          {isMentor && !allAssigned && members.length > 0 && (
-            <span className="text-xs text-[#B45309] font-medium">
-              Assign a starting role to every student to enable Start Workflow.
-            </span>
+          {!isMentor && myMembership && (
+            <div className="flex items-center gap-2 text-xs">
+              <span className="text-ink-muted">Your Assigned Role:</span>
+              <RolePill role={myMembership.currentRole} />
+            </div>
           )}
         </div>
 
         {members.length === 0 ? (
-          <div className="p-6 text-center rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-xs text-[#64748B]">
-            No students have joined yet. Share invite code <strong className="text-[#0F172A]">{room.inviteCode}</strong> so students can join from their dashboard.
+          <div className="p-6 text-center rounded-lg bg-inset border border-hairline text-xs text-ink-muted">
+            Waiting for students to join using room code <strong className="text-ink">{room.inviteCode}</strong>.
           </div>
         ) : (
-          <div className="divide-y divide-[#F1F5F9] border border-[#E2E8F0] rounded-md">
+          <div className="divide-y divide-hairline border border-hairline rounded-lg overflow-hidden">
             {members.map((m) => (
-              <div key={m.userId} className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div
+                key={m.userId}
+                className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-surface"
+              >
                 <div>
-                  <div className="text-sm font-medium text-[#0F172A]">
-                    {m.name}{' '}
-                    {m.userId === user.id && (
-                      <span className="text-xs font-normal text-[#64748B]">(You)</span>
-                    )}
+                  <div className="text-sm font-medium text-ink">
+                    {m.name} {m.userId === user.id && <span className="text-xs text-ink-muted">(You)</span>}
                   </div>
-                  <div className="text-xs text-[#64748B]">{m.email}</div>
+                  <div className="text-xs text-ink-muted">{m.email}</div>
                 </div>
 
                 <div>
@@ -169,10 +188,10 @@ export function RoomLobby({
                           onAssignRole(m.userId, e.target.value as EngineeringRole);
                         }
                       }}
-                      className="px-3 py-1.5 text-xs font-medium border border-[#E2E8F0] rounded-md bg-white text-[#0F172A]"
+                      className="px-3 py-1.5 text-xs font-medium border rounded-lg"
                     >
                       <option value="" disabled>
-                        Select Starting Role...
+                        Assign Role...
                       </option>
                       {ROLES.map((r) => (
                         <option key={r} value={r}>
@@ -190,8 +209,30 @@ export function RoomLobby({
         )}
       </div>
 
-      {/* Built-In Workflow Guide */}
-      <WorkflowGuide activeRole={myMembership?.currentRole} isMentor={isMentor} />
+      {/* How the Project Steps Work */}
+      <div className="bg-surface border border-hairline rounded-xl p-6">
+        <h3 className="text-sm font-semibold text-ink mb-1">How This Project Works (6 Steps)</h3>
+        <p className="text-xs text-ink-muted mb-4">
+          Every task moves through these 6 steps in order. Each role handles its own gate before handing off.
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {STAGES.map((stage, idx) => {
+            const meta = STAGE_META[stage];
+            return (
+              <div key={stage} className="p-3.5 rounded-lg border border-hairline bg-inset">
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <span className="text-xs font-semibold text-ink">
+                    Step {idx + 1}: {meta.label}
+                  </span>
+                </div>
+                <div className="text-[11px] font-medium text-link mb-1">{meta.ownerRole}</div>
+                <p className="text-xs text-ink-muted leading-relaxed">{meta.rule}</p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }

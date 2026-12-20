@@ -48,34 +48,27 @@ export function useTheme() {
   return useContext(ThemeContext);
 }
 
-export function ThemeToggle({ fullWidth = false }: { fullWidth?: boolean }) {
+export function ThemeToggle() {
   const { theme, toggleTheme } = useTheme();
   return (
     <button
       type="button"
       onClick={toggleTheme}
-      aria-label={theme === 'dark' ? 'Switch to Light Paper Mode' : 'Switch to Obsidian Night Mode'}
-      title={theme === 'dark' ? 'Switch to Light Paper Mode' : 'Switch to Obsidian Night Mode'}
-      className={`inline-flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border border-hairline bg-surface text-xs font-medium text-ink-secondary hover:bg-subtle transition-colors ${
-        fullWidth ? 'w-full' : ''
-      }`}
+      aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Night Mode'}
+      title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Night Mode'}
+      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-hairline bg-surface text-xs font-medium text-ink-secondary hover:bg-subtle transition-colors"
     >
-      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider">
-        {theme === 'dark' ? (
-          <>
-            <Sun className="w-3.5 h-3.5 text-[#FBBF24]" />
-            <span>Paper</span>
-          </>
-        ) : (
-          <>
-            <Moon className="w-3.5 h-3.5" />
-            <span>Obsidian</span>
-          </>
-        )}
-      </span>
-      <span className="text-[10px] font-mono text-ink-faint">
-        {theme === 'dark' ? 'NIGHT' : 'DAY'}
-      </span>
+      {theme === 'dark' ? (
+        <>
+          <Sun className="w-3.5 h-3.5 text-[#FBBF24]" />
+          <span className="hidden sm:inline">Light</span>
+        </>
+      ) : (
+        <>
+          <Moon className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Dark</span>
+        </>
+      )}
     </button>
   );
 }

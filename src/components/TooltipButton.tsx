@@ -19,10 +19,10 @@ export function TooltipButton({
   children,
   className = '',
 }: TooltipButtonProps) {
-  const sizeClass = size === 'sm' ? 'px-2.5 py-1 text-[11px]' : 'px-3.5 py-2 text-xs';
+  const sizeClass = size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-3.5 py-2 text-sm';
 
   const variantClass = disabled
-    ? 'bg-subtle text-ink-faint border border-hairline cursor-not-allowed opacity-70'
+    ? 'bg-subtle text-ink-faint border border-hairline cursor-not-allowed'
     : variant === 'primary'
     ? 'btn-primary'
     : variant === 'danger'
@@ -40,14 +40,14 @@ export function TooltipButton({
         }}
         aria-disabled={disabled}
         title={disabled ? disabledReason : undefined}
-        className={`inline-flex items-center justify-center gap-1.5 rounded-[4px] font-medium transition-colors ${sizeClass} ${variantClass} ${className}`}
+        className={`inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-colors ${sizeClass} ${variantClass} ${className}`}
       >
         {children}
       </button>
       {disabled && disabledReason && (
         <div
           role="tooltip"
-          className="hidden group-hover:block group-focus-within:block pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-[70] w-56 rounded-[4px] bg-[#111315] text-[#F3F4F6] text-[11px] leading-snug px-2.5 py-2 shadow-lg text-left border border-[#373E4C]"
+          className="hidden group-hover:block group-focus-within:block pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-[70] w-56 rounded-lg bg-[#0F172A] text-white text-[11px] leading-snug px-2.5 py-2 shadow-lg text-left border border-[#334155]"
         >
           {disabledReason}
         </div>
