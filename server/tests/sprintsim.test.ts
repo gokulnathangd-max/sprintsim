@@ -690,4 +690,78 @@ paymentsRouter.post('/api/v2/payments/charge', (req, res) => {
     assert.equal(finalWs.status, 200);
     assert.equal(finalWs.data.ticket.isLocked, true);
   });
+
+  it('allows original author in a solo-student room to review and approve their own PR after rotating to Tech Lead', async () => {
+    const mentor = new CookieClient(baseUrl);
+    const solo = new CookieClient(baseUrl);
+
+    await mentor.request('POST', '/api/auth/login', {
+      email: 'elena.vance@sprintsim.io',
+      password: 'Password123!',
+    });
+    const soloSignup = await solo.request('POST', '/api/auth/signup', {
+      name: 'Solo Student',
+      email: `solo-${Date.now()}@sprintsim.io`,
+      password: 'Password123!',
+      accountType: 'STUDENT',
+    });
+    assert.equal(soloSignup.status, 201);
+    const soloId = soloSignup.data.user.id;
+
+    const createRoom = await mentor.request('POST', '/api/rooms', {
+      name: 'Solo Rotation Room',
+      scope: 'One student rotating across every SDLC role',
+      durationDays: 15,
+      blueprintId: 'bp_billing_portal_v2',
+    });
+    assert.equal(createRoom.status, 201);
+    const roomId = createRoom.data.room.id;
+
+    await solo.request('POST', '/api/rooms/join', { inviteCode: createRoom.data.room.inviteCode });
+    await mentor.request('POST', `/api/rooms/${roomId}/assign-role`, {
+      userId: soloId,
+      role: 'BACKEND_DEV',
+    });
+    await mentor.request('POST', `/api/rooms/${roomId}/start`);
+
+    const roomDetail = await mentor.request('GET', `/api/rooms/${roomId}`);
+    const tkt = roomDetail.data.tickets[0];
+
+    await solo.request('POST', `/api/rooms/${roomId}/tickets/${tkt.id}/transition`, {
+      action: 'START_WORK',
+    });
+    const submitPr = await solo.request('POST', `/api/rooms/${roomId}/tickets/${tkt.id}/transition`, {
+      action: 'SUBMIT_FOR_REVIEW',
+      useInternalSnapshot: true,
+      prSummary: 'Line 1: Completed backend updates.\nLine 2: Ready for solo Tech Lead review.',
+    });
+    assert.equal(submitPr.status, 200);
+    assert.equal(submitPr.data.nextStage, 'CODE_REVIEW');
+
+    // Rotate sole student to TECH_LEAD
+    await mentor.request('POST', `/api/rooms/${roomId}/assign-role`, {
+      userId: soloId,
+      role: 'TECH_LEAD',
+    });
+
+    const wsLead = await solo.request('GET', `/api/tickets/${tkt.id}/workspace`);
+    assert.equal(wsLead.status, 200);
+    assert.equal(wsLead.data.room.isSoloStudentRoom, true);
+    assert.equal(wsLead.data.canReviewInline, true);
+    assert.equal(wsLead.data.ticket.permissions.APPROVE_PR.allowed, true);
+
+    const inlineComment = await solo.request('POST', `/api/tickets/${tkt.id}/workspace/review-comments`, {
+      snapshotId: wsLead.data.latestSnapshot.id,
+      filePath: wsLead.data.files[0].filePath,
+      lineNumber: 1,
+      comment: 'Verified self-review checklist in solo mode.',
+    });
+    assert.equal(inlineComment.status, 201);
+
+    const approveSelf = await solo.request('POST', `/api/rooms/${roomId}/tickets/${tkt.id}/transition`, {
+      action: 'APPROVE_PR',
+    });
+    assert.equal(approveSelf.status, 200);
+    assert.equal(approveSelf.data.nextStage, 'QA_TESTING');
+  });
 });

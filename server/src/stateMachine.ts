@@ -93,7 +93,8 @@ export function getTicketPermissions(
   room: RoomRow,
   user: AuthUser,
   memberRole: EngineeringRole | null,
-  assigneeName?: string | null
+  assigneeName?: string | null,
+  allowAuthorSelfReview = false
 ): TicketPermissions {
   const denied = (reason: string): ActionPermission => ({ allowed: false, reason });
   const allowed: ActionPermission = { allowed: true };
@@ -194,7 +195,7 @@ export function getTicketPermissions(
       const msg = 'Only the Tech Lead can approve or request changes in Code Review.';
       perms.APPROVE_PR = denied(msg);
       perms.REQUEST_CHANGES = denied(msg);
-    } else if (isOriginalAuthor) {
+    } else if (isOriginalAuthor && !allowAuthorSelfReview) {
       const selfMsg =
         'Self-approval blocked: You are the original author of this ticket and cannot review or approve your own PR.';
       perms.APPROVE_PR = denied(selfMsg);
@@ -255,9 +256,10 @@ export function computeTransition(
   user: AuthUser,
   memberRole: EngineeringRole | null,
   assigneeName?: string | null,
-  assigneeCurrentRole?: EngineeringRole | null
+  assigneeCurrentRole?: EngineeringRole | null,
+  allowAuthorSelfReview = false
 ): TransitionComputation {
-  const perms = getTicketPermissions(ticket, room, user, memberRole, assigneeName);
+  const perms = getTicketPermissions(ticket, room, user, memberRole, assigneeName, allowAuthorSelfReview);
   const perm = perms[action];
   if (!perm || !perm.allowed) {
     return {

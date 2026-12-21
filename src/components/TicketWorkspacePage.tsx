@@ -1192,11 +1192,20 @@ export function TicketWorkspacePage({ user }: { user: User }) {
           {/* VIEW 2: DIFF & INLINE PR REVIEW (Tech Lead) */}
           {rightTab === 'review' && (
             <div className="p-5 space-y-4">
-              {ticket.originalAuthorId === user.id && data.activeRole === 'TECH_LEAD' && (
+              {ticket.originalAuthorId === user.id && data.activeRole === 'TECH_LEAD' && !room.isSoloStudentRoom && (
                 <div className="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] flex items-start gap-2 text-xs text-[#B91C1C]">
                   <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>
                     <strong>Self-approval blocked:</strong> You are the original author of {ticket.ticketKey}. Even after rotating to Tech Lead, you cannot approve or review your own PR.
+                  </span>
+                </div>
+              )}
+
+              {ticket.originalAuthorId === user.id && data.activeRole === 'TECH_LEAD' && room.isSoloStudentRoom && (
+                <div className="p-3 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] flex items-start gap-2 text-xs text-[#1D4ED8]">
+                  <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Solo Rotation Mode:</strong> You are the sole engineer in this room, so you can review and approve {ticket.ticketKey} after rotating to Tech Lead.
                   </span>
                 </div>
               )}

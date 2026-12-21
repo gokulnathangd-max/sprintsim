@@ -69,12 +69,21 @@ export function RotateRolesModal({
           </button>
         </div>
 
-        <div className="mb-4 p-3 rounded-md bg-[#FFFBEB] border border-[#FDE68A] flex items-start gap-2 text-xs text-[#B45309]">
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-          <div>
-            <strong>Rotation Safety Rules active:</strong> Original authors remain blocked from approving their own PRs even if rotated to Tech Lead, and unfinished tickets on rotated engineers are flagged <em>Needs Reassignment</em>.
+        {members.length <= 1 ? (
+          <div className="mb-4 p-3 rounded-md bg-[#EFF6FF] border border-[#BFDBFE] flex items-start gap-2 text-xs text-[#1D4ED8]">
+            <RefreshCw className="w-4 h-4 shrink-0 mt-0.5" />
+            <div>
+              <strong>Solo Rotation Mode active:</strong> Since only 1 student is working through all roles in this room, rotating to Tech Lead allows them to review and approve their own PRs. Unfinished tickets are still flagged <em>Needs Reassignment</em>.
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="mb-4 p-3 rounded-md bg-[#FFFBEB] border border-[#FDE68A] flex items-start gap-2 text-xs text-[#B45309]">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div>
+              <strong>Rotation Safety Rules active:</strong> Original authors remain blocked from approving their own PRs in multi-student rooms even if rotated to Tech Lead, and unfinished tickets on rotated engineers are flagged <em>Needs Reassignment</em>.
+            </div>
+          </div>
+        )}
 
         {error && (
           <div className="mb-4 px-3 py-2 rounded bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]">

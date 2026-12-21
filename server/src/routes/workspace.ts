@@ -66,7 +66,12 @@ router.get('/tickets/:ticketId/workspace', (req: AuthedRequest, res) => {
     ? (db.prepare('SELECT name FROM users WHERE id = ?').get(ticket.original_author_id) as { name: string } | undefined)
     : undefined;
 
-  const permissions = getTicketPermissions(ticket, room, user, memberRole, assigneeRow?.name || null);
+  const memberCountRow = db
+    .prepare('SELECT COUNT(*) as cnt FROM room_members WHERE room_id = ?')
+    .get(room.id) as { cnt: number };
+  const isSoloStudentRoom = memberCountRow.cnt <= 1;
+
+  const permissions = getTicketPermissions(ticket, room, user, memberRole, assigneeRow?.name || null, isSoloStudentRoom);
 
   const allPlaybookRows = db
     .prepare('SELECT * FROM ticket_playbooks WHERE ticket_id = ?')
@@ -301,7 +306,7 @@ router.get('/tickets/:ticketId/workspace', (req: AuthedRequest, res) => {
     ticket.is_locked === 0 &&
     user.accountType === 'STUDENT' &&
     memberRole === 'TECH_LEAD' &&
-    ticket.original_author_id !== user.id &&
+    (ticket.original_author_id !== user.id || isSoloStudentRoom) &&
     latestSnapshot !== null;
 
   res.json({
@@ -311,6 +316,7 @@ router.get('/tickets/:ticketId/workspace', (req: AuthedRequest, res) => {
       inviteCode: room.invite_code,
       status: room.status,
       isSharedRepo: roomFileRows.length > 0,
+      isSoloStudentRoom,
     },
     ticket: {
       id: ticket.id,
@@ -554,7 +560,12 @@ router.post('/tickets/:ticketId/workspace/review-comments', (req: AuthedRequest,
     res.status(403).json({ error: 'Only the Tech Lead can add inline review comments.' });
     return;
   }
-  if (ticket.original_author_id === user.id) {
+  const memberCountRow = db
+    .prepare('SELECT COUNT(*) as cnt FROM room_members WHERE room_id = ?')
+    .get(room.id) as { cnt: number };
+  const isSoloStudentRoom = memberCountRow.cnt <= 1;
+
+  if (ticket.original_author_id === user.id && !isSoloStudentRoom) {
     res.status(403).json({
       error: 'Self-review blocked: Original authors cannot review or approve their own PR.',
     });

@@ -403,6 +403,7 @@ export interface TicketWorkspaceData {
     inviteCode: string;
     status: 'LOBBY' | 'ACTIVE' | 'COMPLETED';
     isSharedRepo?: boolean;
+    isSoloStudentRoom?: boolean;
   };
   ticket: {
     id: string;

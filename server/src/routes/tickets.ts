@@ -336,6 +336,11 @@ router.post('/:ticketId/transition', (req: AuthedRequest, res) => {
     assigneeCurrentRole = assigneeInfo?.current_role || null;
   }
 
+  const memberCountRow = db
+    .prepare('SELECT COUNT(*) as cnt FROM room_members WHERE room_id = ?')
+    .get(roomId) as { cnt: number };
+  const isSoloStudentRoom = memberCountRow.cnt <= 1;
+
   const result = computeTransition(
     action,
     payload,
@@ -344,7 +349,8 @@ router.post('/:ticketId/transition', (req: AuthedRequest, res) => {
     user,
     memberRole,
     assigneeName,
-    assigneeCurrentRole
+    assigneeCurrentRole,
+    isSoloStudentRoom
   );
 
   if (!result.ok) {

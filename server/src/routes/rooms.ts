@@ -396,10 +396,12 @@ router.get('/:roomId', (req: AuthedRequest, res) => {
     createdAt: a.created_at,
   }));
 
+  const isSoloStudentRoom = memberRows.length <= 1;
+
   const tickets = ticketRows.map((t) => {
     const assigneeName = t.assignee_id ? userNameMap.get(t.assignee_id) || 'Unknown' : null;
     const originalAuthorName = t.original_author_id ? userNameMap.get(t.original_author_id) || 'Unknown' : null;
-    const permissions = getTicketPermissions(t, room, user, memberRole, assigneeName);
+    const permissions = getTicketPermissions(t, room, user, memberRole, assigneeName, isSoloStudentRoom);
     const stuck = isTicketStuck(t);
     const ticketLogs = parsedAuditLogs
       .filter((l) => l.ticketId === t.id)
