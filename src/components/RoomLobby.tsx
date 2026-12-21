@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { Check, CheckCircle2, Copy, Play, Plus, Users } from 'lucide-react';
+import { Check, CheckCircle2, Copy, Play, Plus, Trash2, Users } from 'lucide-react';
 import { ROLES, ROLE_META, STAGES, STAGE_META } from '../constants';
 import { RolePill } from './StatusPill';
-import type { EngineeringRole, RoomDetail, User } from '../types';
+import type { EngineeringRole, RoomDetail, RoomMember, User } from '../types';
 
 interface RoomLobbyProps {
   detail: RoomDetail;
   user: User;
   onAssignRole: (userId: string, role: EngineeringRole) => Promise<void>;
+  onRemoveStudent: (member: RoomMember) => void;
   onStartWorkflow: () => Promise<void>;
   onOpenCreateTicket: () => void;
 }
@@ -16,6 +17,7 @@ export function RoomLobby({
   detail,
   user,
   onAssignRole,
+  onRemoveStudent,
   onStartWorkflow,
   onOpenCreateTicket,
 }: RoomLobbyProps) {
@@ -179,26 +181,37 @@ export function RoomLobby({
                   <div className="text-xs text-ink-muted">{m.email}</div>
                 </div>
 
-                <div>
+                <div className="flex items-center gap-2">
                   {isMentor ? (
-                    <select
-                      value={m.currentRole || ''}
-                      onChange={(e) => {
-                        if (e.target.value) {
-                          onAssignRole(m.userId, e.target.value as EngineeringRole);
-                        }
-                      }}
-                      className="px-3 py-1.5 text-xs font-medium border rounded-lg"
-                    >
-                      <option value="" disabled>
-                        Assign Role...
-                      </option>
-                      {ROLES.map((r) => (
-                        <option key={r} value={r}>
-                          {ROLE_META[r].label}
+                    <>
+                      <select
+                        value={m.currentRole || ''}
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            onAssignRole(m.userId, e.target.value as EngineeringRole);
+                          }
+                        }}
+                        className="px-3 py-1.5 text-xs font-medium border rounded-lg"
+                      >
+                        <option value="" disabled>
+                          Assign Role...
                         </option>
-                      ))}
-                    </select>
+                        {ROLES.map((r) => (
+                          <option key={r} value={r}>
+                            {ROLE_META[r].label}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveStudent(m)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-xs font-medium text-[#B91C1C]"
+                        title={`Remove ${m.name} from room`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Remove
+                      </button>
+                    </>
                   ) : (
                     <RolePill role={m.currentRole} />
                   )}

@@ -110,6 +110,21 @@ export const api = {
       }),
     start: (roomId: string) => request<{ ok: boolean }>(`/api/rooms/${roomId}/start`, { method: 'POST' }),
     complete: (roomId: string) => request<{ ok: boolean }>(`/api/rooms/${roomId}/complete`, { method: 'POST' }),
+    delete: (roomId: string, deleteStudents = false) =>
+      request<{ ok: boolean; deletedRoomId: string; deletedStudentCount: number }>(
+        `/api/rooms/${roomId}?deleteStudents=${deleteStudents ? 'true' : 'false'}`,
+        { method: 'DELETE' }
+      ),
+    deleteCohort: (cohortId: string, deleteStudents = false) =>
+      request<{ ok: boolean; deletedCohortId: string; deletedRoomCount: number; deletedStudentCount: number }>(
+        `/api/rooms/cohorts/${cohortId}?deleteStudents=${deleteStudents ? 'true' : 'false'}`,
+        { method: 'DELETE' }
+      ),
+    removeMember: (roomId: string, userId: string, deleteAccount = false) =>
+      request<{ ok: boolean; removedUserId: string; deletedAccount: boolean }>(
+        `/api/rooms/${roomId}/members/${userId}?deleteAccount=${deleteAccount ? 'true' : 'false'}`,
+        { method: 'DELETE' }
+      ),
     theory: (roomId: string) =>
       request<{
         activeWaveNumber: number;

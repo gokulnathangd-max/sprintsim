@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Activity,
   ArrowLeft,
@@ -12,6 +12,7 @@ import {
   Layers,
   Plus,
   RefreshCw,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -19,6 +20,7 @@ import { api } from '../api';
 import { COHORT_WAVES, ROLE_META, STAGES, STAGE_META } from '../constants';
 import { AiAssistantPanel } from './AiAssistantPanel';
 import { CertificationView } from './CertificationView';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { CreateTicketModal } from './CreateTicketModal';
 import { DayTheoryView } from './DayTheoryView';
 import { KanbanBoard } from './KanbanBoard';
@@ -30,7 +32,7 @@ import { CrimsonPill, RolePill } from './StatusPill';
 import { TicketDrawer } from './TicketDrawer';
 import { TransitionModals, type ActiveTransitionModal } from './TransitionModals';
 import { WorkflowGuide } from './WorkflowGuide';
-import type { EngineeringRole, RoomDetail, Ticket, TransitionAction, User } from '../types';
+import type { EngineeringRole, RoomDetail, RoomMember, Ticket, TransitionAction, User } from '../types';
 
 type RoomTab = 'board' | 'theory' | 'steps' | 'certification' | 'oversight' | 'performance';
 
@@ -44,6 +46,7 @@ const MODAL_ACTIONS: TransitionAction[] = [
 
 export function RoomView({ user }: { user: User }) {
   const { roomId } = useParams<{ roomId: string }>();
+  const navigate = useNavigate();
   const [detail, setDetail] = useState<RoomDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +57,8 @@ export function RoomView({ user }: { user: User }) {
   const [showRotateModal, setShowRotateModal] = useState(false);
   const [showCreateTicket, setShowCreateTicket] = useState(false);
   const [showRoomAi, setShowRoomAi] = useState(false);
+  const [deleteRoomOpen, setDeleteRoomOpen] = useState(false);
+  const [memberToRemove, setMemberToRemove] = useState<RoomMember | null>(null);
 
   const loadRoom = useCallback(async () => {
     if (!roomId) return;
@@ -274,6 +279,18 @@ export function RoomView({ user }: { user: User }) {
               <Users className="w-3.5 h-3.5" />
               {members.length}
             </div>
+
+            {isMentor && (
+              <button
+                type="button"
+                onClick={() => setDeleteRoomOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#FECACA] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-xs font-medium text-[#B91C1C]"
+                title="Delete this room"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete Room
+              </button>
+            )}
           </div>
         </div>
 
@@ -545,6 +562,7 @@ export function RoomView({ user }: { user: User }) {
           detail={detail}
           user={user}
           onAssignRole={(uid, role) => handleAssignRole(uid, role)}
+          onRemoveStudent={(member) => setMemberToRemove(member)}
           onStartWorkflow={handleStartWorkflow}
           onOpenCreateTicket={() => setShowCreateTicket(true)}
         />
@@ -579,6 +597,7 @@ export function RoomView({ user }: { user: User }) {
           onSelectTicket={(t) => setSelectedTicketId(t.id)}
           onAction={handleTicketAction}
           onReassignTicket={(tid, assigneeId) => handleUpdateTicket(tid, { assigneeId })}
+          onRemoveStudent={(member) => setMemberToRemove(member)}
           onOpenCreateTicket={() => setShowCreateTicket(true)}
         />
       ) : activeTab === 'performance' && isMentor ? (
@@ -611,6 +630,7 @@ export function RoomView({ user }: { user: User }) {
         members={members}
         onClose={() => setShowRotateModal(false)}
         onAssignRole={handleAssignRole}
+        onRemoveStudent={(member) => setMemberToRemove(member)}
         onShiftRotation={handleShiftRotation}
       />
 
@@ -620,6 +640,41 @@ export function RoomView({ user }: { user: User }) {
         roomFiles={detail.roomFiles || []}
         onClose={() => setShowCreateTicket(false)}
         onCreate={handleCreateTicket}
+      />
+
+      <ConfirmDeleteModal
+        open={deleteRoomOpen}
+        title={`Delete Room "${room.name}"?`}
+        description="This permanently deletes this room, all tasks, shared codebase files, day theory progress, and audit logs."
+        confirmLabel="Delete Room"
+        checkboxLabel={
+          members.length > 0
+            ? `Also delete student accounts exclusive to this room (${members.length} enrolled)`
+            : undefined
+        }
+        checkboxHelp="Students who belong to other active rooms are kept and only removed from this room."
+        onClose={() => setDeleteRoomOpen(false)}
+        onConfirm={async (deleteStudents) => {
+          if (!roomId) return;
+          await api.rooms.delete(roomId, deleteStudents);
+          navigate('/');
+        }}
+      />
+
+      <ConfirmDeleteModal
+        open={memberToRemove !== null}
+        title={`Remove ${memberToRemove?.name || 'Student'} from Room?`}
+        description="Removing this student unassigns any open tasks currently assigned to them, recalculates the circular peer review ring, and revokes their access to this room."
+        confirmLabel="Remove Student"
+        checkboxLabel="Also permanently delete this student's SprintSim account"
+        checkboxHelp="Only deletes the user account if they are not enrolled in any other room."
+        onClose={() => setMemberToRemove(null)}
+        onConfirm={async (deleteAccount) => {
+          if (!roomId || !memberToRemove) return;
+          await api.rooms.removeMember(roomId, memberToRemove.userId, deleteAccount);
+          setMemberToRemove(null);
+          await loadRoom();
+        }}
       />
     </div>
   );

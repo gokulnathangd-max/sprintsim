@@ -1182,4 +1182,123 @@ def create_grievance():
     assert.equal(wave2Lesson.title, 'Wave 1 — Python & HTTP 400 Fundamentals');
     assert.equal(wave2Lesson.customizedByMentor, true);
   });
+
+  it('allows Mentor to remove students from a room and delete rooms or cohort batches cleanly', async () => {
+    const mentor = new CookieClient(baseUrl);
+    const s1 = new CookieClient(baseUrl);
+    const s2 = new CookieClient(baseUrl);
+    const s3 = new CookieClient(baseUrl);
+
+    await mentor.request('POST', '/api/auth/login', {
+      email: 'elena.vance@sprintsim.io',
+      password: 'Password123!',
+    });
+
+    const ts = Date.now();
+    const s1Res = await s1.request('POST', '/api/auth/signup', {
+      name: 'Removable Solo',
+      email: `rem1-${ts}@sprintsim.io`,
+      password: 'Password123!',
+      accountType: 'STUDENT',
+    });
+    const s2Res = await s2.request('POST', '/api/auth/signup', {
+      name: 'Shared Student',
+      email: `rem2-${ts}@sprintsim.io`,
+      password: 'Password123!',
+      accountType: 'STUDENT',
+    });
+    const s3Res = await s3.request('POST', '/api/auth/signup', {
+      name: 'Batch Exclusive',
+      email: `rem3-${ts}@sprintsim.io`,
+      password: 'Password123!',
+      accountType: 'STUDENT',
+    });
+
+    // Create single room + start it with s1 & s2
+    const roomCreate = await mentor.request('POST', '/api/rooms', {
+      name: 'Cleanup Test Room',
+      scope: 'Verify member removal and room deletion.',
+      durationDays: 15,
+      blueprintId: 'bp_billing_v2',
+    });
+    assert.equal(roomCreate.status, 201);
+    const roomId = roomCreate.data.room.id;
+    const inviteCode = roomCreate.data.room.inviteCode;
+
+    // Create a second room for s2 so s2 is NOT exclusive to Cleanup Test Room
+    const otherRoom = await mentor.request('POST', '/api/rooms', {
+      name: 'Other Shared Room',
+      scope: 'Keeps s2 enrolled elsewhere.',
+      durationDays: 15,
+    });
+    await s2.request('POST', '/api/rooms/join', { inviteCode: otherRoom.data.room.inviteCode });
+
+    await s1.request('POST', '/api/rooms/join', { inviteCode });
+    await s2.request('POST', '/api/rooms/join', { inviteCode });
+    await mentor.request('POST', `/api/rooms/${roomId}/assign-role`, {
+      userId: s1Res.data.user.id,
+      role: 'BACKEND_DEV',
+    });
+    await mentor.request('POST', `/api/rooms/${roomId}/assign-role`, {
+      userId: s2Res.data.user.id,
+      role: 'TECH_LEAD',
+    });
+    await mentor.request('POST', `/api/rooms/${roomId}/start`);
+
+    // Student cannot delete room or remove members
+    const stuDelMember = await s2.request('DELETE', `/api/rooms/${roomId}/members/${s1Res.data.user.id}`);
+    assert.equal(stuDelMember.status, 403);
+    const stuDelRoom = await s2.request('DELETE', `/api/rooms/${roomId}`);
+    assert.equal(stuDelRoom.status, 403);
+
+    // Mentor removes s1 with deleteAccount=true (s1 is only in this room -> deleted)
+    const remS1 = await mentor.request(
+      'DELETE',
+      `/api/rooms/${roomId}/members/${s1Res.data.user.id}?deleteAccount=true`
+    );
+    assert.equal(remS1.status, 200);
+    assert.equal(remS1.data.deletedAccount, true);
+
+    const s1AccessAfter = await s1.request('GET', `/api/rooms/${roomId}`);
+    assert.ok(s1AccessAfter.status === 401 || s1AccessAfter.status === 403);
+
+    // Mentor deletes Cleanup Test Room with deleteStudents=true (s2 is kept because enrolled in Other Shared Room)
+    const delRoom = await mentor.request('DELETE', `/api/rooms/${roomId}?deleteStudents=true`);
+    assert.equal(delRoom.status, 200);
+    assert.equal(delRoom.data.deletedStudentCount, 0);
+
+    const getDeletedRoom = await mentor.request('GET', `/api/rooms/${roomId}`);
+    assert.equal(getDeletedRoom.status, 404);
+
+    // s2 still exists and can access Other Shared Room
+    const s2OtherAccess = await s2.request('GET', `/api/rooms/${otherRoom.data.room.id}`);
+    assert.equal(s2OtherAccess.status, 200);
+
+    // Create 5-room cohort batch, enroll s3, then delete the whole cohort with deleteStudents=true
+    const batch = await mentor.request('POST', '/api/rooms', {
+      name: 'Disposable Batch',
+      scope: 'Test deleting cohort batch + exclusive students.',
+      durationDays: 15,
+      blueprintId: 'bp_civicflow_ai',
+      waveMode: true,
+      createCohortBatch: true,
+      roomCount: 5,
+    });
+    assert.equal(batch.status, 201);
+    await s3.request('POST', '/api/rooms/join', { inviteCode: batch.data.cohortRooms[0].inviteCode });
+
+    const delBatch = await mentor.request(
+      'DELETE',
+      `/api/rooms/cohorts/${batch.data.cohortId}?deleteStudents=true`
+    );
+    assert.equal(delBatch.status, 200);
+    assert.equal(delBatch.data.deletedRoomCount, 5);
+    assert.equal(delBatch.data.deletedStudentCount, 1);
+
+    const checkDeletedBatchRoom = await mentor.request('GET', `/api/rooms/${batch.data.cohortRooms[0].id}`);
+    assert.equal(checkDeletedBatchRoom.status, 404);
+
+    // Cleanup Other Shared Room
+    await mentor.request('DELETE', `/api/rooms/${otherRoom.data.room.id}?deleteStudents=true`);
+  });
 });

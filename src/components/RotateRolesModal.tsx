@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { RefreshCw, X, AlertTriangle } from 'lucide-react';
+import { RefreshCw, Trash2, X, AlertTriangle } from 'lucide-react';
 import { ROLES, ROLE_META } from '../constants';
 import type { EngineeringRole, RoomMember } from '../types';
 
@@ -8,6 +8,7 @@ interface RotateRolesModalProps {
   members: RoomMember[];
   onClose: () => void;
   onAssignRole: (userId: string, role: EngineeringRole, note?: string) => Promise<void>;
+  onRemoveStudent: (member: RoomMember) => void;
   onShiftRotation: (note?: string) => Promise<void>;
 }
 
@@ -16,6 +17,7 @@ export function RotateRolesModal({
   members,
   onClose,
   onAssignRole,
+  onRemoveStudent,
   onShiftRotation,
 }: RotateRolesModalProps) {
   const [note, setNote] = useState('');
@@ -113,18 +115,29 @@ export function RotateRolesModal({
                   {m.roleHistory.length} role stint{m.roleHistory.length === 1 ? '' : 's'} logged
                 </div>
               </div>
-              <select
-                disabled={busy}
-                value={m.currentRole || ''}
-                onChange={(e) => handleSingleChange(m.userId, e.target.value as EngineeringRole)}
-                className="px-3 py-1.5 text-xs font-medium border border-[#E2E8F0] rounded-md bg-white text-[#0F172A]"
-              >
-                {ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {ROLE_META[r].label}
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center gap-2 shrink-0">
+                <select
+                  disabled={busy}
+                  value={m.currentRole || ''}
+                  onChange={(e) => handleSingleChange(m.userId, e.target.value as EngineeringRole)}
+                  className="px-3 py-1.5 text-xs font-medium border border-[#E2E8F0] rounded-md bg-white text-[#0F172A]"
+                >
+                  {ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {ROLE_META[r].label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onRemoveStudent(m)}
+                  className="p-1.5 rounded border border-[#FECACA] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C]"
+                  title={`Remove ${m.name} from room`}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           ))}
         </div>

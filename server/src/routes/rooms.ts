@@ -237,6 +237,89 @@ router.post('/cohorts/:cohortId/wave', requireMentor, (req: AuthedRequest, res) 
   res.json({ ok: true, waveNumber: waveNum, activeWave: wave, syncedRoomCount: cohortRooms.length });
 });
 
+router.delete('/cohorts/:cohortId', requireMentor, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const cohortId = String(req.params.cohortId);
+  const deleteStudents = req.query.deleteStudents === 'true' || req.body?.deleteStudents === true;
+  const db = getDb();
+
+  const cohort = db.prepare('SELECT * FROM cohorts WHERE id = ?').get(cohortId) as
+    | { id: string; mentor_id: string; name: string }
+    | undefined;
+  if (!cohort) {
+    res.status(404).json({ error: 'Cohort batch not found.' });
+    return;
+  }
+  if (cohort.mentor_id !== user.id) {
+    res.status(403).json({ error: 'Only the cohort Mentor can delete this batch.' });
+    return;
+  }
+
+  const cohortRooms = db.prepare('SELECT id FROM rooms WHERE cohort_id = ?').all(cohortId) as { id: string }[];
+  const roomIds = cohortRooms.map((r) => r.id);
+
+  let candidateStudentIds: string[] = [];
+  if (deleteStudents && roomIds.length > 0) {
+    const placeholders = roomIds.map(() => '?').join(',');
+    candidateStudentIds = (
+      db
+        .prepare(`SELECT DISTINCT user_id FROM room_members WHERE room_id IN (${placeholders})`)
+        .all(...roomIds) as { user_id: string }[]
+    ).map((r) => r.user_id);
+  }
+
+  let deletedStudentCount = 0;
+  db.exec('BEGIN');
+  try {
+    db.prepare('DELETE FROM rooms WHERE cohort_id = ? AND mentor_id = ?').run(cohortId, user.id);
+    db.prepare('DELETE FROM cohorts WHERE id = ? AND mentor_id = ?').run(cohortId, user.id);
+    if (deleteStudents && candidateStudentIds.length > 0) {
+      deletedStudentCount = safelyDeleteExclusiveStudents(db, candidateStudentIds);
+    }
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+
+  res.json({
+    ok: true,
+    deletedCohortId: cohortId,
+    deletedRoomCount: roomIds.length,
+    deletedStudentCount,
+  });
+});
+
+function safelyDeleteExclusiveStudents(db: ReturnType<typeof getDb>, candidateIds: string[]): number {
+  let deleted = 0;
+  const uniqueIds = Array.from(new Set(candidateIds));
+
+  for (const uid of uniqueIds) {
+    const userRow = db
+      .prepare("SELECT id, account_type FROM users WHERE id = ? AND account_type = 'STUDENT'")
+      .get(uid) as { id: string; account_type: string } | undefined;
+    if (!userRow) continue;
+
+    const otherRooms = (
+      db.prepare('SELECT COUNT(*) as cnt FROM room_members WHERE user_id = ?').get(uid) as { cnt: number }
+    ).cnt;
+    if (otherRooms > 0) continue;
+
+    db.prepare('UPDATE tickets SET assignee_id = NULL WHERE assignee_id = ?').run(uid);
+    db.prepare('UPDATE tickets SET original_author_id = NULL WHERE original_author_id = ?').run(uid);
+    db.prepare('UPDATE room_files SET last_edited_by = NULL WHERE last_edited_by = ?').run(uid);
+    db.prepare('UPDATE ticket_workspace_files SET updated_by = NULL WHERE updated_by = ?').run(uid);
+    db.prepare('UPDATE room_theory_lessons SET updated_by = NULL WHERE updated_by = ?').run(uid);
+    db.prepare('DELETE FROM ticket_review_comments WHERE author_id = ?').run(uid);
+    db.prepare('DELETE FROM ticket_pr_snapshots WHERE submitted_by = ?').run(uid);
+    db.prepare('DELETE FROM audit_logs WHERE actor_id = ?').run(uid);
+    const result = db.prepare("DELETE FROM users WHERE id = ? AND account_type = 'STUDENT'").run(uid);
+    if (result.changes > 0) deleted += 1;
+  }
+
+  return deleted;
+}
+
 router.patch('/:roomId/wave', requireMentor, (req: AuthedRequest, res) => {
   const user = req.user!;
   const roomId = String(req.params.roomId);
@@ -1220,6 +1303,130 @@ router.put('/:roomId/theory/:waveNumber', requireMentor, (req: AuthedRequest, re
   );
 
   res.json({ ok: true, waveNumber });
+});
+
+router.delete('/:roomId/members/:userId', requireMentor, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const targetUserId = String(req.params.userId);
+  const deleteAccount = req.query.deleteAccount === 'true' || req.body?.deleteAccount === true;
+  const db = getDb();
+
+  const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(roomId) as RoomRow | undefined;
+  if (!room) {
+    res.status(404).json({ error: 'Room not found.' });
+    return;
+  }
+  if (room.mentor_id !== user.id) {
+    res.status(403).json({ error: 'Only the room Mentor can remove students from this room.' });
+    return;
+  }
+
+  const member = db
+    .prepare(
+      `SELECT rm.id, u.name, u.account_type
+       FROM room_members rm
+       JOIN users u ON u.id = rm.user_id
+       WHERE rm.room_id = ? AND rm.user_id = ?`
+    )
+    .get(roomId, targetUserId) as { id: string; name: string; account_type: string } | undefined;
+
+  if (!member) {
+    res.status(404).json({ error: 'Student is not a member of this room.' });
+    return;
+  }
+
+  const now = new Date().toISOString();
+  let deletedAccount = false;
+
+  db.exec('BEGIN');
+  try {
+    db.prepare('UPDATE role_history SET ended_at = ? WHERE room_id = ? AND user_id = ? AND ended_at IS NULL').run(
+      now,
+      roomId,
+      targetUserId
+    );
+    db.prepare('DELETE FROM room_members WHERE room_id = ? AND user_id = ?').run(roomId, targetUserId);
+    db.prepare(
+      `UPDATE tickets
+       SET assignee_id = NULL, needs_reassignment = 1, updated_at = ?
+       WHERE room_id = ? AND assignee_id = ? AND stage != 'DONE'`
+    ).run(now, roomId, targetUserId);
+
+    syncCircularPeerPairs(db, roomId);
+
+    db.prepare(
+      `INSERT INTO audit_logs (id, room_id, ticket_id, actor_id, actor_role, action_type, summary, metadata_json, created_at)
+       VALUES (?, ?, NULL, ?, 'MENTOR', 'MEMBER_REMOVED', ?, ?, ?)`
+    ).run(
+      `log_${crypto.randomUUID().slice(0, 12)}`,
+      roomId,
+      user.id,
+      `${user.name} removed ${member.name} from the room.${deleteAccount ? ' Student account deletion requested.' : ''}`,
+      JSON.stringify({ removedUserId: targetUserId, removedUserName: member.name, deleteAccount }),
+      now
+    );
+
+    if (deleteAccount) {
+      deletedAccount = safelyDeleteExclusiveStudents(db, [targetUserId]) > 0;
+    }
+
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+
+  res.json({ ok: true, removedUserId: targetUserId, deletedAccount });
+});
+
+router.delete('/:roomId', requireMentor, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const deleteStudents = req.query.deleteStudents === 'true' || req.body?.deleteStudents === true;
+  const db = getDb();
+
+  const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(roomId) as RoomRow | undefined;
+  if (!room) {
+    res.status(404).json({ error: 'Room not found.' });
+    return;
+  }
+  if (room.mentor_id !== user.id) {
+    res.status(403).json({ error: 'Only the room Mentor can delete this room.' });
+    return;
+  }
+
+  const memberIds = deleteStudents
+    ? (
+        db.prepare('SELECT user_id FROM room_members WHERE room_id = ?').all(roomId) as { user_id: string }[]
+      ).map((m) => m.user_id)
+    : [];
+
+  let deletedStudentCount = 0;
+  db.exec('BEGIN');
+  try {
+    db.prepare('DELETE FROM rooms WHERE id = ? AND mentor_id = ?').run(roomId, user.id);
+
+    if (room.cohort_id) {
+      const remaining = (
+        db.prepare('SELECT COUNT(*) as cnt FROM rooms WHERE cohort_id = ?').get(room.cohort_id) as { cnt: number }
+      ).cnt;
+      if (remaining === 0) {
+        db.prepare('DELETE FROM cohorts WHERE id = ? AND mentor_id = ?').run(room.cohort_id, user.id);
+      }
+    }
+
+    if (deleteStudents && memberIds.length > 0) {
+      deletedStudentCount = safelyDeleteExclusiveStudents(db, memberIds);
+    }
+
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+
+  res.json({ ok: true, deletedRoomId: roomId, deletedStudentCount });
 });
 
 export default router;

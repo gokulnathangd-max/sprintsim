@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Users, AlertTriangle, Calendar, ArrowRight, X, CheckCircle2, Layers, Download } from 'lucide-react';
+import { Plus, Users, AlertTriangle, Calendar, ArrowRight, X, CheckCircle2, Layers, Download, Trash2 } from 'lucide-react';
 import { api } from '../api';
 import { COHORT_WAVES } from '../constants';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import type { CohortSummary, ProjectBlueprint, RoomSummary, User } from '../types';
 
 export function MentorDashboard({ user }: { user: User }) {
@@ -21,6 +22,11 @@ export function MentorDashboard({ user }: { user: User }) {
   const [createCohortBatch, setCreateCohortBatch] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<
+    | { kind: 'room'; id: string; name: string; studentCount: number }
+    | { kind: 'cohort'; id: string; name: string; roomCount: number; studentCount: number }
+    | null
+  >(null);
 
   async function loadRooms() {
     try {
@@ -149,22 +155,56 @@ export function MentorDashboard({ user }: { user: User }) {
                       <Download className="w-3.5 h-3.5" />
                       Export Cohort CSV
                     </a>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDeleteTarget({
+                          kind: 'cohort',
+                          id: cohort.id,
+                          name: cohort.name,
+                          roomCount: cohort.rooms.length,
+                          studentCount: cohort.studentCount,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] hover:bg-[#FEE2E2] text-xs font-medium text-[#B91C1C]"
+                      title="Delete batch and all rooms inside it"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Delete Batch
+                    </button>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
                   {cohort.rooms.map((cr) => (
-                    <Link
+                    <div
                       key={cr.id}
-                      to={`/rooms/${cr.id}`}
-                      className="p-2.5 rounded-lg border border-hairline bg-inset hover:border-strong text-xs flex flex-col justify-between gap-1"
+                      className="p-2.5 rounded-lg border border-hairline bg-inset hover:border-strong text-xs flex flex-col justify-between gap-1 relative group"
                     >
-                      <div className="font-semibold text-ink truncate">{cr.name}</div>
-                      <div className="flex items-center justify-between text-[11px] text-ink-muted tabular-nums">
-                        <span>Code: {cr.inviteCode}</span>
-                        <span>{cr.status}</span>
-                      </div>
-                    </Link>
+                      <Link to={`/rooms/${cr.id}`} className="block pr-6">
+                        <div className="font-semibold text-ink truncate">{cr.name}</div>
+                        <div className="flex items-center justify-between text-[11px] text-ink-muted tabular-nums mt-1">
+                          <span>Code: {cr.inviteCode}</span>
+                          <span>{cr.status}</span>
+                        </div>
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDeleteTarget({
+                            kind: 'room',
+                            id: cr.id,
+                            name: cr.name,
+                            studentCount:
+                              rooms.find((r) => r.id === cr.id)?.studentCount ?? 0,
+                          })
+                        }
+                        className="absolute top-2 right-2 p-1 rounded text-ink-faint hover:text-[#B91C1C] hover:bg-[#FEF2F2]"
+                        title={`Delete ${cr.name}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -214,7 +254,26 @@ export function MentorDashboard({ user }: { user: User }) {
                         Code: {room.inviteCode}
                       </span>
                     </div>
-                    <ArrowRight className="w-4 h-4 text-ink-faint shrink-0 mt-0.5" />
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setDeleteTarget({
+                            kind: 'room',
+                            id: room.id,
+                            name: room.name,
+                            studentCount: room.studentCount,
+                          });
+                        }}
+                        className="p-1.5 rounded-lg text-ink-faint hover:text-[#B91C1C] hover:bg-[#FEF2F2]"
+                        title={`Delete ${room.name}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                      <ArrowRight className="w-4 h-4 text-ink-faint mt-0.5" />
+                    </div>
                   </div>
                   <h3 className="text-base font-semibold text-ink">{room.name}</h3>
                   <p className="text-xs text-ink-muted mt-1.5 line-clamp-2 leading-relaxed">{room.scope}</p>
@@ -273,7 +332,26 @@ export function MentorDashboard({ user }: { user: User }) {
                     {room.studentCount} Students • {room.doneCount}/{room.ticketCount} Tasks Done
                   </p>
                 </div>
-                <ArrowRight className="w-4 h-4 text-ink-faint" />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setDeleteTarget({
+                        kind: 'room',
+                        id: room.id,
+                        name: room.name,
+                        studentCount: room.studentCount,
+                      });
+                    }}
+                    className="p-1.5 rounded-lg text-ink-faint hover:text-[#B91C1C] hover:bg-[#FEF2F2]"
+                    title={`Delete ${room.name}`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                  <ArrowRight className="w-4 h-4 text-ink-faint" />
+                </div>
               </Link>
             ))}
           </div>
@@ -442,6 +520,38 @@ export function MentorDashboard({ user }: { user: User }) {
           </div>
         </div>
       )}
+      <ConfirmDeleteModal
+        open={deleteTarget !== null}
+        title={
+          deleteTarget?.kind === 'cohort'
+            ? `Delete Cohort Batch "${deleteTarget.name}"?`
+            : `Delete Room "${deleteTarget?.name || ''}"?`
+        }
+        description={
+          deleteTarget?.kind === 'cohort'
+            ? `This permanently deletes all ${deleteTarget.roomCount} rooms in this batch, including their tasks, shared repo files, day theory progress, and audit history.`
+            : 'This permanently deletes the room, its tasks, shared repository files, day theory progress, and audit history.'
+        }
+        confirmLabel={deleteTarget?.kind === 'cohort' ? 'Delete Batch' : 'Delete Room'}
+        checkboxLabel={
+          deleteTarget && deleteTarget.studentCount > 0
+            ? `Also delete student accounts exclusive to ${
+                deleteTarget.kind === 'cohort' ? 'this batch' : 'this room'
+              }`
+            : undefined
+        }
+        checkboxHelp="Students who belong to other active rooms are kept and only removed from this room."
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={async (deleteStudents) => {
+          if (!deleteTarget) return;
+          if (deleteTarget.kind === 'cohort') {
+            await api.rooms.deleteCohort(deleteTarget.id, deleteStudents);
+          } else {
+            await api.rooms.delete(deleteTarget.id, deleteStudents);
+          }
+          await loadRooms();
+        }}
+      />
     </div>
   );
 }
