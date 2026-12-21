@@ -401,7 +401,7 @@ export function MentorDashboard({ user }: { user: User }) {
                   <div>
                     <div className="font-semibold text-ink">Create 5-Room Synchronized Batch (25 Students)</div>
                     <div className="text-[11px] text-ink-muted">
-                      Generates Squads Alpha–Epsilon sharing one 15-day Wave timeline and Cohort CSV export.
+                      Generates Room 1: Team Chrono, Room 2: Team Stratos, Room 3: Team Cipher, Room 4: Team Zenith, and Room 5: Team Quanta sharing one 15-day Wave timeline and Cohort CSV export.
                     </div>
                   </div>
                 </label>

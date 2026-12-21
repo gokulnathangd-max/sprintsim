@@ -1126,4 +1126,60 @@ def create_grievance():
     assert.ok(saveRegressed.data.reactiveState.regressionWarnings.some((w: string) => /ward_id <= 0/i.test(w)));
     assert.equal(saveRegressed.data.reactiveState.canSubmitForReview, false);
   });
+
+  it('names the 5 synchronized batch rooms Team Chrono..Team Quanta and supports Day Theory curriculum, completion, and Mentor edits', async () => {
+    const mentor = new CookieClient(baseUrl);
+    const student = new CookieClient(baseUrl);
+    await mentor.request('POST', '/api/auth/login', {
+      email: 'elena.vance@sprintsim.io',
+      password: 'Password123!',
+    });
+    const stuSignup = await student.request('POST', '/api/auth/signup', {
+      name: 'Theory Learner',
+      email: `theory-${Date.now()}@sprintsim.io`,
+      password: 'Password123!',
+      accountType: 'STUDENT',
+    });
+    assert.equal(stuSignup.status, 201);
+
+    const batchRes = await mentor.request('POST', '/api/rooms', {
+      name: 'CivicFlow 2026',
+      scope: 'Test Team Chrono..Quanta batch naming and 11-wave Day Theory curriculum',
+      durationDays: 15,
+      blueprintId: 'bp_civicflow_ai',
+      waveMode: true,
+      createCohortBatch: true,
+      roomCount: 5,
+    });
+    assert.equal(batchRes.status, 201);
+    const names = batchRes.data.cohortRooms.map((r: any) => r.name);
+    assert.ok(names[0].startsWith('Team Chrono'));
+    assert.ok(names[1].startsWith('Team Stratos'));
+    assert.ok(names[2].startsWith('Team Cipher'));
+    assert.ok(names[3].startsWith('Team Zenith'));
+    assert.ok(names[4].startsWith('Team Quanta'));
+
+    const r1 = batchRes.data.cohortRooms[0];
+    await student.request('POST', '/api/rooms/join', { inviteCode: r1.inviteCode });
+
+    const theoryRes = await student.request('GET', `/api/rooms/${r1.id}/theory`);
+    assert.equal(theoryRes.status, 200);
+    assert.equal(theoryRes.data.lessons.length, 11);
+    assert.ok(theoryRes.data.lessons[0].basicsFromScratch.length >= 3);
+
+    const markDone = await student.request('POST', `/api/rooms/${r1.id}/theory/2/complete`, { completed: true });
+    assert.equal(markDone.status, 200);
+    assert.equal(markDone.data.completed, true);
+
+    const mentorEdit = await mentor.request('PUT', `/api/rooms/${r1.id}/theory/2`, {
+      title: 'Wave 1 — Python & HTTP 400 Fundamentals',
+    });
+    assert.equal(mentorEdit.status, 200);
+
+    const verifyTheory = await student.request('GET', `/api/rooms/${r1.id}/theory`);
+    assert.equal(verifyTheory.data.completedWaves[2], true);
+    const wave2Lesson = verifyTheory.data.lessons.find((l: any) => l.waveNumber === 2);
+    assert.equal(wave2Lesson.title, 'Wave 1 — Python & HTTP 400 Fundamentals');
+    assert.equal(wave2Lesson.customizedByMentor, true);
+  });
 });

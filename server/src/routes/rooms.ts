@@ -22,6 +22,7 @@ import { seedBlueprints, seedRoomFilesFromBlueprint } from '../blueprintData.ts'
 import { ensureDefaultTicketWorkspace } from '../workspaceData.ts';
 import { buildPeerPermissionContext, getRoomActiveWave, syncCircularPeerPairs } from '../cohorts.ts';
 import { inferTicketSkillCategory } from '../certification.ts';
+import { DAY_THEORY_LESSONS, getDefaultTheoryForWave, type DayTheoryLesson } from '../theoryData.ts';
 
 const router = Router();
 router.use(requireAuth);
@@ -472,11 +473,23 @@ router.post('/', requireMentor, (req: AuthedRequest, res) => {
        VALUES (?, ?, ?, ?, 1, 1, ?)`
     ).run(cohortId, cleanName, user.id, cleanBlueprintId, now);
 
-    const squadLabels = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta', 'Eta', 'Theta', 'Iota', 'Kappa'];
+    const squadLabels = [
+      'Team Chrono',
+      'Team Stratos',
+      'Team Cipher',
+      'Team Zenith',
+      'Team Quanta',
+      'Team Nova',
+      'Team Apex',
+      'Team Pulse',
+      'Team Orbit',
+      'Team Nexus',
+    ];
     const cohortRooms = [];
     for (let i = 0; i < count; i++) {
+      const teamLabel = squadLabels[i] || `Team ${i + 1}`;
       const room = createSingleRoomWithBlueprint(db, {
-        name: `${cleanName} — Squad ${squadLabels[i] || i + 1}`,
+        name: `${teamLabel} — ${cleanName}`,
         scope: cleanScope,
         durationDays: days,
         mentorId: user.id,
@@ -1058,6 +1071,155 @@ router.post('/:roomId/complete', requireMentor, (req: AuthedRequest, res) => {
   ).run(`log_${crypto.randomUUID().slice(0, 12)}`, roomId, user.id, `${user.name} closed and completed the sprint.`, now);
 
   res.json({ ok: true });
+});
+
+router.get('/:roomId/theory', (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const db = getDb();
+
+  const access = verifyRoomAccess(db, roomId, user.id, user.accountType);
+  if ('errorStatus' in access) {
+    res.status(access.errorStatus!).json({ error: access.error });
+    return;
+  }
+
+  const { room } = access;
+  const waveInfo = getRoomActiveWave(db, room);
+
+  const customRows = db
+    .prepare('SELECT * FROM room_theory_lessons WHERE room_id = ?')
+    .all(roomId) as {
+    wave_number: number;
+    title: string;
+    summary: string;
+    why_it_matters: string;
+    basics_json: string;
+    code_example_json: string | null;
+    mistakes_json: string;
+    checklist_json: string;
+  }[];
+  const customByWave = new Map(customRows.map((r) => [r.wave_number, r]));
+
+  const progressRows = db
+    .prepare('SELECT wave_number, completed FROM room_theory_progress WHERE room_id = ? AND user_id = ?')
+    .all(roomId, user.id) as { wave_number: number; completed: number }[];
+  const completedWaves: Record<number, boolean> = {};
+  for (const p of progressRows) {
+    if (p.completed === 1) completedWaves[p.wave_number] = true;
+  }
+
+  const lessons: DayTheoryLesson[] = DAY_THEORY_LESSONS.map((base) => {
+    const custom = customByWave.get(base.waveNumber);
+    if (!custom) return base;
+    return {
+      ...base,
+      title: custom.title || base.title,
+      summary: custom.summary || base.summary,
+      whyItMatters: custom.why_it_matters || base.whyItMatters,
+      basicsFromScratch: JSON.parse(custom.basics_json),
+      codeExample: custom.code_example_json ? JSON.parse(custom.code_example_json) : base.codeExample,
+      commonMistakes: JSON.parse(custom.mistakes_json),
+      actionChecklist: JSON.parse(custom.checklist_json),
+      customizedByMentor: true,
+    };
+  });
+
+  res.json({
+    activeWaveNumber: waveInfo.waveNumber,
+    lessons,
+    completedWaves,
+  });
+});
+
+router.post('/:roomId/theory/:waveNumber/complete', (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const waveNumber = Number(req.params.waveNumber);
+  if (!Number.isInteger(waveNumber) || waveNumber < 1 || waveNumber > DAY_THEORY_LESSONS.length) {
+    res.status(400).json({ error: 'Invalid waveNumber.' });
+    return;
+  }
+
+  const db = getDb();
+  const access = verifyRoomAccess(db, roomId, user.id, user.accountType);
+  if ('errorStatus' in access) {
+    res.status(access.errorStatus!).json({ error: access.error });
+    return;
+  }
+
+  const nextCompleted = req.body?.completed === false ? 0 : 1;
+  const now = new Date().toISOString();
+
+  db.prepare(
+    `INSERT INTO room_theory_progress (id, room_id, user_id, wave_number, completed, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(room_id, user_id, wave_number)
+     DO UPDATE SET completed = excluded.completed, updated_at = excluded.updated_at`
+  ).run(`rtp_${crypto.randomUUID().slice(0, 12)}`, roomId, user.id, waveNumber, nextCompleted, now);
+
+  res.json({ ok: true, waveNumber, completed: nextCompleted === 1 });
+});
+
+router.put('/:roomId/theory/:waveNumber', requireMentor, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const waveNumber = Number(req.params.waveNumber);
+  if (!Number.isInteger(waveNumber) || waveNumber < 1 || waveNumber > DAY_THEORY_LESSONS.length) {
+    res.status(400).json({ error: 'Invalid waveNumber.' });
+    return;
+  }
+
+  const db = getDb();
+  const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(roomId) as RoomRow | undefined;
+  if (!room || room.mentor_id !== user.id) {
+    res.status(403).json({ error: 'Only the room Mentor can customize day theory lessons.' });
+    return;
+  }
+
+  const base = getDefaultTheoryForWave(waveNumber);
+  const { title, summary, whyItMatters, basicsFromScratch, codeExample, commonMistakes, actionChecklist } =
+    req.body || {};
+
+  const nextTitle = typeof title === 'string' && title.trim() ? title.trim() : base.title;
+  const nextSummary = typeof summary === 'string' && summary.trim() ? summary.trim() : base.summary;
+  const nextWhy = typeof whyItMatters === 'string' && whyItMatters.trim() ? whyItMatters.trim() : base.whyItMatters;
+  const nextBasics = Array.isArray(basicsFromScratch) && basicsFromScratch.length > 0 ? basicsFromScratch : base.basicsFromScratch;
+  const nextCode = codeExample !== undefined ? codeExample : base.codeExample || null;
+  const nextMistakes = Array.isArray(commonMistakes) ? commonMistakes : base.commonMistakes;
+  const nextChecklist = Array.isArray(actionChecklist) ? actionChecklist : base.actionChecklist;
+  const now = new Date().toISOString();
+
+  db.prepare(
+    `INSERT INTO room_theory_lessons (
+      id, room_id, wave_number, title, summary, why_it_matters, basics_json, code_example_json, mistakes_json, checklist_json, updated_by, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(room_id, wave_number) DO UPDATE SET
+      title = excluded.title,
+      summary = excluded.summary,
+      why_it_matters = excluded.why_it_matters,
+      basics_json = excluded.basics_json,
+      code_example_json = excluded.code_example_json,
+      mistakes_json = excluded.mistakes_json,
+      checklist_json = excluded.checklist_json,
+      updated_by = excluded.updated_by,
+      updated_at = excluded.updated_at`
+  ).run(
+    `rtl_${crypto.randomUUID().slice(0, 12)}`,
+    roomId,
+    waveNumber,
+    nextTitle,
+    nextSummary,
+    nextWhy,
+    JSON.stringify(nextBasics),
+    nextCode ? JSON.stringify(nextCode) : null,
+    JSON.stringify(nextMistakes),
+    JSON.stringify(nextChecklist),
+    user.id,
+    now
+  );
+
+  res.json({ ok: true, waveNumber });
 });
 
 export default router;

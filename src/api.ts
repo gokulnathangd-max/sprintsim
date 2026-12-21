@@ -2,6 +2,7 @@ import type {
   AiChatResponse,
   CertificationStudentProgress,
   CohortSummary,
+  DayTheoryLesson,
   GuidedRoomDetail,
   IssuedBadge,
   LearningPathSummary,
@@ -109,6 +110,34 @@ export const api = {
       }),
     start: (roomId: string) => request<{ ok: boolean }>(`/api/rooms/${roomId}/start`, { method: 'POST' }),
     complete: (roomId: string) => request<{ ok: boolean }>(`/api/rooms/${roomId}/complete`, { method: 'POST' }),
+    theory: (roomId: string) =>
+      request<{
+        activeWaveNumber: number;
+        lessons: DayTheoryLesson[];
+        completedWaves: Record<number, boolean>;
+      }>(`/api/rooms/${roomId}/theory`),
+    completeTheory: (roomId: string, waveNumber: number, completed = true) =>
+      request<{ ok: boolean; waveNumber: number; completed: boolean }>(
+        `/api/rooms/${roomId}/theory/${waveNumber}/complete`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ completed }),
+        }
+      ),
+    updateTheory: (
+      roomId: string,
+      waveNumber: number,
+      payload: Partial<
+        Pick<
+          DayTheoryLesson,
+          'title' | 'summary' | 'whyItMatters' | 'basicsFromScratch' | 'codeExample' | 'commonMistakes' | 'actionChecklist'
+        >
+      >
+    ) =>
+      request<{ ok: boolean; waveNumber: number }>(`/api/rooms/${roomId}/theory/${waveNumber}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }),
   },
   tickets: {
     create: (

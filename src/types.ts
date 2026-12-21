@@ -552,3 +552,34 @@ export interface ReactiveWorkflowState {
   regressionWarnings: string[];
   preview: CivicFlowPreviewState;
 }
+
+export interface TheoryConceptCard {
+  heading: string;
+  explanation: string;
+  example?: string;
+}
+
+export interface DayTheoryLesson {
+  waveNumber: number;
+  daysLabel: string;
+  title: string;
+  connectedTicketKey: string;
+  summary: string;
+  whyItMatters: string;
+  basicsFromScratch: TheoryConceptCard[];
+  codeExample?: {
+    title: string;
+    language: string;
+    snippet: string;
+    explanation: string;
+  };
+  commonMistakes: string[];
+  actionChecklist: string[];
+  quickCheck: {
+    question: string;
+    options: string[];
+    correctIndex: number;
+    explanation: string;
+  };
+  customizedByMentor?: boolean;
+}

@@ -18,6 +18,7 @@ import {
   Edit3,
   FileCode2,
   GitPullRequest,
+  GraduationCap,
   HelpCircle,
   Lock,
   MessageSquarePlus,
@@ -37,6 +38,7 @@ import { CivicFlowAppPreview } from './CivicFlowAppPreview';
 import { PriorityBadge, RolePill, StagePill } from './StatusPill';
 import { TooltipButton } from './TooltipButton';
 import type {
+  DayTheoryLesson,
   EngineeringRole,
   PlaybookStep,
   ReactiveWorkflowState,
@@ -133,6 +135,8 @@ export function TicketWorkspacePage({ user }: { user: User }) {
   const [rightTab, setRightTab] = useState<RightPanelTab>('editor');
   const [showAiAssistant, setShowAiAssistant] = useState(false);
   const [reactiveState, setReactiveState] = useState<ReactiveWorkflowState | null>(null);
+  const [todayTheory, setTodayTheory] = useState<DayTheoryLesson | null>(null);
+  const [showTheoryRecap, setShowTheoryRecap] = useState(false);
   const initializedTab = useRef(false);
 
   // Playbook hints, flag verification & Mentor editor
@@ -194,6 +198,16 @@ export function TicketWorkspacePage({ user }: { user: User }) {
       setData(res);
       setReactiveState(res.reactiveState ?? null);
       setError(null);
+
+      api.rooms
+        .theory(res.room.id)
+        .then((tRes) => {
+          const waveNum = res.room.activeWaveNumber || tRes.activeWaveNumber || 1;
+          const match =
+            tRes.lessons.find((l) => l.waveNumber === waveNum) || tRes.lessons[0] || null;
+          setTodayTheory(match);
+        })
+        .catch(() => {});
 
       if (!initializedTab.current) {
         initializedTab.current = true;
@@ -811,6 +825,50 @@ export function TicketWorkspacePage({ user }: { user: User }) {
             </form>
           ) : (
             <>
+              {/* Collapsible Today's Theory Basics Recap */}
+              {todayTheory && (
+                <div className="rounded-lg border border-hairline bg-inset overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowTheoryRecap((v) => !v)}
+                    className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-subtle transition-colors"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <GraduationCap className="w-4 h-4 text-[#2563EB] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-ink truncate">
+                          Learn the Basics • {todayTheory.daysLabel}: {todayTheory.title}
+                        </div>
+                        <div className="text-[11px] text-ink-muted truncate">
+                          {todayTheory.basicsFromScratch.length} foundational concepts + pitfalls
+                        </div>
+                      </div>
+                    </div>
+                    {showTheoryRecap ? (
+                      <ChevronDown className="w-4 h-4 text-ink-muted shrink-0" />
+                    ) : (
+                      <ChevronRight className="w-4 h-4 text-ink-muted shrink-0" />
+                    )}
+                  </button>
+
+                  {showTheoryRecap && (
+                    <div className="px-3.5 pb-3.5 pt-2 border-t border-hairline space-y-2.5 text-xs">
+                      <p className="text-ink-secondary leading-relaxed">{todayTheory.whyItMatters}</p>
+                      <div className="space-y-1.5">
+                        {todayTheory.basicsFromScratch.map((b, i) => (
+                          <div key={i} className="p-2.5 rounded-lg bg-surface border border-hairline">
+                            <div className="font-semibold text-ink text-[11px]">{b.heading}</div>
+                            <div className="text-[11px] text-ink-secondary mt-0.5 leading-relaxed">
+                              {b.explanation}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* 1. Briefing Card & Acceptance Criteria */}
               <div className="space-y-2.5 p-3.5 rounded-lg bg-inset border border-hairline">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">

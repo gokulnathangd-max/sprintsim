@@ -370,6 +370,32 @@ export function initSchema(db: DatabaseSync): void {
       updated_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS room_theory_lessons (
+      id TEXT PRIMARY KEY,
+      room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      wave_number INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      why_it_matters TEXT NOT NULL,
+      basics_json TEXT NOT NULL,
+      code_example_json TEXT,
+      mistakes_json TEXT NOT NULL,
+      checklist_json TEXT NOT NULL,
+      updated_by TEXT REFERENCES users(id),
+      updated_at TEXT NOT NULL,
+      UNIQUE(room_id, wave_number)
+    );
+
+    CREATE TABLE IF NOT EXISTS room_theory_progress (
+      id TEXT PRIMARY KEY,
+      room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      wave_number INTEGER NOT NULL,
+      completed INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL,
+      UNIQUE(room_id, user_id, wave_number)
+    );
+
     CREATE TABLE IF NOT EXISTS system_migrations (
       id TEXT PRIMARY KEY,
       applied_at TEXT NOT NULL

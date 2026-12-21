@@ -7,6 +7,7 @@ import {
   BookOpen,
   Bot,
   Calendar,
+  GraduationCap,
   Kanban,
   Layers,
   Plus,
@@ -19,6 +20,7 @@ import { COHORT_WAVES, ROLE_META, STAGES, STAGE_META } from '../constants';
 import { AiAssistantPanel } from './AiAssistantPanel';
 import { CertificationView } from './CertificationView';
 import { CreateTicketModal } from './CreateTicketModal';
+import { DayTheoryView } from './DayTheoryView';
 import { KanbanBoard } from './KanbanBoard';
 import { OversightView } from './OversightView';
 import { PerformanceView } from './PerformanceView';
@@ -30,7 +32,7 @@ import { TransitionModals, type ActiveTransitionModal } from './TransitionModals
 import { WorkflowGuide } from './WorkflowGuide';
 import type { EngineeringRole, RoomDetail, Ticket, TransitionAction, User } from '../types';
 
-type RoomTab = 'board' | 'steps' | 'certification' | 'oversight' | 'performance';
+type RoomTab = 'board' | 'theory' | 'steps' | 'certification' | 'oversight' | 'performance';
 
 const MODAL_ACTIONS: TransitionAction[] = [
   'SUBMIT_FOR_REVIEW',
@@ -293,6 +295,24 @@ export function RoomView({ user }: { user: User }) {
 
             <button
               type="button"
+              onClick={() => setActiveTab('theory')}
+              className={`inline-flex items-center gap-1.5 py-2.5 border-b-2 text-xs font-medium transition-colors ${
+                activeTab === 'theory'
+                  ? 'border-[#2563EB] text-ink'
+                  : 'border-transparent text-ink-muted hover:text-ink'
+              }`}
+            >
+              <GraduationCap className="w-3.5 h-3.5" />
+              Day Theory
+              {room.activeWave?.daysLabel && (
+                <span className="px-1.5 py-0.5 rounded bg-inset border border-hairline text-[10px] font-medium text-ink-muted tabular-nums">
+                  {room.activeWave.daysLabel}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setActiveTab('steps')}
               className={`inline-flex items-center gap-1.5 py-2.5 border-b-2 text-xs font-medium transition-colors ${
                 activeTab === 'steps'
@@ -385,6 +405,13 @@ export function RoomView({ user }: { user: User }) {
                   Target: {room.activeWave.quotaLabel}
                 </span>
               )}
+              <button
+                type="button"
+                onClick={() => setActiveTab('theory')}
+                className="text-[11px] font-semibold text-link hover:underline"
+              >
+                Read Today&apos;s Theory →
+              </button>
             </div>
             {room.activeWave?.description && (
               <p className="text-xs text-ink-muted">{room.activeWave.description}</p>
@@ -530,6 +557,14 @@ export function RoomView({ user }: { user: User }) {
           onSelectTicket={(t) => setSelectedTicketId(t.id)}
           onAction={handleTicketAction}
           onOpenCreateTicket={() => setShowCreateTicket(true)}
+        />
+      ) : activeTab === 'theory' ? (
+        <DayTheoryView
+          roomId={room.id}
+          activeWaveNumber={room.activeWaveNumber || 1}
+          isMentor={isMentor}
+          onGoToBoard={() => setActiveTab('board')}
+          onOpenAiWithQuestion={() => setShowRoomAi(true)}
         />
       ) : activeTab === 'steps' ? (
         <WorkflowGuide activeRole={myMembership?.currentRole} isMentor={isMentor} />
