@@ -39,70 +39,62 @@ export function StudentDashboard({ user }: { user: User }) {
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-      <div>
-        <h1 className="text-2xl font-semibold text-ink tracking-tight">Your Project Rooms</h1>
-        <p className="text-sm text-ink-muted mt-1">
-          Welcome, {user.name}. Join a room with your Mentor’s code or open your active project below.
-        </p>
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-hairline">
+        <div>
+          <h1 className="text-xl font-semibold text-ink tracking-tight">Project Rooms</h1>
+          <p className="text-xs text-ink-muted mt-0.5">
+            Welcome back, {user.name}. Join a room via invite code or jump into an active team sprint.
+          </p>
+        </div>
+
+        <form onSubmit={handleJoin} className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="relative">
+            <KeyRound className="w-3.5 h-3.5 text-ink-faint absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              maxLength={6}
+              value={inviteCode}
+              onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+              placeholder="Invite code (e.g. X7K9M2)"
+              className="pl-8 pr-3 py-2 w-48 text-xs font-semibold tracking-wider uppercase border rounded-lg tabular-nums"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={joining || inviteCode.trim().length !== 6}
+            className="btn-primary px-3.5 py-2 rounded-lg text-xs font-medium disabled:opacity-45"
+          >
+            {joining ? 'Joining...' : 'Join Room'}
+          </button>
+        </form>
       </div>
 
-      {/* Join Room Card */}
-      <section className="bg-surface border border-hairline rounded-xl p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h2 className="text-sm font-semibold text-ink">Join a Room</h2>
-            <p className="text-xs text-ink-muted mt-0.5">
-              Enter the 6-character code provided by your Mentor.
-            </p>
-          </div>
-          <form onSubmit={handleJoin} className="flex items-center gap-2">
-            <div className="relative">
-              <KeyRound className="w-4 h-4 text-ink-faint absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                maxLength={6}
-                value={inviteCode}
-                onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                placeholder="X7K9M2"
-                className="pl-9 pr-3 py-2 w-40 text-sm font-semibold tracking-widest uppercase border rounded-lg tabular-nums"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={joining || inviteCode.trim().length !== 6}
-              className="btn-primary px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-45"
-            >
-              {joining ? 'Joining...' : 'Join'}
-            </button>
-          </form>
+      {joinError && (
+        <div className="px-3.5 py-2.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]">
+          {joinError}
         </div>
-        {joinError && (
-          <div className="mt-3 px-3 py-2 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]">
-            {joinError}
-          </div>
-        )}
-      </section>
+      )}
 
       {/* My Rooms */}
-      <section className="space-y-4">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+      <section className="space-y-3">
+        <h2 className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
           Joined Rooms ({rooms.length})
         </h2>
 
         {loading ? (
-          <div className="bg-surface border border-hairline rounded-xl p-8 text-sm text-ink-muted">
+          <div className="bg-surface border border-hairline rounded-xl p-6 text-xs text-ink-muted">
             Loading rooms...
           </div>
         ) : rooms.length === 0 ? (
-          <div className="bg-surface border border-hairline rounded-xl p-10 text-center">
-            <p className="text-sm font-medium text-ink">You haven’t joined any rooms yet</p>
+          <div className="bg-surface border border-hairline rounded-xl p-8 text-center">
+            <p className="text-sm font-medium text-ink">No active project rooms</p>
             <p className="text-xs text-ink-muted mt-1">
-              Ask your Mentor for a 6-character invite code and enter it above.
+              Enter your Mentor’s 6-character invite code in the top-right bar to join your squad.
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {rooms.map((room) => (
               <Link
                 key={room.id}

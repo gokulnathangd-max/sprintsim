@@ -87,20 +87,20 @@ export function MentorDashboard({ user }: { user: User }) {
   const completedRooms = rooms.filter((r) => r.status === 'COMPLETED');
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-10">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-hairline">
         <div>
-          <h1 className="text-2xl font-semibold text-ink tracking-tight">Project Rooms</h1>
-          <p className="text-sm text-ink-muted mt-1">
-            Welcome, {user.name}. Create a room, synchronize cohort waves, assign roles, and audit 15-task certification.
+          <h1 className="text-xl font-semibold text-ink tracking-tight">Project Rooms</h1>
+          <p className="text-xs text-ink-muted mt-0.5">
+            Welcome, {user.name}. Manage cohorts, synchronize sprint waves, assign roles, and verify 15-task certification.
           </p>
         </div>
         <button
           type="button"
           onClick={() => setShowCreate(true)}
-          className="btn-primary inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium shrink-0"
+          className="btn-primary inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium shrink-0"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-3.5 h-3.5" />
           New Project Room
         </button>
       </div>
@@ -191,7 +191,7 @@ export function MentorDashboard({ user }: { user: User }) {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {activeRooms.map((room) => (
               <Link
                 key={room.id}
@@ -253,7 +253,7 @@ export function MentorDashboard({ user }: { user: User }) {
           <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
             Completed Rooms ({completedRooms.length})
           </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {completedRooms.map((room) => (
               <Link
                 key={room.id}

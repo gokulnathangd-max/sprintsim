@@ -90,8 +90,8 @@ export function TransitionModals({ modal, onClose, onSubmit }: TransitionModalsP
     .filter((l) => l.length > 0).length;
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0F172A]/40 flex items-center justify-center p-4">
-      <div className="bg-white border border-[#E2E8F0] rounded-lg shadow-lg max-w-lg w-full p-6">
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+      <div className="bg-surface border border-hairline rounded-xl shadow-xl max-w-lg w-full p-6">
         <div className="flex items-start justify-between gap-3 mb-4">
           <div>
             <h3 className="text-base font-semibold text-[#0F172A]">{titleMap[action]}</h3>

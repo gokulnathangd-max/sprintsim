@@ -548,9 +548,9 @@ export function TicketWorkspacePage({ user }: { user: User }) {
       }));
 
   return (
-    <div className="max-w-[1520px] mx-auto px-4 sm:px-6 py-4 space-y-4">
+    <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 space-y-3">
       {/* Top Workspace Bar */}
-      <div className="bg-surface border border-hairline rounded-xl px-5 py-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div className="bg-surface border border-hairline rounded-xl px-4 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div className="min-w-0 flex flex-wrap items-center gap-2.5">
           <Link
             to={`/rooms/${room.id}`}
@@ -1060,9 +1060,9 @@ export function TicketWorkspacePage({ user }: { user: User }) {
 
         {/* RIGHT PANEL (~62% -> 7/12 cols): Role-Aware Working Area */}
         <div className="lg:col-span-7 bg-surface border border-hairline rounded-xl overflow-hidden flex flex-col">
-          {/* Role View Switcher Bar */}
-          <div className="px-4 py-2.5 border-b border-hairline bg-inset flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1">
+          {/* Role View Switcher Bar (Crisp Underline Tabs) */}
+          <div className="px-4 border-b border-hairline bg-inset flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-4">
               {(
                 [
                   ['editor', 'Code Editor', Code2],
@@ -1076,8 +1076,10 @@ export function TicketWorkspacePage({ user }: { user: User }) {
                   key={tabKey}
                   type="button"
                   onClick={() => setRightTab(tabKey)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                    rightTab === tabKey ? 'btn-primary' : 'text-ink-muted hover:text-ink hover:bg-subtle'
+                  className={`inline-flex items-center gap-1.5 py-2.5 border-b-2 text-xs font-medium transition-colors ${
+                    rightTab === tabKey
+                      ? 'border-[#2563EB] text-ink'
+                      : 'border-transparent text-ink-muted hover:text-ink'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />

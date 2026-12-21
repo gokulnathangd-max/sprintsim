@@ -52,9 +52,9 @@ function AppShell() {
           ) : !user ? (
             <AuthPage onAuthenticated={setUser} />
           ) : (
-            <div className="min-h-screen bg-canvas flex flex-col">
+            <div className="min-h-screen bg-canvas flex flex-col lg:flex-row">
               <Navbar user={user} onLogout={handleLogout} />
-              <main className="flex-1">
+              <main className="flex-1 min-w-0">
                 <Routes>
                   <Route
                     path="/"

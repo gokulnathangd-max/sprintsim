@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Award,
   BookOpen,
+  Bot,
   Calendar,
   Kanban,
   Layers,
@@ -50,6 +51,7 @@ export function RoomView({ user }: { user: User }) {
   const [transitionModal, setTransitionModal] = useState<ActiveTransitionModal | null>(null);
   const [showRotateModal, setShowRotateModal] = useState(false);
   const [showCreateTicket, setShowCreateTicket] = useState(false);
+  const [showRoomAi, setShowRoomAi] = useState(false);
 
   const loadRoom = useCallback(async () => {
     if (!roomId) return;
@@ -197,39 +199,52 @@ export function RoomView({ user }: { user: User }) {
   const activeRole = myMembership?.currentRole;
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-5">
-      {/* Room Header */}
-      <div className="bg-surface border border-hairline rounded-xl p-5">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 mb-1.5">
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-4">
+      {/* Room Header & Underline Tabs */}
+      <div className="bg-surface border border-hairline rounded-xl px-5 pt-4">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 mb-1">
               <Link to="/" className="inline-flex items-center gap-1 text-xs font-medium text-link hover:underline">
                 <ArrowLeft className="w-3.5 h-3.5" />
-                All Rooms
+                Rooms
               </Link>
               <span className="text-ink-faint">/</span>
-              <span className="px-2 py-0.5 rounded-md bg-subtle text-ink text-xs font-medium tabular-nums">
-                Code: {room.inviteCode}
+              <span className="px-2 py-0.5 rounded bg-subtle text-ink text-[11px] font-semibold tabular-nums">
+                {room.inviteCode}
               </span>
               {room.status !== 'LOBBY' && (
                 <span className="inline-flex items-center gap-1 text-xs text-ink-muted tabular-nums">
                   <Calendar className="w-3.5 h-3.5" />
-                  Day {room.sprintDay} of {room.durationDays}
+                  Day {room.sprintDay}/{room.durationDays}
                 </span>
               )}
               {room.stuckCount > 0 && <CrimsonPill label={`${room.stuckCount} Stuck > 24h`} />}
             </div>
 
-            <h1 className="text-lg font-semibold text-ink tracking-tight">{room.name}</h1>
-            <p className="text-xs text-ink-muted mt-0.5 max-w-3xl">{room.scope}</p>
+            <h1 className="text-base sm:text-lg font-semibold text-ink tracking-tight">{room.name}</h1>
+            <p className="text-xs text-ink-muted mt-0.5 max-w-3xl line-clamp-1">{room.scope}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {!isMentor && myMembership && (
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-inset border border-hairline">
-                <span className="text-xs text-ink-muted">Your Role:</span>
+              <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-inset border border-hairline">
+                <span className="text-[11px] text-ink-muted">Role:</span>
                 <RolePill role={myMembership.currentRole} />
               </div>
+            )}
+
+            {room.status !== 'LOBBY' && (
+              <button
+                type="button"
+                onClick={() => setShowRoomAi((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
+                  showRoomAi ? 'btn-primary' : 'border-hairline bg-inset text-ink hover:bg-subtle'
+                }`}
+              >
+                <Bot className="w-3.5 h-3.5" />
+                AI Assistant
+              </button>
             )}
 
             {isMentor && room.status === 'ACTIVE' && (
@@ -237,15 +252,15 @@ export function RoomView({ user }: { user: User }) {
                 <button
                   type="button"
                   onClick={() => setShowRotateModal(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-hairline bg-surface text-xs font-medium text-ink hover:bg-subtle"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-surface text-xs font-medium text-ink hover:bg-subtle"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  Assign / Rotate Roles
+                  Rotate Roles
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowCreateTicket(true)}
-                  className="btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium"
+                  className="btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Add Task
@@ -260,14 +275,16 @@ export function RoomView({ user }: { user: User }) {
           </div>
         </div>
 
-        {/* Navigation Tabs */}
+        {/* Crisp Underline Navigation Tabs */}
         {room.status !== 'LOBBY' && (
-          <div className="flex flex-wrap items-center gap-1.5 mt-4 pt-4 border-t border-hairline">
+          <div className="flex flex-wrap items-center gap-5 border-t border-hairline">
             <button
               type="button"
               onClick={() => setActiveTab('board')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                activeTab === 'board' ? 'btn-primary' : 'text-ink-muted hover:bg-subtle hover:text-ink'
+              className={`inline-flex items-center gap-1.5 py-2.5 border-b-2 text-xs font-medium transition-colors ${
+                activeTab === 'board'
+                  ? 'border-[#2563EB] text-ink'
+                  : 'border-transparent text-ink-muted hover:text-ink'
               }`}
             >
               <Kanban className="w-3.5 h-3.5" />
@@ -277,8 +294,10 @@ export function RoomView({ user }: { user: User }) {
             <button
               type="button"
               onClick={() => setActiveTab('steps')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                activeTab === 'steps' ? 'btn-primary' : 'text-ink-muted hover:bg-subtle hover:text-ink'
+              className={`inline-flex items-center gap-1.5 py-2.5 border-b-2 text-xs font-medium transition-colors ${
+                activeTab === 'steps'
+                  ? 'border-[#2563EB] text-ink'
+                  : 'border-transparent text-ink-muted hover:text-ink'
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" />
@@ -288,8 +307,10 @@ export function RoomView({ user }: { user: User }) {
             <button
               type="button"
               onClick={() => setActiveTab('certification')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                activeTab === 'certification' ? 'btn-primary' : 'text-ink-muted hover:bg-subtle hover:text-ink'
+              className={`inline-flex items-center gap-1.5 py-2.5 border-b-2 text-xs font-medium transition-colors ${
+                activeTab === 'certification'
+                  ? 'border-[#2563EB] text-ink'
+                  : 'border-transparent text-ink-muted hover:text-ink'
               }`}
             >
               <Award className="w-3.5 h-3.5" />
@@ -301,14 +322,16 @@ export function RoomView({ user }: { user: User }) {
                 <button
                   type="button"
                   onClick={() => setActiveTab('oversight')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                    activeTab === 'oversight' ? 'btn-primary' : 'text-ink-muted hover:bg-subtle hover:text-ink'
+                  className={`inline-flex items-center gap-1.5 py-2.5 border-b-2 text-xs font-medium transition-colors ${
+                    activeTab === 'oversight'
+                      ? 'border-[#2563EB] text-ink'
+                      : 'border-transparent text-ink-muted hover:text-ink'
                   }`}
                 >
                   <Activity className="w-3.5 h-3.5" />
                   Activity &amp; Overrides
                   {room.stuckCount > 0 && (
-                    <span className="ml-1 px-1.5 py-0.2 rounded bg-[#FEF2F2] text-[#B91C1C] text-[10px] font-semibold tabular-nums">
+                    <span className="ml-0.5 px-1.5 py-0.2 rounded bg-[#FEF2F2] text-[#B91C1C] text-[10px] font-semibold tabular-nums">
                       {room.stuckCount}
                     </span>
                   )}
@@ -317,8 +340,10 @@ export function RoomView({ user }: { user: User }) {
                 <button
                   type="button"
                   onClick={() => setActiveTab('performance')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                    activeTab === 'performance' ? 'btn-primary' : 'text-ink-muted hover:bg-subtle hover:text-ink'
+                  className={`inline-flex items-center gap-1.5 py-2.5 border-b-2 text-xs font-medium transition-colors ${
+                    activeTab === 'performance'
+                      ? 'border-[#2563EB] text-ink'
+                      : 'border-transparent text-ink-muted hover:text-ink'
                   }`}
                 >
                   <Award className="w-3.5 h-3.5" />
@@ -329,6 +354,16 @@ export function RoomView({ user }: { user: User }) {
           </div>
         )}
       </div>
+
+      {/* Expandable SprintSim AI Assistant (opened from Header button) */}
+      {room.status !== 'LOBBY' && showRoomAi && (
+        <AiAssistantPanel
+          roomId={room.id}
+          waveNumber={room.activeWaveNumber || 1}
+          open={showRoomAi}
+          onOpenChange={setShowRoomAi}
+        />
+      )}
 
       {/* Current Active Wave Banner + Circular Peer Pairing Ring */}
       {(room.waveMode || isMentor) && (
@@ -396,11 +431,6 @@ export function RoomView({ user }: { user: User }) {
             </div>
           )}
         </div>
-      )}
-
-      {/* Embedded Collapsible SprintSim AI Assistant */}
-      {room.status !== 'LOBBY' && (
-        <AiAssistantPanel roomId={room.id} waveNumber={room.activeWaveNumber || 1} />
       )}
 
       {/* Clear 6-Step Project Bar when on Board */}
