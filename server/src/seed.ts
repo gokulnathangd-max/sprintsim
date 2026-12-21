@@ -1,14 +1,58 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { hashPassword } from './auth.ts';
-import { ensureDemoRoomBlueprintBackfill } from './blueprintData.ts';
+import { ensureDemoRoomBlueprintBackfill, seedBlueprints } from './blueprintData.ts';
 import { ensureLiveRoomGuidedMission, seedLearningPaths } from './pathsData.ts';
 import { seedSeededTicketWorkspaces } from './workspaceData.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
+export function purgeAllUserAndDemoDataOnce(db: DatabaseSync): void {
+  const migrationId = 'purge_all_userdata_and_demo_v1';
+  const applied = db
+    .prepare('SELECT id FROM system_migrations WHERE id = ?')
+    .get(migrationId);
+  if (applied) return;
+
+  db.exec('BEGIN');
+  try {
+    db.exec(`
+      DELETE FROM ticket_review_comments;
+      DELETE FROM ticket_pr_snapshots;
+      DELETE FROM ticket_step_progress;
+      DELETE FROM ticket_workspace_files;
+      DELETE FROM ticket_playbooks;
+      DELETE FROM audit_logs;
+      DELETE FROM role_history;
+      DELETE FROM room_members;
+      DELETE FROM room_files;
+      DELETE FROM tickets;
+      DELETE FROM badges;
+      DELETE FROM guided_task_submissions;
+      DELETE FROM xp_events;
+      DELETE FROM guided_rooms WHERE live_room_id IS NOT NULL;
+      DELETE FROM rooms;
+      DELETE FROM users;
+    `);
+    db.prepare('INSERT INTO system_migrations (id, applied_at) VALUES (?, ?)').run(
+      migrationId,
+      new Date().toISOString()
+    );
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
 export function seedDemoData(db: DatabaseSync): void {
   seedLearningPaths(db);
+  seedBlueprints(db);
+
+  if (process.env.SPRINTSIM_SEED_DEMO !== 'true') {
+    purgeAllUserAndDemoDataOnce(db);
+    return;
+  }
 
   const existingUsers = db.prepare('SELECT COUNT(*) as cnt FROM users').get() as { cnt: number };
   if (existingUsers.cnt > 0) {

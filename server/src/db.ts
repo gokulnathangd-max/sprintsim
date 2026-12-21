@@ -339,6 +339,11 @@ export function initSchema(db: DatabaseSync): void {
       UNIQUE(room_id, file_path)
     );
 
+    CREATE TABLE IF NOT EXISTS system_migrations (
+      id TEXT PRIMARY KEY,
+      applied_at TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_room_members_room ON room_members(room_id);
     CREATE INDEX IF NOT EXISTS idx_room_members_user ON room_members(user_id);
     CREATE INDEX IF NOT EXISTS idx_tickets_room ON tickets(room_id);

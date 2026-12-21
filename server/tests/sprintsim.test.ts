@@ -52,6 +52,7 @@ describe('SprintSim End-to-End API & State Machine Enforcement', () => {
   let db: DatabaseSync;
 
   before(async () => {
+    process.env.SPRINTSIM_SEED_DEMO = 'true';
     db = new DatabaseSync(':memory:');
     setDbForTesting(db);
     const app = createApp();
