@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Award, Check, CheckCircle2, Copy, Layers, ShieldCheck, ArrowLeft } from 'lucide-react';
+import { Award, Check, CheckCircle2, Copy, ShieldCheck, ArrowLeft } from 'lucide-react';
 import { api } from '../api';
 import { formatShortDate } from '../constants';
 import { ThemeToggle } from '../theme';
+import { BrandLogo } from './BrandLogo';
 import type { PublicBadgeVerification } from '../types';
 
 export function BadgeVerifyPage() {
@@ -32,12 +33,9 @@ export function BadgeVerifyPage() {
     <div className="min-h-screen bg-canvas swiss-grid-bg py-10 px-4 sm:px-6">
       <div className="max-w-3xl mx-auto">
         <div className="flex items-center justify-between mb-6">
-          <Link to="/" className="inline-flex items-center gap-2.5 text-sm font-bold text-ink">
-            <span className="w-7 h-7 rounded-[4px] bg-[#111315] dark:bg-[#F3F4F6] text-white dark:text-[#0E1013] flex items-center justify-center">
-              <Layers className="w-4 h-4" />
-            </span>
-            <span>SprintSim</span>
-            <span className="font-mono text-[11px] font-normal text-ink-muted uppercase tracking-wider">
+          <Link to="/" className="inline-flex items-center gap-3">
+            <BrandLogo size="sm" />
+            <span className="font-mono text-[11px] font-normal text-ink-muted uppercase tracking-wider hidden sm:inline">
               // Credential Registry
             </span>
           </Link>

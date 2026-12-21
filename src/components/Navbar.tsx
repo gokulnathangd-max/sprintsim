@@ -1,6 +1,7 @@
-import { Link } from 'react-router-dom';
-import { Layers, LogOut } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { Compass, FolderKanban, LogOut } from 'lucide-react';
 import { ThemeToggle } from '../theme';
+import { BrandLogo } from './BrandLogo';
 import type { User } from '../types';
 
 interface NavbarProps {
@@ -9,15 +10,42 @@ interface NavbarProps {
 }
 
 export function Navbar({ user, onLogout }: NavbarProps) {
+  const { pathname } = useLocation();
+  const isPaths = pathname.startsWith('/paths') || pathname.startsWith('/guided-rooms');
+
   return (
-    <header className="bg-surface border-b border-hairline sticky top-0 z-30">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
-        <Link to="/" className="flex items-center gap-2.5 text-ink font-semibold tracking-tight">
-          <span className="w-7 h-7 rounded-lg bg-[#0F172A] dark:bg-[#F8FAFC] text-white dark:text-[#0F172A] flex items-center justify-center">
-            <Layers className="w-4 h-4" />
-          </span>
-          <span className="text-[15px]">SprintSim</span>
-        </Link>
+    <header className="bg-surface/95 backdrop-blur-xs border-b border-hairline sticky top-0 z-30">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-6">
+          <Link to="/" className="hover:opacity-90 transition-opacity">
+            <BrandLogo size="sm" />
+          </Link>
+
+          <nav className="hidden sm:flex items-center gap-1">
+            <Link
+              to="/"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                !isPaths
+                  ? 'bg-subtle text-ink'
+                  : 'text-ink-muted hover:text-ink hover:bg-inset'
+              }`}
+            >
+              <FolderKanban className="w-3.5 h-3.5" />
+              Project Rooms
+            </Link>
+            <Link
+              to="/paths"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                isPaths
+                  ? 'bg-subtle text-ink'
+                  : 'text-ink-muted hover:text-ink hover:bg-inset'
+              }`}
+            >
+              <Compass className="w-3.5 h-3.5" />
+              Role Mastery Paths
+            </Link>
+          </nav>
+        </div>
 
         <div className="flex items-center gap-2.5">
           <ThemeToggle />
