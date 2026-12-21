@@ -33,6 +33,7 @@ import { api } from '../api';
 import { ROLE_META, ROLES, formatDateTime } from '../constants';
 import { useTheme } from '../theme';
 import { AiAssistantPanel } from './AiAssistantPanel';
+import { CivicFlowAppPreview } from './CivicFlowAppPreview';
 import { PriorityBadge, RolePill, StagePill } from './StatusPill';
 import { TooltipButton } from './TooltipButton';
 import type {
@@ -132,10 +133,6 @@ export function TicketWorkspacePage({ user }: { user: User }) {
   const [rightTab, setRightTab] = useState<RightPanelTab>('editor');
   const [showAiAssistant, setShowAiAssistant] = useState(false);
   const [reactiveState, setReactiveState] = useState<ReactiveWorkflowState | null>(null);
-  const [simText, setSimText] = useState('Broken water main on Oak Street');
-  const [simWardId, setSimWardId] = useState<number>(-1);
-  const [simSeverity, setSimSeverity] = useState<'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL'>('HIGH');
-  const [simResult, setSimResult] = useState<{ status: number; label: string; ok: boolean } | null>(null);
   const initializedTab = useRef(false);
 
   // Playbook hints, flag verification & Mentor editor
@@ -1790,197 +1787,12 @@ export function TicketWorkspacePage({ user }: { user: User }) {
 
           {/* VIEW 5: CIVICFLOW AI LIVE PREVIEW */}
           {rightTab === 'preview' && reactiveState && (
-            <div className="p-5 space-y-5">
-              {/* Status Header */}
-              <div className="p-4 rounded-lg border border-hairline bg-inset flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                    CivicFlow AI Runtime Preview (Updated on Auto-Save)
-                  </div>
-                  <div className="text-xs text-ink-secondary mt-0.5">
-                    Evaluated live from your saved room repository without polling.
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`px-2.5 py-1 rounded-md text-xs font-semibold ${
-                      reactiveState.preview.systemBanner === 'OPERATIONAL'
-                        ? 'bg-[#ECFDF5] text-[#047857]'
-                        : reactiveState.preview.systemBanner === 'PARTIAL'
-                        ? 'bg-[#FFFBEB] text-[#B45309]'
-                        : 'bg-[#FEF2F2] text-[#B91C1C]'
-                    }`}
-                  >
-                    {reactiveState.preview.systemBanner}
-                  </span>
-
-                  {!reactiveState.preview.legacyRouteRemoved && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#FEF2F2] border border-[#FECACA] text-[11px] font-medium text-[#B91C1C]">
-                      <AlertTriangle className="w-3 h-3" />
-                      Deprecated /api/v1/legacy-tickets active
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Citizen Grievance Simulator */}
-              <div className="p-4 rounded-lg border border-hairline bg-surface space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold text-ink">
-                    Citizen Grievance Simulator (POST /api/v2/grievances)
-                  </h3>
-                  <span
-                    className={`px-2 py-0.5 rounded text-[11px] font-medium ${
-                      reactiveState.preview.wardValidationActive
-                        ? 'bg-[#ECFDF5] text-[#047857]'
-                        : 'bg-[#FEF2F2] text-[#B91C1C]'
-                    }`}
-                  >
-                    {reactiveState.preview.wardValidationActive ? 'Ward Guard Active' : 'Ward Guard Missing'}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                  <input
-                    type="text"
-                    value={simText}
-                    onChange={(e) => setSimText(e.target.value)}
-                    placeholder="Complaint text"
-                    className="sm:col-span-6 px-3 py-1.5 text-xs border rounded-lg"
-                  />
-                  <input
-                    type="number"
-                    value={simWardId}
-                    onChange={(e) => setSimWardId(Number(e.target.value))}
-                    placeholder="ward_id"
-                    className="sm:col-span-2 px-3 py-1.5 text-xs border rounded-lg tabular-nums"
-                  />
-                  <select
-                    value={simSeverity}
-                    onChange={(e) =>
-                      setSimSeverity(e.target.value as 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL')
-                    }
-                    className="sm:col-span-2 px-2 py-1.5 text-xs border rounded-lg"
-                  >
-                    <option value="LOW">LOW</option>
-                    <option value="MEDIUM">MEDIUM</option>
-                    <option value="HIGH">HIGH</option>
-                    <option value="CRITICAL">CRITICAL</option>
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const badWard = !Number.isInteger(simWardId) || simWardId <= 0;
-                      const badText = !simText.trim();
-                      if (badWard && !reactiveState.preview.wardValidationActive) {
-                        setSimResult({
-                          status: 201,
-                          label: `201 Created (BUG) — Accepted invalid ward_id=${simWardId} because app/routes.py has no ward_id <= 0 guard yet.`,
-                          ok: false,
-                        });
-                      } else if (badWard || badText) {
-                        setSimResult({
-                          status: 400,
-                          label: `400 Bad Request (Guarded) — Rejected invalid payload (ward_id=${simWardId}).`,
-                          ok: true,
-                        });
-                      } else {
-                        setSimResult({
-                          status: 201,
-                          label: `201 Created — Valid grievance accepted for Ward ${simWardId} (${simSeverity}).`,
-                          ok: true,
-                        });
-                      }
-                    }}
-                    className="sm:col-span-2 btn-primary px-3 py-1.5 rounded-lg text-xs font-medium"
-                  >
-                    Simulate
-                  </button>
-                </div>
-
-                {simResult && (
-                  <div
-                    className={`p-3 rounded-lg text-xs border ${
-                      simResult.ok
-                        ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]'
-                        : 'bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]'
-                    }`}
-                  >
-                    <strong>HTTP {simResult.status}:</strong> {simResult.label}
-                  </div>
-                )}
-              </div>
-
-              {/* CSV Cleaning Preview */}
-              <div className="p-4 rounded-lg border border-hairline bg-surface space-y-3">
-                <div className="flex items-center justify-between text-xs">
-                  <h3 className="font-semibold text-ink">CSV Cleaning Pipeline Preview (app/cleaning.py)</h3>
-                  <span className="font-semibold text-ink tabular-nums">
-                    {reactiveState.preview.csvCleanScore}%
-                  </span>
-                </div>
-                <div className="h-2 rounded-full bg-subtle overflow-hidden">
-                  <div
-                    className="h-full bg-[#2563EB] transition-all"
-                    style={{ width: `${reactiveState.preview.csvCleanScore}%` }}
-                  />
-                </div>
-                <div className="flex flex-wrap gap-2 text-[11px]">
-                  {[
-                    ['.copy() Safe Frame', reactiveState.preview.csvUsesCopy],
-                    ['drop_duplicates()', reactiveState.preview.csvDeduplicated],
-                    ['pd.to_datetime()', reactiveState.preview.csvTimestampParsed],
-                  ].map(([label, ok]) => (
-                    <span
-                      key={String(label)}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border font-medium ${
-                        ok
-                          ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]'
-                          : 'bg-inset border-hairline text-ink-muted'
-                      }`}
-                    >
-                      {ok ? <CheckCircle2 className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
-                      {label}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              {/* Officer Triage Card */}
-              <div className="p-4 rounded-lg border border-hairline bg-surface space-y-3">
-                <h3 className="text-xs font-semibold text-ink">
-                  Officer Triage &amp; Summarizer Preview (app/classifier.py + app/summarizer.py)
-                </h3>
-                {reactiveState.preview.classifierReady && reactiveState.preview.summarizerJsonGuarded ? (
-                  <div className="p-3.5 rounded-lg bg-[#ECFDF5]/60 border border-[#A7F3D0] space-y-1.5 text-xs">
-                    <div className="font-semibold text-[#047857]">
-                      TF-IDF + LogisticRegression &amp; JSON Fallback Active
-                    </div>
-                    <div className="text-ink">
-                      <strong>Citizen Line:</strong> Your Water issue in Ward 4 (HIGH) has been logged for municipal dispatch.
-                    </div>
-                    <div className="text-ink-secondary font-mono text-[11px]">
-                      <strong>Officer Line:</strong> [HIGH] Ward 4 / Water: Broken water main on Oak Street (schema-validated)
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-3.5 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#B45309] space-y-1">
-                    <div className="font-semibold">Stub Mode Active — Complete ML &amp; AI Modules</div>
-                    {!reactiveState.preview.classifierReady && (
-                      <div>
-                        • <code>app/classifier.py</code>: Fit <code>TfidfVectorizer</code> + <code>LogisticRegression</code> in <code>train_baseline()</code>.
-                      </div>
-                    )}
-                    {!reactiveState.preview.summarizerJsonGuarded && (
-                      <div>
-                        • <code>app/summarizer.py</code>: Add <code>try/except</code> timeout guard calling <code>validate_summary_schema()</code> and <code>deterministic_fallback()</code>.
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
+            <CivicFlowAppPreview
+              preview={reactiveState.preview}
+              csvContent={
+                files.find((f) => f.filePath === 'data/sample_grievances.csv')?.currentContent || ''
+              }
+            />
           )}
         </div>
       </div>
