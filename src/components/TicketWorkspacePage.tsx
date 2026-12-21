@@ -8,6 +8,7 @@ import { oneDark } from '@codemirror/theme-one-dark';
 import {
   AlertTriangle,
   ArrowLeft,
+  Bot,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -127,6 +128,7 @@ export function TicketWorkspacePage({ user }: { user: User }) {
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [rightTab, setRightTab] = useState<RightPanelTab>('editor');
+  const [showAiAssistant, setShowAiAssistant] = useState(false);
   const initializedTab = useRef(false);
 
   // Playbook hints, flag verification & Mentor editor
@@ -560,6 +562,19 @@ export function TicketWorkspacePage({ user }: { user: User }) {
             )}
           </div>
 
+          <button
+            type="button"
+            onClick={() => setShowAiAssistant((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
+              showAiAssistant
+                ? 'btn-primary'
+                : 'border-hairline bg-inset text-ink hover:bg-subtle'
+            }`}
+          >
+            <Bot className="w-3.5 h-3.5" />
+            AI Assistant
+          </button>
+
           {primaryAction && (
             <TooltipButton
               size="md"
@@ -615,6 +630,20 @@ export function TicketWorkspacePage({ user }: { user: User }) {
           );
         })}
       </div>
+
+      {/* Expandable SprintSim AI Assistant (opened from Top Bar button) */}
+      {showAiAssistant && (
+        <AiAssistantPanel
+          roomId={room.id}
+          waveNumber={room.activeWaveNumber || 1}
+          ticketId={ticket.id}
+          ticketKey={ticket.ticketKey}
+          filePath={activeFile?.filePath}
+          codeSnippet={activeFile ? drafts[activeFile.id] ?? activeFile.currentContent : undefined}
+          open={showAiAssistant}
+          onOpenChange={setShowAiAssistant}
+        />
+      )}
 
       {/* Split-Screen Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
@@ -1674,16 +1703,6 @@ export function TicketWorkspacePage({ user }: { user: User }) {
           )}
         </div>
       </div>
-
-      {/* Collapsible Embedded SprintSim AI Assistant */}
-      <AiAssistantPanel
-        roomId={room.id}
-        waveNumber={room.activeWaveNumber || 1}
-        ticketId={ticket.id}
-        ticketKey={ticket.ticketKey}
-        filePath={activeFile?.filePath}
-        codeSnippet={activeFile ? drafts[activeFile.id] ?? activeFile.currentContent : undefined}
-      />
     </div>
   );
 }

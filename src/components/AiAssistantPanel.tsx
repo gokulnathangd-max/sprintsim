@@ -11,6 +11,8 @@ interface AiAssistantPanelProps {
   filePath?: string;
   codeSnippet?: string;
   defaultOpen?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 interface ChatItem {
@@ -61,8 +63,16 @@ export function AiAssistantPanel({
   filePath,
   codeSnippet,
   defaultOpen = false,
+  open: controlledOpen,
+  onOpenChange,
 }: AiAssistantPanelProps) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [internalOpen, setInternalOpen] = useState(defaultOpen);
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setOpen = (next: boolean | ((prev: boolean) => boolean)) => {
+    const resolved = typeof next === 'function' ? next(open) : next;
+    if (controlledOpen === undefined) setInternalOpen(resolved);
+    onOpenChange?.(resolved);
+  };
   const [prompt, setPrompt] = useState('');
   const [attachCode, setAttachCode] = useState(Boolean(codeSnippet));
   const [messages, setMessages] = useState<ChatItem[]>([]);
@@ -72,6 +82,10 @@ export function AiAssistantPanel({
 
   const wave = getWaveDefinition(waveNumber);
   const modeInfo = MODE_LABELS[wave.aiMode];
+
+  useEffect(() => {
+    if (codeSnippet) setAttachCode(true);
+  }, [filePath]);
 
   useEffect(() => {
     if (cooldownSec <= 0) return;
