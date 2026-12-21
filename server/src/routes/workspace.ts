@@ -5,11 +5,56 @@ import { requireAuth, type AuthedRequest } from '../auth.ts';
 import { ROLES, type EngineeringRole } from '../constants.ts';
 import { getTicketPermissions, isDevRole, type RoomRow, type TicketRow } from '../stateMachine.ts';
 import { ensureDefaultTicketWorkspace } from '../workspaceData.ts';
-import { runWorkspaceChecks } from '../workspaceChecks.ts';
+import {
+  computeCivicFlowReactiveState,
+  extractCivicFlowFlags,
+  runWorkspaceChecks,
+  type CivicFlowCheckFlags,
+  type ReactiveWorkflowState,
+} from '../workspaceChecks.ts';
 import { buildPeerPermissionContext, getRoomActiveWave } from '../cohorts.ts';
 
 const router = Router();
 router.use(requireAuth);
+
+function computeAndSyncCivicFlowReactiveState(
+  db: ReturnType<typeof getDb>,
+  room: RoomRow,
+  ticket: TicketRow,
+  roomFileRows: { file_path: string; baseline_content: string; current_content: string }[]
+): ReactiveWorkflowState | null {
+  if (room.blueprint_id !== 'bp_civicflow_ai') {
+    return null;
+  }
+
+  const row = db
+    .prepare('SELECT passed_flags_json FROM room_reactive_checks WHERE room_id = ?')
+    .get(room.id) as { passed_flags_json: string } | undefined;
+  const previouslyPassed: Partial<CivicFlowCheckFlags> = row ? JSON.parse(row.passed_flags_json) : {};
+  const targetFiles: string[] = ticket.target_files_json ? JSON.parse(ticket.target_files_json) : [];
+
+  const reactiveState = computeCivicFlowReactiveState(roomFileRows, ticket.id, previouslyPassed, targetFiles);
+  const currentFlags = extractCivicFlowFlags(reactiveState.preview);
+
+  const mergedFlags: CivicFlowCheckFlags = {
+    wardValidationActive: Boolean(previouslyPassed.wardValidationActive || currentFlags.wardValidationActive),
+    legacyRouteRemoved: Boolean(previouslyPassed.legacyRouteRemoved || currentFlags.legacyRouteRemoved),
+    csvUsesCopy: Boolean(previouslyPassed.csvUsesCopy || currentFlags.csvUsesCopy),
+    csvDeduplicated: Boolean(previouslyPassed.csvDeduplicated || currentFlags.csvDeduplicated),
+    csvTimestampParsed: Boolean(previouslyPassed.csvTimestampParsed || currentFlags.csvTimestampParsed),
+    classifierReady: Boolean(previouslyPassed.classifierReady || currentFlags.classifierReady),
+    summarizerJsonGuarded: Boolean(previouslyPassed.summarizerJsonGuarded || currentFlags.summarizerJsonGuarded),
+  };
+
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO room_reactive_checks (room_id, passed_flags_json, updated_at)
+     VALUES (?, ?, ?)
+     ON CONFLICT(room_id) DO UPDATE SET passed_flags_json = excluded.passed_flags_json, updated_at = excluded.updated_at`
+  ).run(room.id, JSON.stringify(mergedFlags), now);
+
+  return reactiveState;
+}
 
 function canRoleEditRoomFile(memberRole: EngineeringRole | null, fileScope: string, waveMode = false): boolean {
   if (fileScope === 'PLANNING') return false;
@@ -315,12 +360,15 @@ router.get('/tickets/:ticketId/workspace', (req: AuthedRequest, res) => {
     (ticket.original_author_id !== user.id || isSoloStudentRoom) &&
     latestSnapshot !== null;
 
+  const reactiveState = computeAndSyncCivicFlowReactiveState(db, room, ticket, roomFileRows);
+
   res.json({
     room: {
       id: room.id,
       name: room.name,
       inviteCode: room.invite_code,
       status: room.status,
+      blueprintId: room.blueprint_id || null,
       isSharedRepo: roomFileRows.length > 0,
       isSoloStudentRoom,
       waveMode: waveInfo.waveMode,
@@ -362,6 +410,7 @@ router.get('/tickets/:ticketId/workspace', (req: AuthedRequest, res) => {
     files,
     latestSnapshot,
     reviewComments,
+    reactiveState,
   });
 });
 
@@ -426,7 +475,13 @@ router.put('/tickets/:ticketId/workspace/files/:fileId', (req: AuthedRequest, re
        SET current_content = ?, last_edited_by = ?, last_edited_at = ?
        WHERE id = ?`
     ).run(content, user.id, now, roomFile.id);
-    res.json({ ok: true, updatedAt: now });
+
+    const updatedRoomFiles = db
+      .prepare('SELECT file_path, baseline_content, current_content FROM room_files WHERE room_id = ? ORDER BY file_path ASC')
+      .all(room.id) as { file_path: string; baseline_content: string; current_content: string }[];
+    const reactiveState = computeAndSyncCivicFlowReactiveState(db, room, ticket, updatedRoomFiles);
+
+    res.json({ ok: true, saved: true, updatedAt: now, reactiveState });
     return;
   }
 
@@ -444,7 +499,7 @@ router.put('/tickets/:ticketId/workspace/files/:fileId', (req: AuthedRequest, re
      WHERE id = ?`
   ).run(content, user.id, now, fileId);
 
-  res.json({ ok: true, updatedAt: now });
+  res.json({ ok: true, saved: true, updatedAt: now, reactiveState: null });
 });
 
 router.post('/tickets/:ticketId/workspace/steps/toggle', (req: AuthedRequest, res) => {

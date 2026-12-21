@@ -9,6 +9,7 @@ import type {
   PublicBadgeVerification,
   PublicEngineerProfile,
   RankProgress,
+  ReactiveWorkflowState,
   RoomDetail,
   RoomSummary,
   StudentPerformance,
@@ -207,10 +208,13 @@ export const api = {
   workspace: {
     get: (ticketId: string) => request<TicketWorkspaceData>(`/api/tickets/${ticketId}/workspace`),
     saveFile: (ticketId: string, fileId: string, content: string) =>
-      request<{ ok: boolean; updatedAt: string }>(`/api/tickets/${ticketId}/workspace/files/${fileId}`, {
-        method: 'PUT',
-        body: JSON.stringify({ content }),
-      }),
+      request<{ ok: boolean; saved?: boolean; updatedAt: string; reactiveState?: ReactiveWorkflowState | null }>(
+        `/api/tickets/${ticketId}/workspace/files/${fileId}`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({ content }),
+        }
+      ),
     toggleStep: (ticketId: string, roleType: string, stepId: string, completed: boolean) =>
       request<{ ok: boolean; completed: boolean }>(`/api/tickets/${ticketId}/workspace/steps/toggle`, {
         method: 'POST',

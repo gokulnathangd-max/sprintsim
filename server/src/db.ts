@@ -105,6 +105,7 @@ export function initSchema(db: DatabaseSync): void {
   db.exec(`
     PRAGMA foreign_keys = ON;
     PRAGMA journal_mode = WAL;
+    PRAGMA busy_timeout = 5000;
 
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
@@ -361,6 +362,12 @@ export function initSchema(db: DatabaseSync): void {
       active_wave_number INTEGER NOT NULL DEFAULT 1,
       wave_mode_enabled INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS room_reactive_checks (
+      room_id TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
+      passed_flags_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS system_migrations (

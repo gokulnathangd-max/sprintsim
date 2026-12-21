@@ -51,6 +51,7 @@ export interface RoomRow {
   started_at: string | null;
   completed_at: string | null;
   cohort_id?: string | null;
+  blueprint_id?: string | null;
   wave_mode?: number;
   active_wave_number?: number;
 }

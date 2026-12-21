@@ -487,6 +487,7 @@ export interface TicketWorkspaceData {
     name: string;
     inviteCode: string;
     status: 'LOBBY' | 'ACTIVE' | 'COMPLETED';
+    blueprintId?: string | null;
     isSharedRepo?: boolean;
     isSoloStudentRoom?: boolean;
     waveMode?: boolean;
@@ -528,4 +529,26 @@ export interface TicketWorkspaceData {
   files: TicketWorkspaceFile[];
   latestSnapshot: TicketPrSnapshot | null;
   reviewComments: TicketReviewComment[];
+  reactiveState?: ReactiveWorkflowState | null;
+}
+
+export interface CivicFlowPreviewState {
+  wardValidationActive: boolean;
+  legacyRouteRemoved: boolean;
+  csvUsesCopy: boolean;
+  csvDeduplicated: boolean;
+  csvTimestampParsed: boolean;
+  csvCleanScore: number;
+  classifierReady: boolean;
+  summarizerJsonGuarded: boolean;
+  systemBanner: 'DEGRADED' | 'PARTIAL' | 'OPERATIONAL';
+}
+
+export type ReactiveStepStatus = 'LOCKED' | 'ACTIVE' | 'PASSED' | 'NEEDS_FIX';
+
+export interface ReactiveWorkflowState {
+  stepStatuses: Record<string, ReactiveStepStatus>;
+  canSubmitForReview: boolean;
+  regressionWarnings: string[];
+  preview: CivicFlowPreviewState;
 }

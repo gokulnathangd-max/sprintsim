@@ -1036,4 +1036,94 @@ def create_grievance():
       'Student,Room,Py (0/3),Review (0/2),DS/DA (0/3),ML (0/2),QA (0/2),AI (0/2),DevOps (0/1),Rejections Handled,Stuck > 24h,Cert Status'
     );
   });
+
+  it('computes Reactive State-on-Save for bp_civicflow_ai: detects ward_id<=0 guard, flips step to NEEDS_FIX on regression, warns, and blocks submit', async () => {
+    const mentor = new CookieClient(baseUrl);
+    const dev = new CookieClient(baseUrl);
+    await mentor.request('POST', '/api/auth/login', {
+      email: 'elena.vance@sprintsim.io',
+      password: 'Password123!',
+    });
+
+    const devSignup = await dev.request('POST', '/api/auth/signup', {
+      name: 'Reactive Dev',
+      email: `reactive-${Date.now()}@sprintsim.io`,
+      password: 'Password123!',
+      accountType: 'STUDENT',
+    });
+    assert.equal(devSignup.status, 201);
+
+    const createRoom = await mentor.request('POST', '/api/rooms', {
+      name: 'Reactive CivicFlow Room',
+      scope: 'Test reactive state-on-save and regression detection',
+      durationDays: 15,
+      blueprintId: 'bp_civicflow_ai',
+    });
+    assert.equal(createRoom.status, 201);
+    const roomId = createRoom.data.room.id;
+
+    await dev.request('POST', '/api/rooms/join', { inviteCode: createRoom.data.room.inviteCode });
+    await mentor.request('POST', `/api/rooms/${roomId}/assign-role`, {
+      userId: devSignup.data.user.id,
+      role: 'BACKEND_DEV',
+    });
+    await mentor.request('POST', `/api/rooms/${roomId}/start`);
+
+    const detail = await mentor.request('GET', `/api/rooms/${roomId}`);
+    const cfg = detail.data.tickets.find((t: any) => t.ticketKey === 'CFG-01');
+    assert.ok(cfg);
+
+    await mentor.request('PATCH', `/api/rooms/${roomId}/tickets/${cfg.id}`, {
+      assigneeId: devSignup.data.user.id,
+    });
+    await dev.request('POST', `/api/rooms/${roomId}/tickets/${cfg.id}/transition`, {
+      action: 'START_WORK',
+    });
+
+    const wsInit = await dev.request('GET', `/api/tickets/${cfg.id}/workspace`);
+    assert.equal(wsInit.status, 200);
+    assert.ok(wsInit.data.reactiveState);
+    assert.equal(wsInit.data.reactiveState.preview.wardValidationActive, false);
+    assert.equal(wsInit.data.reactiveState.canSubmitForReview, false);
+
+    const routesFile = wsInit.data.files.find((f: any) => f.filePath === 'app/routes.py');
+
+    // 1. Add ward_id <= 0 guard and remove legacy route -> wardValidationActive becomes true & canSubmitForReview becomes true
+    const fixedRoutes = `from flask import Blueprint, jsonify, request
+grievances_bp = Blueprint("grievances", __name__)
+
+@grievances_bp.post("/api/v2/grievances")
+def create_grievance():
+    payload = request.get_json(silent=True) or {}
+    ward_id = payload.get("ward_id")
+    if not isinstance(ward_id, int) or ward_id <= 0:
+        return jsonify({"error": "ward_id <= 0 rejected"}), 400
+    return jsonify({"ok": True}), 201
+`;
+    const saveGood = await dev.request('PUT', `/api/tickets/${cfg.id}/workspace/files/${routesFile.id}`, {
+      content: fixedRoutes,
+    });
+    assert.equal(saveGood.status, 200);
+    assert.equal(saveGood.data.saved, true);
+    assert.equal(saveGood.data.reactiveState.preview.wardValidationActive, true);
+    assert.equal(saveGood.data.reactiveState.stepStatuses.step_2, 'PASSED');
+    assert.equal(saveGood.data.reactiveState.canSubmitForReview, true);
+
+    // 2. Regression: remove ward_id <= 0 guard -> flips step to NEEDS_FIX, adds regressionWarnings, sets canSubmitForReview = false
+    const regressedRoutes = `from flask import Blueprint, jsonify, request
+grievances_bp = Blueprint("grievances", __name__)
+
+@grievances_bp.post("/api/v2/grievances")
+def create_grievance():
+    return jsonify({"ok": True}), 201
+`;
+    const saveRegressed = await dev.request('PUT', `/api/tickets/${cfg.id}/workspace/files/${routesFile.id}`, {
+      content: regressedRoutes,
+    });
+    assert.equal(saveRegressed.status, 200);
+    assert.equal(saveRegressed.data.reactiveState.preview.wardValidationActive, false);
+    assert.equal(saveRegressed.data.reactiveState.stepStatuses.step_2, 'NEEDS_FIX');
+    assert.ok(saveRegressed.data.reactiveState.regressionWarnings.some((w: string) => /ward_id <= 0/i.test(w)));
+    assert.equal(saveRegressed.data.reactiveState.canSubmitForReview, false);
+  });
 });

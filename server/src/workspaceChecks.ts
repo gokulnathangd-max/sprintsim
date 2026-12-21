@@ -35,6 +35,10 @@ function checkBalancedBraces(file: QuickCheckFileInput): { ok: boolean; open: nu
   };
 }
 
+function stripPythonComments(code: string): string {
+  return code.replace(/#.*$/gm, '');
+}
+
 export function runWorkspaceChecks(
   roomFiles: QuickCheckFileInput[],
   targetPaths: string[] = []
@@ -201,8 +205,9 @@ export function runWorkspaceChecks(
 
   const routesPy = fileMap.get('app/routes.py');
   if (routesPy && (targetPaths.length === 0 || targetPaths.includes('app/routes.py'))) {
+    const routesCodeOnly = stripPythonComments(routesPy.current_content);
     const legacyLine = findLineNumber(routesPy.current_content, /legacy-tickets/i);
-    const legacyRemoved = legacyLine === undefined;
+    const legacyRemoved = !/legacy-tickets/i.test(routesCodeOnly);
     checks.push({
       name: 'Remove Deprecated GET /api/v1/legacy-tickets',
       filePath: 'app/routes.py',
@@ -217,8 +222,8 @@ export function runWorkspaceChecks(
     });
 
     const hasWardGuard =
-      /ward_id\s*<=\s*0|not\s+isinstance\(\s*ward_id/.test(routesPy.current_content) &&
-      /400/.test(routesPy.current_content);
+      /ward_id\s*<=\s*0|not\s+isinstance\(\s*ward_id|ward_id\s*<\s*1/.test(routesCodeOnly) &&
+      /\b400\b/.test(routesCodeOnly);
     const bugLine = findLineNumber(routesPy.current_content, /BUG:.*ward_id|TODO \(CFG-01\)/i);
     checks.push({
       name: 'Validate Grievance Inputs & Reject ward_id <= 0 (HTTP 400)',
@@ -313,5 +318,182 @@ export function runWorkspaceChecks(
   return {
     allPassed: checks.length > 0 && checks.every((c) => c.passed),
     checks,
+  };
+}
+
+export interface CivicFlowPreviewState {
+  wardValidationActive: boolean;
+  legacyRouteRemoved: boolean;
+  csvUsesCopy: boolean;
+  csvDeduplicated: boolean;
+  csvTimestampParsed: boolean;
+  csvCleanScore: number;
+  classifierReady: boolean;
+  summarizerJsonGuarded: boolean;
+  systemBanner: 'DEGRADED' | 'PARTIAL' | 'OPERATIONAL';
+}
+
+export type ReactiveStepStatus = 'LOCKED' | 'ACTIVE' | 'PASSED' | 'NEEDS_FIX';
+
+export interface ReactiveWorkflowState {
+  stepStatuses: Record<string, ReactiveStepStatus>;
+  canSubmitForReview: boolean;
+  regressionWarnings: string[];
+  preview: CivicFlowPreviewState;
+}
+
+export type CivicFlowCheckFlags = {
+  wardValidationActive: boolean;
+  legacyRouteRemoved: boolean;
+  csvUsesCopy: boolean;
+  csvDeduplicated: boolean;
+  csvTimestampParsed: boolean;
+  classifierReady: boolean;
+  summarizerJsonGuarded: boolean;
+};
+
+export function extractCivicFlowFlags(preview: CivicFlowPreviewState): CivicFlowCheckFlags {
+  return {
+    wardValidationActive: preview.wardValidationActive,
+    legacyRouteRemoved: preview.legacyRouteRemoved,
+    csvUsesCopy: preview.csvUsesCopy,
+    csvDeduplicated: preview.csvDeduplicated,
+    csvTimestampParsed: preview.csvTimestampParsed,
+    classifierReady: preview.classifierReady,
+    summarizerJsonGuarded: preview.summarizerJsonGuarded,
+  };
+}
+
+export function computeCivicFlowReactiveState(
+  roomFiles: QuickCheckFileInput[],
+  _ticketId: string,
+  previouslyPassed: Partial<CivicFlowCheckFlags> = {},
+  targetFiles: string[] = []
+): ReactiveWorkflowState {
+  const fileMap = new Map(roomFiles.map((f) => [f.file_path, f.current_content]));
+
+  const routesContent = stripPythonComments(fileMap.get('app/routes.py') || '');
+  const cleaningContent = stripPythonComments(fileMap.get('app/cleaning.py') || '');
+  const classifierContent = stripPythonComments(fileMap.get('app/classifier.py') || '');
+  const summarizerContent = stripPythonComments(fileMap.get('app/summarizer.py') || '');
+
+  const wardValidationActive =
+    /ward_id\s*<=\s*0|not\s+isinstance\(\s*ward_id|ward_id\s*<\s*1/.test(routesContent) &&
+    /\b400\b/.test(routesContent);
+  const legacyRouteRemoved = routesContent.length > 0 && !/legacy-tickets/i.test(routesContent);
+
+  const csvUsesCopy = /\.copy\(\)/.test(cleaningContent);
+  const csvDeduplicated = /drop_duplicates\(/.test(cleaningContent);
+  const csvTimestampParsed = /to_datetime\(/.test(cleaningContent);
+  const cleanChecksPassed = [csvUsesCopy, csvDeduplicated, csvTimestampParsed].filter(Boolean).length;
+  const csvCleanScore = Math.round((cleanChecksPassed / 3) * 100);
+
+  const classifierReady =
+    /TfidfVectorizer/i.test(classifierContent) &&
+    /LogisticRegression/i.test(classifierContent) &&
+    /def predict_ticket\(/i.test(classifierContent) &&
+    /_VECTORIZER\.fit_transform\(/.test(classifierContent) &&
+    /_MODEL\.fit\(/.test(classifierContent);
+
+  const summarizerJsonGuarded =
+    /validate_summary_schema\(/.test(summarizerContent) &&
+    /try:/.test(summarizerContent) &&
+    /except\s+/.test(summarizerContent) &&
+    /deterministic_fallback\(/.test(summarizerContent);
+
+  const coreInvariants = [
+    wardValidationActive,
+    legacyRouteRemoved,
+    csvUsesCopy && csvDeduplicated && csvTimestampParsed,
+    classifierReady,
+    summarizerJsonGuarded,
+  ];
+  const corePassedCount = coreInvariants.filter(Boolean).length;
+  const systemBanner: CivicFlowPreviewState['systemBanner'] =
+    corePassedCount === 5 ? 'OPERATIONAL' : corePassedCount >= 2 ? 'PARTIAL' : 'DEGRADED';
+
+  const preview: CivicFlowPreviewState = {
+    wardValidationActive,
+    legacyRouteRemoved,
+    csvUsesCopy,
+    csvDeduplicated,
+    csvTimestampParsed,
+    csvCleanScore,
+    classifierReady,
+    summarizerJsonGuarded,
+    systemBanner,
+  };
+
+  // Detect regressions against previously passing invariants
+  const regressionWarnings: string[] = [];
+  if (previouslyPassed.wardValidationActive && !wardValidationActive) {
+    regressionWarnings.push('app/routes.py: ward_id <= 0 guard removed');
+  }
+  if (previouslyPassed.legacyRouteRemoved && !legacyRouteRemoved) {
+    regressionWarnings.push('app/routes.py: deprecated /api/v1/legacy-tickets route reintroduced');
+  }
+  if (previouslyPassed.csvUsesCopy && !csvUsesCopy) {
+    regressionWarnings.push('app/cleaning.py: raw_df.copy() protection removed');
+  }
+  if (previouslyPassed.csvDeduplicated && !csvDeduplicated) {
+    regressionWarnings.push('app/cleaning.py: drop_duplicates() cleaning step removed');
+  }
+  if (previouslyPassed.csvTimestampParsed && !csvTimestampParsed) {
+    regressionWarnings.push('app/cleaning.py: pd.to_datetime() timestamp parsing removed');
+  }
+  if (previouslyPassed.classifierReady && !classifierReady) {
+    regressionWarnings.push('app/classifier.py: TF-IDF + LogisticRegression training logic incomplete');
+  }
+  if (previouslyPassed.summarizerJsonGuarded && !summarizerJsonGuarded) {
+    regressionWarnings.push('app/summarizer.py: JSON schema / timeout / fallback guard removed');
+  }
+
+  // Evaluate ticket-scoped target implementation readiness
+  const checksForTargets: boolean[] = [];
+  if (targetFiles.includes('app/routes.py') && !targetFiles.includes('tests/test_grievances.py')) {
+    checksForTargets.push(wardValidationActive, legacyRouteRemoved);
+  }
+  if (targetFiles.includes('app/cleaning.py')) {
+    checksForTargets.push(csvUsesCopy, csvDeduplicated, csvTimestampParsed);
+  }
+  if (targetFiles.includes('app/classifier.py')) {
+    checksForTargets.push(classifierReady);
+  }
+  if (targetFiles.includes('app/summarizer.py')) {
+    checksForTargets.push(summarizerJsonGuarded);
+  }
+
+  const hasTargetChecks = checksForTargets.length > 0;
+  const targetPassed = hasTargetChecks ? checksForTargets.every(Boolean) : corePassedCount > 0;
+  const hasRegression = regressionWarnings.length > 0;
+
+  const stepStatuses: Record<string, ReactiveStepStatus> = hasRegression
+    ? {
+        step_1: 'PASSED',
+        step_2: 'NEEDS_FIX',
+        step_3: 'NEEDS_FIX',
+        step_4: 'LOCKED',
+      }
+    : targetPassed
+    ? {
+        step_1: 'PASSED',
+        step_2: 'PASSED',
+        step_3: 'PASSED',
+        step_4: 'ACTIVE',
+      }
+    : {
+        step_1: 'ACTIVE',
+        step_2: 'ACTIVE',
+        step_3: 'LOCKED',
+        step_4: 'LOCKED',
+      };
+
+  const canSubmitForReview = !hasRegression && (!hasTargetChecks || targetPassed);
+
+  return {
+    stepStatuses,
+    canSubmitForReview,
+    regressionWarnings,
+    preview,
   };
 }
