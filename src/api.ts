@@ -1,5 +1,4 @@
 import type {
-  DemoAccount,
   GuidedRoomDetail,
   IssuedBadge,
   LearningPathSummary,
@@ -36,12 +35,6 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
 export const api = {
   auth: {
     me: () => request<{ user: User | null }>('/api/auth/me'),
-    demoAccounts: () => request<{ accounts: DemoAccount[] }>('/api/auth/demo-accounts'),
-    demoLogin: (userId: string) =>
-      request<{ user: User }>('/api/auth/demo-login', {
-        method: 'POST',
-        body: JSON.stringify({ userId }),
-      }),
     login: (email: string, password: string) =>
       request<{ user: User }>('/api/auth/login', {
         method: 'POST',

@@ -64,7 +64,7 @@ export function StudentDashboard({ user }: { user: User }) {
                 maxLength={6}
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                placeholder="ACM204"
+                placeholder="X7K9M2"
                 className="pl-9 pr-3 py-2 w-40 text-sm font-semibold tracking-widest uppercase border rounded-lg tabular-nums"
               />
             </div>

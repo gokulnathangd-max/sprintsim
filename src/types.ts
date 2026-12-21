@@ -45,15 +45,6 @@ export interface User {
   rank?: RankProgress;
 }
 
-export interface DemoAccount {
-  id: string;
-  name: string;
-  email: string;
-  account_type: AccountType;
-  title: string;
-  current_role: EngineeringRole | null;
-}
-
 export interface RoomSummary {
   id: string;
   name: string;
