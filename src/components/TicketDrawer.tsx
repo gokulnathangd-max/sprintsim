@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import {
   X,
   ExternalLink,
+  FolderCode,
   Lock,
   AlertTriangle,
   ShieldAlert,
@@ -108,13 +110,23 @@ export function TicketDrawer({
             </div>
             <h2 className="text-base font-semibold text-[#0F172A] leading-snug">{ticket.title}</h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-md text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9]"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              to={`/rooms/${ticket.roomId}/tickets/${ticket.id}/workspace`}
+              onClick={onClose}
+              className="btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium"
+            >
+              <FolderCode className="w-3.5 h-3.5" />
+              Open Workspace
+            </Link>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-md text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Scrollable Content */}

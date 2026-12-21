@@ -252,6 +252,58 @@ export function initSchema(db: DatabaseSync): void {
       issued_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS ticket_playbooks (
+      id TEXT PRIMARY KEY,
+      ticket_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+      role_type TEXT NOT NULL CHECK(role_type IN ('BACKEND_DEV', 'FRONTEND_DEV', 'TECH_LEAD', 'QA_ENGINEER', 'DEVOPS_ENGINEER')),
+      description TEXT NOT NULL,
+      steps_json TEXT NOT NULL,
+      definition_of_done TEXT NOT NULL,
+      UNIQUE(ticket_id, role_type)
+    );
+
+    CREATE TABLE IF NOT EXISTS ticket_workspace_files (
+      id TEXT PRIMARY KEY,
+      ticket_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+      file_path TEXT NOT NULL,
+      language TEXT NOT NULL,
+      initial_content TEXT NOT NULL,
+      current_content TEXT NOT NULL,
+      updated_by TEXT REFERENCES users(id),
+      updated_at TEXT NOT NULL,
+      UNIQUE(ticket_id, file_path)
+    );
+
+    CREATE TABLE IF NOT EXISTS ticket_pr_snapshots (
+      id TEXT PRIMARY KEY,
+      ticket_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+      submitted_by TEXT NOT NULL REFERENCES users(id),
+      summary TEXT NOT NULL,
+      diff_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS ticket_review_comments (
+      id TEXT PRIMARY KEY,
+      snapshot_id TEXT NOT NULL REFERENCES ticket_pr_snapshots(id) ON DELETE CASCADE,
+      author_id TEXT NOT NULL REFERENCES users(id),
+      file_path TEXT NOT NULL,
+      line_number INTEGER NOT NULL,
+      comment TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS ticket_step_progress (
+      id TEXT PRIMARY KEY,
+      ticket_id TEXT NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      role_type TEXT NOT NULL,
+      step_id TEXT NOT NULL,
+      completed INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL,
+      UNIQUE(ticket_id, user_id, role_type, step_id)
+    );
+
     CREATE INDEX IF NOT EXISTS idx_room_members_room ON room_members(room_id);
     CREATE INDEX IF NOT EXISTS idx_room_members_user ON room_members(user_id);
     CREATE INDEX IF NOT EXISTS idx_tickets_room ON tickets(room_id);
@@ -262,6 +314,11 @@ export function initSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_guided_tasks_room ON guided_tasks(guided_room_id, task_number);
     CREATE INDEX IF NOT EXISTS idx_guided_subs_user ON guided_task_submissions(user_id, guided_room_id);
     CREATE INDEX IF NOT EXISTS idx_xp_events_user ON xp_events(user_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_ticket_playbooks_ticket ON ticket_playbooks(ticket_id);
+    CREATE INDEX IF NOT EXISTS idx_ticket_files_ticket ON ticket_workspace_files(ticket_id);
+    CREATE INDEX IF NOT EXISTS idx_ticket_snapshots_ticket ON ticket_pr_snapshots(ticket_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_ticket_comments_snapshot ON ticket_review_comments(snapshot_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_ticket_step_progress_user ON ticket_step_progress(ticket_id, user_id, role_type);
   `);
 
   ensureUserColumns(db);

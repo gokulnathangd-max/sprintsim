@@ -10,6 +10,7 @@ import { Navbar } from './components/Navbar';
 import { PublicProfilePage } from './components/PublicProfilePage';
 import { RoomView } from './components/RoomView';
 import { StudentDashboard } from './components/StudentDashboard';
+import { TicketWorkspacePage } from './components/TicketWorkspacePage';
 import { ThemeProvider } from './theme';
 import type { User } from './types';
 
@@ -71,6 +72,10 @@ function AppShell() {
                     element={<GuidedRoomPage onProgressUpdated={refreshUser} />}
                   />
                   <Route path="/rooms/:roomId" element={<RoomView user={user} />} />
+                  <Route
+                    path="/rooms/:roomId/tickets/:ticketId/workspace"
+                    element={<TicketWorkspacePage user={user} />}
+                  />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </main>

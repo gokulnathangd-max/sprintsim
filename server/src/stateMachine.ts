@@ -59,6 +59,7 @@ export type TicketPermissions = Record<TransitionAction, ActionPermission>;
 export interface TransitionPayload {
   prLink?: string;
   prSummary?: string;
+  useInternalSnapshot?: boolean;
   reviewComment?: string;
   qaNotes?: string;
   stepsToReproduce?: string;
@@ -284,11 +285,13 @@ export function computeTransition(
     case 'SUBMIT_FOR_REVIEW': {
       const prLink = (payload.prLink || '').trim();
       const prSummary = (payload.prSummary || '').trim();
-      if (!prLink || !isValidHttpUrl(prLink)) {
+      const useInternal = Boolean(payload.useInternalSnapshot) && !prLink;
+
+      if (!useInternal && (!prLink || !isValidHttpUrl(prLink))) {
         return {
           ok: false,
           statusCode: 400,
-          error: 'A valid HTTP/HTTPS Pull Request link is required before submitting for review.',
+          error: 'A valid HTTP/HTTPS Pull Request link or internal workspace snapshot is required before submitting for review.',
         };
       }
       const nonEmptyLines = prSummary
@@ -302,16 +305,17 @@ export function computeTransition(
           error: 'A 2-line change summary (at least 2 non-empty lines) is required.',
         };
       }
+      const resolvedLink = useInternal ? `workspace://${ticket.ticket_key}` : prLink;
       return {
         ok: true,
         nextStage: 'CODE_REVIEW',
         actionType: 'PR_SUBMITTED',
-        summary: `${user.name} submitted PR for ${ticket.ticket_key} (In Progress -> Code Review).`,
-        metadata: { prLink, prSummary },
+        summary: `${user.name} submitted ${useInternal ? 'internal PR snapshot' : 'PR'} for ${ticket.ticket_key} (In Progress -> Code Review).`,
+        metadata: { prLink: resolvedLink, prSummary, internalSnapshot: useInternal },
         updates: {
           stage: 'CODE_REVIEW',
           original_author_id: ticket.original_author_id || user.id,
-          pr_link: prLink,
+          pr_link: resolvedLink,
           pr_summary: prSummary,
           needs_reassignment: 0,
         },

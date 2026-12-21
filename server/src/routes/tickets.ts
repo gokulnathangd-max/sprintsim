@@ -5,6 +5,7 @@ import { requireAuth, requireMentor, type AuthedRequest } from '../auth.ts';
 import { type EngineeringRole, type TransitionAction } from '../constants.ts';
 import { computeTransition, type RoomRow, type TicketRow, type TransitionPayload } from '../stateMachine.ts';
 import { awardUserXp } from '../gamification.ts';
+import { ensureDefaultTicketWorkspace } from '../workspaceData.ts';
 
 const router = Router({ mergeParams: true });
 router.use(requireAuth);
@@ -107,6 +108,19 @@ router.post('/', requireMentor, (req: AuthedRequest, res) => {
     `${user.name} created ${crFlag ? 'Change Request ' : ''}${ticketKey}: "${cleanTitle}".`,
     JSON.stringify({ isChangeRequest: Boolean(crFlag), priority: cleanPriority, roleTrack: cleanTrack }),
     now
+  );
+
+  ensureDefaultTicketWorkspace(
+    db,
+    {
+      id: ticketId,
+      ticket_key: ticketKey,
+      title: cleanTitle,
+      user_story: cleanStory,
+      acceptance_criteria: cleanAC,
+      role_track: cleanTrack,
+    },
+    user.id
   );
 
   res.status(201).json({ ticketId, ticketKey });
@@ -313,6 +327,32 @@ router.post('/:ticketId/transition', (req: AuthedRequest, res) => {
   );
 
   const actorRole = user.accountType === 'MENTOR' ? 'MENTOR' : memberRole;
+
+  let snapshotId: string | null = null;
+  if (result.actionType === 'PR_SUBMITTED') {
+    const wsFiles = db
+      .prepare('SELECT file_path, initial_content, current_content FROM ticket_workspace_files WHERE ticket_id = ? ORDER BY file_path ASC')
+      .all(ticket.id) as { file_path: string; initial_content: string; current_content: string }[];
+
+    snapshotId = `snap_${crypto.randomUUID().slice(0, 12)}`;
+    const diffPayload = wsFiles.map((f) => ({
+      file_path: f.file_path,
+      before: f.initial_content,
+      after: f.current_content,
+    }));
+    db.prepare(
+      `INSERT INTO ticket_pr_snapshots (id, ticket_id, submitted_by, summary, diff_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    ).run(
+      snapshotId,
+      ticket.id,
+      user.id,
+      (payload.prSummary || '').trim(),
+      JSON.stringify(diffPayload),
+      now
+    );
+  }
+
   db.prepare(
     `INSERT INTO audit_logs (id, room_id, ticket_id, actor_id, actor_role, action_type, from_stage, to_stage, summary, metadata_json, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
@@ -326,7 +366,7 @@ router.post('/:ticketId/transition', (req: AuthedRequest, res) => {
     ticket.stage,
     result.nextStage!,
     result.summary!,
-    result.metadata ? JSON.stringify(result.metadata) : null,
+    result.metadata ? JSON.stringify({ ...result.metadata, ...(snapshotId ? { snapshotId } : {}) }) : null,
     now
   );
 
@@ -395,7 +435,7 @@ router.post('/:ticketId/transition', (req: AuthedRequest, res) => {
     }
   }
 
-  res.json({ ok: true, nextStage: result.nextStage });
+  res.json({ ok: true, nextStage: result.nextStage, snapshotId });
 });
 
 export default router;

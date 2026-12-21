@@ -403,4 +403,109 @@ describe('SprintSim End-to-End API & State Machine Enforcement', () => {
     assert.equal(profRes.data.profile.rank.rank, 'Junior Engineer');
     assert.equal(profRes.data.profile.completedGuidedRooms, 1);
   });
+
+  it('supports In-Website Split-Screen Ticket Workspace: role playbooks, file edits, internal PR snapshots, and inline review comments', async () => {
+    const aarav = new CookieClient(baseUrl);
+    const liam = new CookieClient(baseUrl);
+    const maya = new CookieClient(baseUrl);
+    const mentor = new CookieClient(baseUrl);
+
+    await aarav.request('POST', '/api/auth/login', {
+      email: 'aarav.sharma@sprintsim.io',
+      password: 'Password123!',
+    });
+    await liam.request('POST', '/api/auth/login', {
+      email: 'liam.oconnor@sprintsim.io',
+      password: 'Password123!',
+    });
+    await maya.request('POST', '/api/auth/login', {
+      email: 'maya.lin@sprintsim.io',
+      password: 'Password123!',
+    });
+    await mentor.request('POST', '/api/auth/login', {
+      email: 'elena.vance@sprintsim.io',
+      password: 'Password123!',
+    });
+
+    // 1. Fetch seeded workspace for SPR-105 (IN_PROGRESS, assigned to Aarav BACKEND_DEV)
+    const wsAarav = await aarav.request('GET', '/api/tickets/tkt_105/workspace');
+    assert.equal(wsAarav.status, 200);
+    assert.equal(wsAarav.data.activeRole, 'BACKEND_DEV');
+    assert.equal(wsAarav.data.playbook.roleType, 'BACKEND_DEV');
+    assert.equal(wsAarav.data.canEditFiles, true);
+    assert.ok(wsAarav.data.files.length >= 1);
+
+    const fileId = wsAarav.data.files[0].id;
+
+    // 2. Wrong role (Maya FRONTEND_DEV) cannot edit Aarav's file
+    const badEdit = await maya.request('PUT', `/api/tickets/tkt_105/workspace/files/${fileId}`, {
+      content: '// unauthorized edit',
+    });
+    assert.equal(badEdit.status, 403);
+
+    // Aarav edits file cleanly and toggles step progress
+    const updatedCode = `const ZERO_DECIMAL_CURRENCIES = new Set(['JPY', 'KRW']);\nexport function toMinorUnits(amount: number, currency: string): number {\n  return ZERO_DECIMAL_CURRENCIES.has(currency) ? Math.round(amount) : Math.round(amount * 100);\n}\nexport function roundHalfEven(value: number): number {\n  const floor = Math.floor(value);\n  const frac = value - floor;\n  if (Math.abs(frac - 0.5) < 1e-9) return floor % 2 === 0 ? floor : floor + 1;\n  return Math.round(value);\n}\n`;
+    const goodEdit = await aarav.request('PUT', `/api/tickets/tkt_105/workspace/files/${fileId}`, {
+      content: updatedCode,
+    });
+    assert.equal(goodEdit.status, 200);
+
+    const quickCheck = await aarav.request('POST', '/api/tickets/tkt_105/workspace/quick-check');
+    assert.equal(quickCheck.status, 200);
+    assert.equal(quickCheck.data.allPassed, true);
+
+    const toggleStep = await aarav.request('POST', '/api/tickets/tkt_105/workspace/steps/toggle', {
+      roleType: 'BACKEND_DEV',
+      stepId: 'step_1',
+      completed: true,
+    });
+    assert.equal(toggleStep.status, 200);
+    assert.equal(toggleStep.data.completed, true);
+
+    // 3. Submit for Review using internal workspace snapshot (no external URL required)
+    const submitRes = await aarav.request('POST', '/api/rooms/room_acme_billing/tickets/tkt_105/transition', {
+      action: 'SUBMIT_FOR_REVIEW',
+      useInternalSnapshot: true,
+      prSummary: 'Line 1: Fixed JPY zero-decimal minor-unit conversion.\nLine 2: Implemented IEEE 754 round-half-to-even.',
+    });
+    assert.equal(submitRes.status, 200);
+    assert.equal(submitRes.data.nextStage, 'CODE_REVIEW');
+    assert.ok(submitRes.data.snapshotId);
+
+    // 4. Liam (TECH_LEAD) sees TECH_LEAD playbook and can add inline review comment on snapshot
+    const wsLiam = await liam.request('GET', '/api/tickets/tkt_105/workspace');
+    assert.equal(wsLiam.status, 200);
+    assert.equal(wsLiam.data.activeRole, 'TECH_LEAD');
+    assert.equal(wsLiam.data.playbook.roleType, 'TECH_LEAD');
+    assert.equal(wsLiam.data.canReviewInline, true);
+    assert.ok(wsLiam.data.latestSnapshot);
+    assert.match(wsLiam.data.latestSnapshot.diff[0].after, /ZERO_DECIMAL_CURRENCIES/);
+
+    const addComment = await liam.request('POST', '/api/tickets/tkt_105/workspace/review-comments', {
+      snapshotId: wsLiam.data.latestSnapshot.id,
+      filePath: wsLiam.data.files[0].filePath,
+      lineNumber: 3,
+      comment: 'Clean zero-decimal guard for JPY and KRW.',
+    });
+    assert.equal(addComment.status, 201);
+
+    // 5. Rotate Aarav (original author of SPR-105) to TECH_LEAD -> still blocked from inline review & self-approval!
+    await mentor.request('POST', '/api/rooms/room_acme_billing/assign-role', {
+      userId: 'usr_student_aarav',
+      role: 'TECH_LEAD',
+    });
+
+    const aaravSelfComment = await aarav.request('POST', '/api/tickets/tkt_105/workspace/review-comments', {
+      snapshotId: wsLiam.data.latestSnapshot.id,
+      filePath: wsLiam.data.files[0].filePath,
+      lineNumber: 3,
+      comment: 'Looks good to me!',
+    });
+    assert.equal(aaravSelfComment.status, 403);
+
+    const aaravSelfApprove = await aarav.request('POST', '/api/rooms/room_acme_billing/tickets/tkt_105/transition', {
+      action: 'APPROVE_PR',
+    });
+    assert.equal(aaravSelfApprove.status, 403);
+  });
 });

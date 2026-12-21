@@ -54,7 +54,11 @@ export function TransitionModals({ modal, onClose, onSubmit }: TransitionModalsP
 
     const payload: Record<string, unknown> = {};
     if (action === 'SUBMIT_FOR_REVIEW') {
-      payload.prLink = prLink;
+      if (prLink.trim()) {
+        payload.prLink = prLink.trim();
+      } else {
+        payload.useInternalSnapshot = true;
+      }
       payload.prSummary = prSummary;
     } else if (action === 'REQUEST_CHANGES') {
       payload.reviewComment = reviewComment;
@@ -113,11 +117,10 @@ export function TransitionModals({ modal, onClose, onSubmit }: TransitionModalsP
             <>
               <div>
                 <label className="block text-xs font-medium text-[#334155] mb-1.5">
-                  Pull Request URL <span className="text-[#B91C1C]">*</span>
+                  Pull Request URL (Optional — leave blank to use Workspace Diff Snapshot)
                 </label>
                 <input
                   type="url"
-                  required
                   value={prLink}
                   onChange={(e) => setPrLink(e.target.value)}
                   placeholder="https://github.com/acme-corp/billing-portal/pull/430"

@@ -9,6 +9,8 @@ import type {
   RoomDetail,
   RoomSummary,
   StudentPerformance,
+  TicketReviewComment,
+  TicketWorkspaceData,
   TransitionAction,
   User,
 } from './types';
@@ -156,5 +158,46 @@ export const api = {
       }),
     profile: (userId: string) =>
       request<{ profile: PublicEngineerProfile }>(`/api/profile/${userId}`),
+  },
+  workspace: {
+    get: (ticketId: string) => request<TicketWorkspaceData>(`/api/tickets/${ticketId}/workspace`),
+    saveFile: (ticketId: string, fileId: string, content: string) =>
+      request<{ ok: boolean; updatedAt: string }>(`/api/tickets/${ticketId}/workspace/files/${fileId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ content }),
+      }),
+    toggleStep: (ticketId: string, roleType: string, stepId: string, completed: boolean) =>
+      request<{ ok: boolean; completed: boolean }>(`/api/tickets/${ticketId}/workspace/steps/toggle`, {
+        method: 'POST',
+        body: JSON.stringify({ roleType, stepId, completed }),
+      }),
+    addReviewComment: (
+      ticketId: string,
+      payload: { snapshotId: string; filePath: string; lineNumber: number; comment: string }
+    ) =>
+      request<{ comment: TicketReviewComment }>(`/api/tickets/${ticketId}/workspace/review-comments`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    updatePlaybook: (
+      ticketId: string,
+      payload: {
+        roleType: string;
+        description: string;
+        steps: { id: string; title: string; instruction: string; hint?: string }[];
+        definitionOfDone: string;
+      }
+    ) =>
+      request<{ ok: boolean }>(`/api/tickets/${ticketId}/workspace/playbook`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }),
+    quickCheck: (ticketId: string) =>
+      request<{
+        allPassed: boolean;
+        checks: { name: string; passed: boolean; detail: string }[];
+      }>(`/api/tickets/${ticketId}/workspace/quick-check`, {
+        method: 'POST',
+      }),
   },
 };

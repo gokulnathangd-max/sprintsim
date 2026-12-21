@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { hashPassword } from './auth.ts';
 import { ensureLiveRoomGuidedMission, seedLearningPaths } from './pathsData.ts';
+import { seedSeededTicketWorkspaces } from './workspaceData.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
@@ -22,6 +23,7 @@ export function seedDemoData(db: DatabaseSync): void {
     if (aarav && aarav.xp_total === 0) {
       seedDemoGamification(db);
     }
+    seedSeededTicketWorkspaces(db);
     return;
   }
 
@@ -395,6 +397,7 @@ export function seedDemoData(db: DatabaseSync): void {
     'Build multi-currency invoice exports, idempotent Stripe charge handling, tax jurisdiction rounding, and webhook signature verification with strict production release gates.'
   );
   seedDemoGamification(db);
+  seedSeededTicketWorkspaces(db);
 }
 
 function seedDemoGamification(db: DatabaseSync): void {

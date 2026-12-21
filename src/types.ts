@@ -331,3 +331,94 @@ export interface PublicEngineerProfile {
     createdAt: string;
   }[];
 }
+
+export interface PlaybookStep {
+  id: string;
+  title: string;
+  instruction: string;
+  hint?: string;
+}
+
+export interface TicketPlaybook {
+  id: string;
+  ticketId: string;
+  roleType: EngineeringRole;
+  description: string;
+  steps: PlaybookStep[];
+  definitionOfDone: string;
+}
+
+export interface TicketWorkspaceFile {
+  id: string;
+  ticketId: string;
+  filePath: string;
+  language: string;
+  initialContent: string;
+  currentContent: string;
+  updatedBy: string | null;
+  updatedByName: string | null;
+  updatedAt: string;
+}
+
+export interface TicketPrSnapshot {
+  id: string;
+  ticketId: string;
+  submittedBy: string;
+  submittedByName: string;
+  summary: string;
+  diff: { file_path: string; before: string; after: string }[];
+  createdAt: string;
+}
+
+export interface TicketReviewComment {
+  id: string;
+  snapshotId: string;
+  authorId: string;
+  authorName: string;
+  filePath: string;
+  lineNumber: number;
+  comment: string;
+  createdAt: string;
+}
+
+export interface TicketWorkspaceData {
+  room: {
+    id: string;
+    name: string;
+    inviteCode: string;
+    status: 'LOBBY' | 'ACTIVE' | 'COMPLETED';
+  };
+  ticket: {
+    id: string;
+    roomId: string;
+    ticketKey: string;
+    title: string;
+    userStory: string;
+    acceptanceCriteria: string;
+    stage: Stage;
+    priority: 'HIGH' | 'MEDIUM' | 'LOW';
+    roleTrack: 'BACKEND_DEV' | 'FRONTEND_DEV' | 'FULLSTACK';
+    assigneeId: string | null;
+    assigneeName: string | null;
+    originalAuthorId: string | null;
+    originalAuthorName: string | null;
+    prLink: string | null;
+    prSummary: string | null;
+    releaseNotes: string | null;
+    wasRejected: boolean;
+    rejectionCount: number;
+    lastRejectionType: string | null;
+    lastRejectionNote: string | null;
+    isLocked: boolean;
+    permissions: TicketPermissions;
+  };
+  activeRole: EngineeringRole | 'MENTOR' | null;
+  canEditFiles: boolean;
+  canReviewInline: boolean;
+  playbook: TicketPlaybook | null;
+  allPlaybooks?: TicketPlaybook[];
+  completedSteps: Record<string, boolean>;
+  files: TicketWorkspaceFile[];
+  latestSnapshot: TicketPrSnapshot | null;
+  reviewComments: TicketReviewComment[];
+}

@@ -9,6 +9,7 @@ import roomsRouter from './routes/rooms.ts';
 import ticketsRouter from './routes/tickets.ts';
 import badgesRouter from './routes/badges.ts';
 import pathsRouter from './routes/paths.ts';
+import workspaceRouter from './routes/workspace.ts';
 
 export function createApp() {
   const db = getDb();
@@ -28,6 +29,7 @@ export function createApp() {
   app.use('/api/rooms/:roomId/tickets', ticketsRouter);
   app.use('/api', badgesRouter);
   app.use('/api', pathsRouter);
+  app.use('/api', workspaceRouter);
 
   const distDir = path.resolve(process.cwd(), 'dist');
   if (fs.existsSync(distDir)) {

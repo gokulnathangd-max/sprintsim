@@ -3,10 +3,12 @@ import {
   AlertTriangle,
   ExternalLink,
   Filter,
+  FolderCode,
   Lock,
   Search,
   ShieldAlert,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { STAGES, STAGE_META, formatAgeHours } from '../constants';
 import { useTheme } from '../theme';
 import { CrimsonPill, PriorityBadge } from './StatusPill';
@@ -188,7 +190,7 @@ export function KanbanBoard({
                           </div>
                         </div>
 
-                        {ticket.prLink && (
+                        {ticket.prLink && !ticket.prLink.startsWith('workspace://') && (
                           <a
                             href={ticket.prLink}
                             target="_blank"
@@ -201,91 +203,102 @@ export function KanbanBoard({
                           </a>
                         )}
 
-                        {!ticket.isLocked && (
-                          <div className="pt-2 border-t border-hairline flex flex-wrap gap-1.5">
-                            {ticket.stage === 'TODO' && (
-                              <TooltipButton
-                                onClick={() => onAction(ticket, 'START_WORK')}
-                                disabled={!ticket.permissions.START_WORK.allowed}
-                                disabledReason={ticket.permissions.START_WORK.reason}
-                              >
-                                Start Work
-                              </TooltipButton>
-                            )}
+                        <div className="pt-2 border-t border-hairline flex flex-wrap gap-1.5">
+                          <Link
+                            to={`/rooms/${ticket.roomId}/tickets/${ticket.id}/workspace`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-hairline bg-inset hover:bg-subtle text-xs font-medium text-ink transition-colors"
+                          >
+                            <FolderCode className="w-3.5 h-3.5" />
+                            Open Workspace
+                          </Link>
 
-                            {ticket.stage === 'IN_PROGRESS' && (
-                              <TooltipButton
-                                onClick={() => onAction(ticket, 'SUBMIT_FOR_REVIEW')}
-                                disabled={!ticket.permissions.SUBMIT_FOR_REVIEW.allowed}
-                                disabledReason={ticket.permissions.SUBMIT_FOR_REVIEW.reason}
-                              >
-                                Submit PR
-                              </TooltipButton>
-                            )}
-
-                            {ticket.stage === 'CODE_REVIEW' && (
-                              <>
+                          {!ticket.isLocked && (
+                            <>
+                              {ticket.stage === 'TODO' && (
                                 <TooltipButton
-                                  onClick={() => onAction(ticket, 'APPROVE_PR')}
-                                  disabled={!ticket.permissions.APPROVE_PR.allowed}
-                                  disabledReason={ticket.permissions.APPROVE_PR.reason}
+                                  onClick={() => onAction(ticket, 'START_WORK')}
+                                  disabled={!ticket.permissions.START_WORK.allowed}
+                                  disabledReason={ticket.permissions.START_WORK.reason}
                                 >
-                                  Approve PR
+                                  Start Work
                                 </TooltipButton>
-                                <TooltipButton
-                                  variant="danger"
-                                  onClick={() => onAction(ticket, 'REQUEST_CHANGES')}
-                                  disabled={!ticket.permissions.REQUEST_CHANGES.allowed}
-                                  disabledReason={ticket.permissions.REQUEST_CHANGES.reason}
-                                >
-                                  Request Changes
-                                </TooltipButton>
-                              </>
-                            )}
+                              )}
 
-                            {ticket.stage === 'QA_TESTING' && (
-                              <>
+                              {ticket.stage === 'IN_PROGRESS' && (
                                 <TooltipButton
-                                  onClick={() => onAction(ticket, 'PASS_QA')}
-                                  disabled={!ticket.permissions.PASS_QA.allowed}
-                                  disabledReason={ticket.permissions.PASS_QA.reason}
+                                  onClick={() => onAction(ticket, 'SUBMIT_FOR_REVIEW')}
+                                  disabled={!ticket.permissions.SUBMIT_FOR_REVIEW.allowed}
+                                  disabledReason={ticket.permissions.SUBMIT_FOR_REVIEW.reason}
                                 >
-                                  Pass QA
+                                  Submit PR
                                 </TooltipButton>
+                              )}
+
+                              {ticket.stage === 'CODE_REVIEW' && (
+                                <>
+                                  <TooltipButton
+                                    onClick={() => onAction(ticket, 'APPROVE_PR')}
+                                    disabled={!ticket.permissions.APPROVE_PR.allowed}
+                                    disabledReason={ticket.permissions.APPROVE_PR.reason}
+                                  >
+                                    Approve PR
+                                  </TooltipButton>
+                                  <TooltipButton
+                                    variant="danger"
+                                    onClick={() => onAction(ticket, 'REQUEST_CHANGES')}
+                                    disabled={!ticket.permissions.REQUEST_CHANGES.allowed}
+                                    disabledReason={ticket.permissions.REQUEST_CHANGES.reason}
+                                  >
+                                    Request Changes
+                                  </TooltipButton>
+                                </>
+                              )}
+
+                              {ticket.stage === 'QA_TESTING' && (
+                                <>
+                                  <TooltipButton
+                                    onClick={() => onAction(ticket, 'PASS_QA')}
+                                    disabled={!ticket.permissions.PASS_QA.allowed}
+                                    disabledReason={ticket.permissions.PASS_QA.reason}
+                                  >
+                                    Pass QA
+                                  </TooltipButton>
+                                  <TooltipButton
+                                    variant="danger"
+                                    onClick={() => onAction(ticket, 'REJECT_QA')}
+                                    disabled={!ticket.permissions.REJECT_QA.allowed}
+                                    disabledReason={ticket.permissions.REJECT_QA.reason}
+                                  >
+                                    File Bug
+                                  </TooltipButton>
+                                </>
+                              )}
+
+                              {ticket.stage === 'READY_FOR_RELEASE' && (
                                 <TooltipButton
-                                  variant="danger"
-                                  onClick={() => onAction(ticket, 'REJECT_QA')}
-                                  disabled={!ticket.permissions.REJECT_QA.allowed}
-                                  disabledReason={ticket.permissions.REJECT_QA.reason}
+                                  onClick={() => onAction(ticket, 'DEPLOY_CLOSE')}
+                                  disabled={!ticket.permissions.DEPLOY_CLOSE.allowed}
+                                  disabledReason={ticket.permissions.DEPLOY_CLOSE.reason}
                                 >
-                                  File Bug
+                                  Deploy &amp; Close
                                 </TooltipButton>
-                              </>
-                            )}
+                              )}
 
-                            {ticket.stage === 'READY_FOR_RELEASE' && (
-                              <TooltipButton
-                                onClick={() => onAction(ticket, 'DEPLOY_CLOSE')}
-                                disabled={!ticket.permissions.DEPLOY_CLOSE.allowed}
-                                disabledReason={ticket.permissions.DEPLOY_CLOSE.reason}
-                              >
-                                Deploy &amp; Close
-                              </TooltipButton>
-                            )}
-
-                            {isMentor && (
-                              <TooltipButton
-                                variant="secondary"
-                                onClick={() => onAction(ticket, 'FORCE_OVERRIDE')}
-                                disabled={!ticket.permissions.FORCE_OVERRIDE.allowed}
-                                disabledReason={ticket.permissions.FORCE_OVERRIDE.reason}
-                              >
-                                <ShieldAlert className="w-3 h-3 text-[#B91C1C]" />
-                                Override
-                              </TooltipButton>
-                            )}
-                          </div>
-                        )}
+                              {isMentor && (
+                                <TooltipButton
+                                  variant="secondary"
+                                  onClick={() => onAction(ticket, 'FORCE_OVERRIDE')}
+                                  disabled={!ticket.permissions.FORCE_OVERRIDE.allowed}
+                                  disabledReason={ticket.permissions.FORCE_OVERRIDE.reason}
+                                >
+                                  <ShieldAlert className="w-3 h-3 text-[#B91C1C]" />
+                                  Override
+                                </TooltipButton>
+                              )}
+                            </>
+                          )}
+                        </div>
                       </div>
                     ))
                   )}
