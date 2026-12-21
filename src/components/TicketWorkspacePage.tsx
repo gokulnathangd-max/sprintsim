@@ -23,6 +23,7 @@ import {
   Rocket,
   ShieldAlert,
   ShieldCheck,
+  Terminal,
   TestTube2,
   XCircle,
 } from 'lucide-react';
@@ -40,6 +41,25 @@ import type {
 } from '../types';
 
 type RightPanelTab = 'editor' | 'review' | 'qa' | 'devops';
+
+const CAREER_STAGES: { key: string; label: string; roleKey?: EngineeringRole }[] = [
+  { key: 'PLANNING', label: 'Planning' },
+  { key: 'BACKEND_DEV', label: 'Backend', roleKey: 'BACKEND_DEV' },
+  { key: 'FRONTEND_DEV', label: 'Frontend', roleKey: 'FRONTEND_DEV' },
+  { key: 'TECH_LEAD', label: 'Tech Lead', roleKey: 'TECH_LEAD' },
+  { key: 'QA_ENGINEER', label: 'QA', roleKey: 'QA_ENGINEER' },
+  { key: 'DEVOPS_ENGINEER', label: 'DevOps', roleKey: 'DEVOPS_ENGINEER' },
+  { key: 'SHIPPED', label: 'Shipped' },
+];
+
+const SCOPE_BADGE_MAP: Record<string, string> = {
+  PLANNING: 'DOCS',
+  BACKEND_DEV: 'BACKEND',
+  FRONTEND_DEV: 'FRONTEND',
+  QA_ENGINEER: 'QA',
+  DEVOPS_ENGINEER: 'DEVOPS',
+  SHARED: 'SHARED',
+};
 
 function defaultTabForRole(role: EngineeringRole | 'MENTOR' | null, stage?: string): RightPanelTab {
   if (role === 'TECH_LEAD') return 'review';
@@ -108,8 +128,11 @@ export function TicketWorkspacePage({ user }: { user: User }) {
   const [rightTab, setRightTab] = useState<RightPanelTab>('editor');
   const initializedTab = useRef(false);
 
-  // Playbook hints & Mentor editor
+  // Playbook hints, flag verification & Mentor editor
   const [openHints, setOpenHints] = useState<Record<string, boolean>>({});
+  const [flagInputs, setFlagInputs] = useState<Record<string, string>>({});
+  const [flagFeedback, setFlagFeedback] = useState<Record<string, { ok: boolean; msg: string }>>({});
+  const [verifyingFlag, setVerifyingFlag] = useState<string | null>(null);
   const [editingPlaybook, setEditingPlaybook] = useState(false);
   const [editPbRole, setEditPbRole] = useState<EngineeringRole>('BACKEND_DEV');
   const [editPbDesc, setEditPbDesc] = useState('');
@@ -126,7 +149,7 @@ export function TicketWorkspacePage({ user }: { user: User }) {
   // Quick Check state
   const [quickChecks, setQuickChecks] = useState<{
     allPassed: boolean;
-    checks: { name: string; passed: boolean; detail: string }[];
+    checks: { name: string; filePath?: string; line?: number; passed: boolean; detail: string; hint?: string }[];
   } | null>(null);
   const [runningChecks, setRunningChecks] = useState(false);
 
@@ -169,7 +192,15 @@ export function TicketWorkspacePage({ user }: { user: User }) {
         setRightTab(defaultTabForRole(res.activeRole, res.ticket.stage));
       }
 
-      setSelectedFileId((prev) => prev || res.files[0]?.id || null);
+      setSelectedFileId((prev) => {
+        if (prev && res.files.some((f) => f.id === prev)) return prev;
+        return (
+          res.files.find((f) => f.isTargetFile && f.editableByMe)?.id ||
+          res.files.find((f) => f.isTargetFile)?.id ||
+          res.files[0]?.id ||
+          null
+        );
+      });
       setDrafts((prev) => {
         const next = { ...prev };
         for (const f of res.files) {
@@ -211,7 +242,9 @@ export function TicketWorkspacePage({ user }: { user: User }) {
 
   function handleCodeChange(fileId: string, value: string) {
     setDrafts((prev) => ({ ...prev, [fileId]: value }));
-    if (!data?.canEditFiles || !ticketId) return;
+    const targetFile = data?.files.find((f) => f.id === fileId);
+    const canWrite = targetFile?.editableByMe ?? data?.canEditFiles;
+    if (!canWrite || !ticketId) return;
 
     setSaveState('saving');
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
@@ -226,7 +259,8 @@ export function TicketWorkspacePage({ user }: { user: User }) {
   }
 
   async function flushActiveFileSave() {
-    if (!data?.canEditFiles || !ticketId || !activeFile) return;
+    const canWrite = activeFile?.editableByMe ?? data?.canEditFiles;
+    if (!canWrite || !ticketId || !activeFile) return;
     if (saveTimerRef.current) {
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -251,6 +285,47 @@ export function TicketWorkspacePage({ user }: { user: User }) {
         : prev
     );
     await api.workspace.toggleStep(ticketId, roleType, stepId, nextVal);
+  }
+
+  async function handleVerifyFlag(stepId: string, roleType: string) {
+    if (!ticketId || !data) return;
+    const rawFlag = (flagInputs[stepId] || '').trim();
+    if (!rawFlag) {
+      setFlagFeedback((prev) => ({
+        ...prev,
+        [stepId]: { ok: false, msg: 'Enter the SPR{...} flag string before verifying.' },
+      }));
+      return;
+    }
+    setVerifyingFlag(stepId);
+    try {
+      await api.workspace.verifyFlag(ticketId, roleType, stepId, rawFlag);
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              completedSteps: {
+                ...prev.completedSteps,
+                [`${roleType}:${stepId}`]: true,
+              },
+            }
+          : prev
+      );
+      setFlagFeedback((prev) => ({
+        ...prev,
+        [stepId]: { ok: true, msg: 'Proof-of-work flag verified.' },
+      }));
+    } catch (err) {
+      setFlagFeedback((prev) => ({
+        ...prev,
+        [stepId]: {
+          ok: false,
+          msg: err instanceof Error ? err.message : 'Incorrect flag.',
+        },
+      }));
+    } finally {
+      setVerifyingFlag(null);
+    }
   }
 
   async function handleRunQuickCheck() {
@@ -506,6 +581,40 @@ export function TicketWorkspacePage({ user }: { user: User }) {
         </div>
       )}
 
+      {/* Role Career Strip */}
+      <div className="bg-surface border border-hairline rounded-xl px-4 py-2.5 flex items-center gap-2 overflow-x-auto">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted shrink-0 mr-1">
+          SDLC Career Path
+        </span>
+        {CAREER_STAGES.map((cs, idx) => {
+          const completedSet = new Set(data.completedRoles || []);
+          const isCurrent = data.activeRole === cs.key || (cs.key === 'SHIPPED' && ticket.stage === 'DONE');
+          const isCompleted =
+            cs.key === 'PLANNING' ||
+            (cs.roleKey ? completedSet.has(cs.roleKey) : false) ||
+            (cs.key === 'SHIPPED' && ticket.stage === 'DONE');
+          return (
+            <div key={cs.key} className="flex items-center gap-2 shrink-0">
+              <div
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border ${
+                  isCurrent
+                    ? 'bg-[#0F172A] text-white border-[#0F172A] dark:bg-[#F8FAFC] dark:text-[#0F172A] dark:border-[#F8FAFC]'
+                    : isCompleted
+                    ? 'bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]'
+                    : 'bg-inset text-ink-muted border-hairline'
+                }`}
+              >
+                {isCompleted && !isCurrent && <Check className="w-3 h-3" />}
+                <span>{cs.label}</span>
+              </div>
+              {idx < CAREER_STAGES.length - 1 && (
+                <ChevronRight className="w-3.5 h-3.5 text-ink-faint shrink-0" />
+              )}
+            </div>
+          );
+        })}
+      </div>
+
       {/* Split-Screen Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* LEFT PANEL (~38% -> 5/12 cols): Mission Brief & Interactive Playbook */}
@@ -651,19 +760,48 @@ export function TicketWorkspacePage({ user }: { user: User }) {
             </form>
           ) : (
             <>
-              {/* 1. Task Description */}
-              <div className="space-y-1.5">
-                <h2 className="text-xs font-semibold text-ink">1. Task Description</h2>
+              {/* 1. Briefing Card & Acceptance Criteria */}
+              <div className="space-y-2.5 p-3.5 rounded-lg bg-inset border border-hairline">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                  1. Mission Briefing
+                </div>
                 <p className="text-xs text-ink-secondary leading-relaxed">
                   {playbook?.description || ticket.userStory}
                 </p>
+
+                {acLines.length > 0 && (
+                  <div className="pt-2 border-t border-hairline space-y-1.5">
+                    <div className="text-[11px] font-semibold text-ink">Acceptance Criteria</div>
+                    <ul className="space-y-1 pl-4 list-disc text-xs text-ink-secondary">
+                      {acLines.map((line, i) => (
+                        <li key={i} className="leading-relaxed">
+                          {line}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {ticket.targetFiles && ticket.targetFiles.length > 0 && (
+                  <div className="pt-2 border-t border-hairline flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-medium text-ink-muted">Target files:</span>
+                    {ticket.targetFiles.map((tf) => (
+                      <span
+                        key={tf}
+                        className="px-2 py-0.5 rounded bg-surface border border-hairline font-mono text-[10px] text-ink"
+                      >
+                        {tf}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              {/* 2. How to Do the Work (Numbered Interactive Steps) */}
+              {/* 2. Sequential Tasks (How to Do the Work) */}
               {playbook && (
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <h2 className="text-xs font-semibold text-ink">2. How to Do the Work</h2>
+                    <h2 className="text-xs font-semibold text-ink">2. Sequential Lab Tasks</h2>
                     <span className="text-[11px] text-ink-muted tabular-nums">
                       {
                         playbook.steps.filter(
@@ -674,10 +812,11 @@ export function TicketWorkspacePage({ user }: { user: User }) {
                     </span>
                   </div>
 
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
                     {playbook.steps.map((step, idx) => {
                       const isChecked = Boolean(completedSteps[`${playbook.roleType}:${step.id}`]);
                       const hintOpen = Boolean(openHints[step.id]);
+                      const fb = flagFeedback[step.id];
                       return (
                         <div
                           key={step.id}
@@ -695,18 +834,83 @@ export function TicketWorkspacePage({ user }: { user: User }) {
                               className="mt-0.5 rounded"
                             />
                             <div className="flex-1 min-w-0">
-                              <div
-                                className={`text-xs font-semibold ${
-                                  isChecked ? 'line-through text-ink-muted' : 'text-ink'
-                                }`}
-                              >
-                                {idx + 1}. {step.title}
+                              <div className="flex items-center justify-between gap-2">
+                                <div
+                                  className={`text-xs font-semibold ${
+                                    isChecked ? 'line-through text-ink-muted' : 'text-ink'
+                                  }`}
+                                >
+                                  Task {idx + 1}: {step.title}
+                                </div>
+                                {step.verifyType && (
+                                  <span className="px-1.5 py-0.5 rounded bg-surface border border-hairline text-[10px] font-medium text-ink-muted shrink-0">
+                                    {step.verifyType === 'FLAG'
+                                      ? 'Flag Proof'
+                                      : step.verifyType === 'QUICK_CHECK'
+                                      ? 'Code Check'
+                                      : step.verifyType === 'PR_DIFF'
+                                      ? 'PR Review'
+                                      : step.verifyType === 'BUG_REPORT'
+                                      ? 'QA Verify'
+                                      : 'Task'}
+                                  </span>
+                                )}
                               </div>
                               <p className="text-xs text-ink-secondary mt-1 leading-relaxed">
                                 {step.instruction}
                               </p>
                             </div>
                           </label>
+
+                          {step.verifyType === 'FLAG' && !isChecked && (
+                            <div className="mt-2.5 pl-6 space-y-1.5">
+                              <div className="flex items-center gap-1.5">
+                                <div className="relative flex-1">
+                                  <Terminal className="w-3 h-3 text-ink-muted absolute left-2.5 top-2" />
+                                  <input
+                                    type="text"
+                                    value={flagInputs[step.id] || ''}
+                                    onChange={(e) =>
+                                      setFlagInputs((prev) => ({ ...prev, [step.id]: e.target.value }))
+                                    }
+                                    placeholder="SPR{...}"
+                                    className="w-full pl-7 pr-2.5 py-1 text-[11px] font-mono border rounded bg-surface"
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={verifyingFlag === step.id}
+                                  onClick={() => handleVerifyFlag(step.id, playbook.roleType)}
+                                  className="btn-primary px-2.5 py-1 rounded text-[11px] font-medium shrink-0"
+                                >
+                                  {verifyingFlag === step.id ? 'Checking...' : 'Verify Flag'}
+                                </button>
+                              </div>
+                              {fb && (
+                                <div
+                                  className={`text-[11px] ${
+                                    fb.ok ? 'text-[#047857]' : 'text-[#B91C1C]'
+                                  }`}
+                                >
+                                  {fb.msg}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {step.verifyType === 'QUICK_CHECK' && !isChecked && (
+                            <div className="mt-2 pl-6">
+                              <button
+                                type="button"
+                                disabled={runningChecks}
+                                onClick={handleRunQuickCheck}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-hairline bg-surface text-[11px] font-medium text-ink hover:bg-subtle"
+                              >
+                                <Play className="w-3 h-3" />
+                                Run Quick Check
+                              </button>
+                            </div>
+                          )}
 
                           {step.hint && (
                             <div className="mt-2 pl-6">
@@ -785,6 +989,8 @@ export function TicketWorkspacePage({ user }: { user: User }) {
                   ? ticket.isLocked
                     ? 'Locked (Done)'
                     : 'Read-only (edit in In Progress as assigned Dev)'
+                  : activeFile && activeFile.editableByMe === false
+                  ? `Read-only (${SCOPE_BADGE_MAP[activeFile.roleScope || 'SHARED'] || activeFile.roleScope} scope)`
                   : saveState === 'saving'
                   ? 'Saving...'
                   : saveState === 'saved'
@@ -803,23 +1009,43 @@ export function TicketWorkspacePage({ user }: { user: User }) {
                 {/* File Tree Sidebar */}
                 <div className="md:col-span-4 border-b md:border-b-0 md:border-r border-hairline bg-inset p-3 space-y-1">
                   <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted px-2 pb-1">
-                    Project Files ({files.length})
+                    {room.isSharedRepo ? `Shared Room Repo (${files.length})` : `Project Files (${files.length})`}
                   </div>
-                  {files.map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => setSelectedFileId(f.id)}
-                      className={`w-full px-2.5 py-2 rounded-md text-left text-xs flex items-center gap-2 transition-colors ${
-                        activeFile?.id === f.id
-                          ? 'bg-surface border border-hairline font-medium text-ink'
-                          : 'text-ink-muted hover:bg-subtle'
-                      }`}
-                    >
-                      <FileCode2 className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate font-mono text-[11px]">{f.filePath}</span>
-                    </button>
-                  ))}
+                  {files.map((f) => {
+                    const scopeLabel = f.roleScope ? SCOPE_BADGE_MAP[f.roleScope] || f.roleScope : null;
+                    return (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setSelectedFileId(f.id)}
+                        className={`w-full px-2.5 py-2 rounded-md text-left text-xs flex items-center justify-between gap-2 transition-colors ${
+                          activeFile?.id === f.id
+                            ? 'bg-surface border border-hairline font-medium text-ink'
+                            : 'text-ink-muted hover:bg-subtle'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <FileCode2 className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate font-mono text-[11px]">{f.filePath}</span>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {f.isTargetFile && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] text-[9px] font-semibold">
+                              TARGET
+                            </span>
+                          )}
+                          {scopeLabel && (
+                            <span className="px-1.5 py-0.5 rounded bg-surface border border-hairline text-[9px] font-medium text-ink-muted">
+                              {scopeLabel}
+                            </span>
+                          )}
+                          {f.editableByMe === false && (
+                            <Lock className="w-3 h-3 text-ink-faint" />
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {/* CodeMirror Editor */}
@@ -830,7 +1056,7 @@ export function TicketWorkspacePage({ user }: { user: User }) {
                       height="400px"
                       theme={theme === 'dark' ? oneDark : 'light'}
                       extensions={editorExtensions}
-                      editable={data.canEditFiles}
+                      editable={Boolean(activeFile.editableByMe ?? data.canEditFiles)}
                       onChange={(val) => handleCodeChange(activeFile.id, val)}
                     />
                   ) : (
@@ -868,7 +1094,7 @@ export function TicketWorkspacePage({ user }: { user: User }) {
                 </div>
 
                 {quickChecks && (
-                  <div className="p-3 rounded-lg border border-hairline bg-inset space-y-1.5">
+                  <div className="p-3 rounded-lg border border-hairline bg-inset space-y-2">
                     <div className="text-xs font-semibold text-ink">
                       {quickChecks.allPassed ? 'Quick Check Passed' : 'Quick Check Found Issues'}
                     </div>
@@ -879,9 +1105,20 @@ export function TicketWorkspacePage({ user }: { user: User }) {
                         ) : (
                           <XCircle className="w-3.5 h-3.5 text-[#B91C1C] shrink-0 mt-0.5" />
                         )}
-                        <div>
-                          <span className="font-medium text-ink">{c.name}: </span>
-                          <span className="text-ink-muted">{c.detail}</span>
+                        <div className="space-y-0.5">
+                          <div>
+                            <span className="font-medium text-ink">{c.name}</span>
+                            {c.filePath && (
+                              <span className="ml-1.5 font-mono text-[10px] text-ink-muted">
+                                ({c.filePath}
+                                {c.line ? `:${c.line}` : ''})
+                              </span>
+                            )}
+                            <span className="text-ink-muted">: {c.detail}</span>
+                          </div>
+                          {!c.passed && c.hint && (
+                            <div className="text-[11px] text-[#B45309]">Hint: {c.hint}</div>
+                          )}
                         </div>
                       </div>
                     ))}

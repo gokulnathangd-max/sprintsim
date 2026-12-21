@@ -37,7 +37,17 @@ function nextTicketKey(db: ReturnType<typeof getDb>, roomId: string): string {
 router.post('/', requireMentor, (req: AuthedRequest, res) => {
   const user = req.user!;
   const roomId = String(req.params.roomId);
-  const { title, userStory, acceptanceCriteria, priority, roleTrack, assigneeId, isChangeRequest } = req.body || {};
+  const {
+    title,
+    userStory,
+    acceptanceCriteria,
+    priority,
+    roleTrack,
+    assigneeId,
+    isChangeRequest,
+    targetFiles,
+    starterCode,
+  } = req.body || {};
 
   const cleanTitle = typeof title === 'string' ? title.trim() : '';
   const cleanStory = typeof userStory === 'string' ? userStory.trim() : '';
@@ -89,13 +99,67 @@ router.post('/', requireMentor, (req: AuthedRequest, res) => {
   const now = new Date().toISOString();
   const crFlag = isChangeRequest ? 1 : 0;
 
+  const cleanTargetFiles = Array.isArray(targetFiles)
+    ? targetFiles.filter((p): p is string => typeof p === 'string' && p.trim().length > 0).map((p) => p.trim())
+    : [];
+  const cleanStarterCode = typeof starterCode === 'string' && starterCode.trim() ? starterCode : null;
+
   db.prepare(
     `INSERT INTO tickets (
       id, room_id, ticket_key, title, user_story, acceptance_criteria, stage, priority, role_track,
-      assignee_id, original_author_id, needs_reassignment, is_change_request, is_locked,
+      assignee_id, original_author_id, target_files_json, needs_reassignment, is_change_request, is_locked,
       stage_entered_at, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, 'TODO', ?, ?, ?, NULL, 0, ?, 0, ?, ?, ?)`
-  ).run(ticketId, roomId, ticketKey, cleanTitle, cleanStory, cleanAC, cleanPriority, cleanTrack, validAssigneeId, crFlag, now, now, now);
+    ) VALUES (?, ?, ?, ?, ?, ?, 'TODO', ?, ?, ?, NULL, ?, 0, ?, 0, ?, ?, ?)`
+  ).run(
+    ticketId,
+    roomId,
+    ticketKey,
+    cleanTitle,
+    cleanStory,
+    cleanAC,
+    cleanPriority,
+    cleanTrack,
+    validAssigneeId,
+    cleanTargetFiles.length > 0 ? JSON.stringify(cleanTargetFiles) : null,
+    crFlag,
+    now,
+    now,
+    now
+  );
+
+  if (cleanStarterCode) {
+    const targetPath =
+      cleanTargetFiles[0] ||
+      (cleanTrack === 'FRONTEND_DEV'
+        ? `src/components/${ticketKey.toLowerCase()}.tsx`
+        : `server/services/${ticketKey.toLowerCase()}.ts`);
+    const roleScope = cleanTrack === 'FRONTEND_DEV' ? 'FRONTEND_DEV' : cleanTrack === 'BACKEND_DEV' ? 'BACKEND_DEV' : 'SHARED';
+    const existingRf = db
+      .prepare('SELECT id FROM room_files WHERE room_id = ? AND file_path = ?')
+      .get(roomId, targetPath) as { id: string } | undefined;
+
+    if (existingRf) {
+      db.prepare(
+        `UPDATE room_files
+         SET baseline_content = ?, current_content = ?, last_edited_by = ?, last_edited_at = ?
+         WHERE id = ?`
+      ).run(cleanStarterCode, cleanStarterCode, user.id, now, existingRf.id);
+    } else {
+      db.prepare(
+        `INSERT INTO room_files (id, room_id, file_path, language, role_scope, baseline_content, current_content, last_edited_by, last_edited_at)
+         VALUES (?, ?, ?, 'typescript', ?, ?, ?, ?, ?)`
+      ).run(
+        `rf_${crypto.randomUUID().slice(0, 10)}`,
+        roomId,
+        targetPath,
+        roleScope,
+        cleanStarterCode,
+        cleanStarterCode,
+        user.id,
+        now
+      );
+    }
+  }
 
   db.prepare(
     `INSERT INTO audit_logs (id, room_id, ticket_id, actor_id, actor_role, action_type, to_stage, summary, metadata_json, created_at)
@@ -330,15 +394,35 @@ router.post('/:ticketId/transition', (req: AuthedRequest, res) => {
 
   let snapshotId: string | null = null;
   if (result.actionType === 'PR_SUBMITTED') {
-    const wsFiles = db
-      .prepare('SELECT file_path, initial_content, current_content FROM ticket_workspace_files WHERE ticket_id = ? ORDER BY file_path ASC')
-      .all(ticket.id) as { file_path: string; initial_content: string; current_content: string }[];
+    const roomFiles = db
+      .prepare(
+        `SELECT file_path, baseline_content as before_content, current_content as after_content
+         FROM room_files
+         WHERE room_id = ?
+         ORDER BY file_path ASC`
+      )
+      .all(roomId) as { file_path: string; before_content: string; after_content: string }[];
+
+    const fallbackFiles =
+      roomFiles.length > 0
+        ? roomFiles
+        : (db
+            .prepare(
+              `SELECT file_path, initial_content as before_content, current_content as after_content
+               FROM ticket_workspace_files
+               WHERE ticket_id = ?
+               ORDER BY file_path ASC`
+            )
+            .all(ticket.id) as { file_path: string; before_content: string; after_content: string }[]);
+
+    const modifiedOnly = fallbackFiles.filter((f) => f.before_content !== f.after_content);
+    const filesForDiff = modifiedOnly.length > 0 ? modifiedOnly : fallbackFiles;
 
     snapshotId = `snap_${crypto.randomUUID().slice(0, 12)}`;
-    const diffPayload = wsFiles.map((f) => ({
+    const diffPayload = filesForDiff.map((f) => ({
       file_path: f.file_path,
-      before: f.initial_content,
-      after: f.current_content,
+      before: f.before_content,
+      after: f.after_content,
     }));
     db.prepare(
       `INSERT INTO ticket_pr_snapshots (id, ticket_id, submitted_by, summary, diff_json, created_at)

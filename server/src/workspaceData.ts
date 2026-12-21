@@ -7,6 +7,8 @@ export interface PlaybookStep {
   title: string;
   instruction: string;
   hint?: string;
+  verifyType?: 'CHECK' | 'QUICK_CHECK' | 'PR_DIFF' | 'BUG_REPORT' | 'FLAG';
+  expectedFlag?: string;
 }
 
 export interface PlaybookSpec {
@@ -28,158 +30,170 @@ function buildRolePlaybooksForTicket(
   ticketKey: string,
   title: string,
   userStory: string,
-  acceptanceCriteria: string,
+  _acceptanceCriteria: string,
   custom?: Partial<Record<EngineeringRole, Partial<PlaybookSpec>>>
 ): PlaybookSpec[] {
-  const acLines = acceptanceCriteria
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .slice(0, 3)
-    .join('; ');
-
   const defaults: Record<EngineeringRole, PlaybookSpec> = {
     BACKEND_DEV: {
       roleType: 'BACKEND_DEV',
-      description: `${title}: ${userStory} Focus on server-side correctness, defensive input validation, and edge-case handling.`,
+      description: `${title}: ${userStory} Work directly inside the shared room repository and verify every backend contract before submitting your PR diff.`,
       steps: [
         {
           id: 'step_1',
-          title: 'Inspect existing implementation & acceptance criteria',
-          instruction: `Review the starter files in the editor and map each requirement (${acLines || 'see Acceptance Criteria'}) to concrete code changes.`,
-          hint: 'Look for TODO comments or missing validation guards in the starter module.',
+          title: 'Inspect shared repo & API contract',
+          instruction: 'Open `docs/api-spec.md` and the target backend files in the shared repository tree on the right. Locate the validation bug and any deprecated route.',
+          hint: 'Look at `server/routes/payments.ts` and `server/services/currency.ts` for inline BUG comments and `SPR{...}` flags.',
+          verifyType: 'FLAG',
+          expectedFlag: 'SPR{payments_v2_validated}',
         },
         {
           id: 'step_2',
-          title: 'Implement core backend fix & error guards',
-          instruction: 'Update the TypeScript module in the workspace editor with clean early returns, proper HTTP status codes, and safe edge-case handling.',
-          hint: 'Ensure invalid inputs fail explicitly rather than silently falling through.',
+          title: 'Implement core backend fix & remove dead code',
+          instruction: 'Edit the backend files in the Code Editor to enforce positive amount guards (HTTP 400), zero-decimal rounding, and clean error returns.',
+          hint: 'Ensure `amount <= 0` returns HTTP 400 and remove unused `/api/v1/legacy-status` if targeted.',
+          verifyType: 'CHECK',
         },
         {
           id: 'step_3',
-          title: 'Run Quick Check & verify tests',
-          instruction: 'Click "Run Quick Check" in the right panel to confirm syntax, required guards, and test assertions pass.',
-          hint: 'Fix any flagged missing assertions before capturing your PR snapshot.',
+          title: 'Run Real Quick Check & verify assertions',
+          instruction: 'Run the automated Quick Check engine on the shared repo to verify syntax balance and file-specific assertions.',
+          hint: 'Click "Verify & Run Quick Check" to validate your code against the server-side assertions.',
+          verifyType: 'QUICK_CHECK',
         },
         {
           id: 'step_4',
-          title: 'Submit PR Snapshot for Code Review',
-          instruction: 'Write a 2-line summary (Line 1: what changed, Line 2: how tested) and click "Submit for Review".',
-          hint: 'Your current workspace file edits are frozen into an internal diff for the Tech Lead.',
+          title: 'Submit PR Diff Snapshot for Code Review',
+          instruction: 'Provide a 2-line summary (Line 1: what changed, Line 2: how tested) and click "Submit for Review".',
+          hint: 'Your edits across the shared room files are captured into an internal PR diff for the Tech Lead.',
+          verifyType: 'PR_DIFF',
         },
       ],
       definitionOfDone:
-        'All quick checks pass, code handles edge cases cleanly, and a PR Snapshot with a 2-line summary is submitted to Code Review.',
+        'All quick checks pass against the shared repo and a PR Snapshot with a 2-line summary is submitted to Code Review.',
     },
     FRONTEND_DEV: {
       roleType: 'FRONTEND_DEV',
-      description: `${title}: ${userStory} Focus on accessible UI state, form preservation, and preventing double-submission bugs.`,
+      description: `${title}: ${userStory} Work in the shared repository UI components to fix accessible error banners and in-flight submit locking.`,
       steps: [
         {
           id: 'step_1',
-          title: 'Review UI component & state bugs',
-          instruction: 'Open the component file in the editor and inspect how loading, error, and keyboard states are handled.',
-          hint: 'Check for unguarded submit handlers, missing aria attributes, or state resets on failure.',
+          title: 'Inspect API contract & UI component',
+          instruction: 'Read `docs/api-spec.md` and open `src/components/CheckoutForm.tsx` in the shared file tree.',
+          hint: 'Look for missing `role="alert"` error rendering and unguarded `<button type="submit">` elements.',
+          verifyType: 'CHECK',
         },
         {
           id: 'step_2',
-          title: 'Implement accessible UI & error handling',
-          instruction: 'Update the component code so errors render clearly, user input is preserved on retry, and buttons lock during requests.',
-          hint: 'Add role="alert" for error banners and disable the submit button while submitting.',
+          title: 'Implement accessible error alert & submit lock',
+          instruction: 'Update the component code so error states render inside `role="alert"` and the submit button is disabled while `submitting` is true.',
+          hint: 'Add `{error && <div role="alert">{error}</div>}` and `disabled={submitting}`.',
+          verifyType: 'CHECK',
         },
         {
           id: 'step_3',
-          title: 'Run Quick Check on component code',
-          instruction: 'Click "Run Quick Check" to verify required accessibility and state-guard patterns.',
-          hint: 'Verify no TypeScript syntax mismatches remain before submitting.',
+          title: 'Run Quick Check on component files',
+          instruction: 'Run the Quick Check engine to confirm balanced JSX syntax, error alert rendering, and submit button locking.',
+          hint: 'Click "Verify & Run Quick Check" to test your component edits.',
+          verifyType: 'QUICK_CHECK',
         },
         {
           id: 'step_4',
-          title: 'Submit PR Snapshot for Code Review',
-          instruction: 'Provide a 2-line change summary and click "Submit for Review" to freeze your diff for Tech Lead review.',
-          hint: 'Mention both the UI fix and accessibility/state checks you verified.',
+          title: 'Submit PR Diff Snapshot for Code Review',
+          instruction: 'Enter a 2-line change summary and click "Submit for Review" to freeze your diff for Tech Lead inspection.',
+          hint: 'Summarize both the error banner and double-click lock.',
+          verifyType: 'PR_DIFF',
         },
       ],
       definitionOfDone:
-        'UI preserves form state, prevents double submissions, passes Quick Check, and is submitted to Code Review.',
+        'UI renders accessible error alerts, disables duplicate submits, passes Quick Check, and is submitted to Code Review.',
     },
     TECH_LEAD: {
       roleType: 'TECH_LEAD',
-      description: `Review ${ticketKey} (${title}) at the Code Review gate. Verify security, edge-case coverage, and maintainability before allowing it into QA.`,
+      description: `Review ${ticketKey} (${title}) at the Code Review gate. Inspect modified files across the shared repo before advancing to QA.`,
       steps: [
         {
           id: 'step_1',
-          title: 'Inspect the PR Diff line-by-line',
-          instruction: 'Review the Before vs. After diff in the right panel and confirm every change aligns with the Acceptance Criteria.',
-          hint: 'Check boundary values, error status codes, and whether any secrets or unsafe assumptions leaked.',
+          title: 'Inspect full PR Diff across shared repo',
+          instruction: 'Review every changed line in the Diff Viewer and confirm all Acceptance Criteria are satisfied without regressions.',
+          hint: 'Check negative numbers, zero-decimal currencies, and error boundaries.',
+          verifyType: 'CHECK',
         },
         {
           id: 'step_2',
-          title: 'Add an inline line-level review note',
-          instruction: 'Click any line number in the diff viewer to attach constructive feedback or confirm an invariant.',
-          hint: 'Note: If you originally authored this ticket, self-approval is blocked by corporate policy.',
+          title: 'Post an inline review comment',
+          instruction: 'Click any line number in the diff viewer to attach constructive feedback or verify an invariant.',
+          hint: 'Self-approval is blocked if you are the original author of this ticket.',
+          verifyType: 'CHECK',
         },
         {
           id: 'step_3',
           title: 'Approve PR or Request Changes',
-          instruction: 'If standards are met, click "Approve PR" to promote to QA Testing. Otherwise click "Request Changes" with specific action items.',
-          hint: 'Requesting changes returns the ticket to In Progress with your comment logged permanently.',
+          instruction: 'Click "Approve PR" to promote to QA Testing, or click "Request Changes" with specific action items.',
+          hint: 'Requesting changes returns the ticket to In Progress with your review comment.',
+          verifyType: 'PR_DIFF',
         },
       ],
       definitionOfDone:
-        'Diff reviewed for security and edge cases, non-author separation of duties respected, and PR either approved to QA or returned with actionable comments.',
+        'Full repo diff reviewed, separation of duties respected, and PR either approved to QA or returned with actionable feedback.',
     },
     QA_ENGINEER: {
       roleType: 'QA_ENGINEER',
-      description: `Validate ${ticketKey} (${title}) in staging against every Acceptance Criterion. Break edge cases before users see them.`,
+      description: `Validate ${ticketKey} (${title}) against the shared repo and ` + '`tests/payments.test.ts`' + `. Catch edge-case defects before release.`,
       steps: [
         {
           id: 'step_1',
-          title: 'Audit Acceptance Criteria one-by-one',
-          instruction: 'Check off each criterion in the QA Staging Runner on the right panel after verifying expected behavior.',
-          hint: 'Never rubber-stamp—test zero, negative, empty, and malformed inputs.',
+          title: 'Inspect test suite & Acceptance Criteria',
+          instruction: 'Open `tests/payments.test.ts` and review each Acceptance Criterion bullet in the QA Staging panel.',
+          hint: 'Check boundary values like amount=0, amount=-10, and currency=JPY.',
+          verifyType: 'CHECK',
         },
         {
           id: 'step_2',
-          title: 'Run happy-path & edge-case scenarios',
-          instruction: 'Use the staging test runner to simulate valid and invalid inputs and inspect the output.',
-          hint: 'Confirm error paths return the exact expected HTTP code or UI message.',
+          title: 'Run Staging Regression Check',
+          instruction: 'Execute the Staging Test Runner on the right panel against the live shared repo files.',
+          hint: 'Any failing edge case should be rejected back to In Progress with Steps to Reproduce.',
+          verifyType: 'QUICK_CHECK',
         },
         {
           id: 'step_3',
-          title: 'Pass QA or File a Structured Bug',
-          instruction: 'If every check passes, click "Pass QA". If any check fails, click "Reject / File Bug" with exact Steps to Reproduce and Expected vs. Actual Behavior.',
-          hint: 'Rejections bounce the ticket back to In Progress so the developer fixes the root cause.',
+          title: 'Pass QA or Reject / File Bug',
+          instruction: 'Click "Pass QA" if every check passes, or click "Reject / File Bug" with Steps to Reproduce and Expected vs. Actual Behavior.',
+          hint: 'Structured bug reports ensure developers fix the exact failure on the next pass.',
+          verifyType: 'BUG_REPORT',
         },
       ],
       definitionOfDone:
-        'All acceptance criteria and edge-case scenarios verified in staging, and ticket either promoted to Ready for Release or rejected with reproducible bug steps.',
+        'All Acceptance Criteria verified in staging and ticket promoted to Ready for Release (or rejected with reproducible bug steps).',
     },
     DEVOPS_ENGINEER: {
       roleType: 'DEVOPS_ENGINEER',
-      description: `Own final release readiness for ${ticketKey} (${title}). Verify CI status, production environment parity, and rollback safety before closing.`,
+      description: `Own final production release readiness for ${ticketKey} (${title}). Inspect ` + '`deploy/release.yml`' + ` and verify the smoke-test flag before shipping.`,
       steps: [
         {
           id: 'step_1',
-          title: 'Verify CI pipeline & QA sign-off',
-          instruction: 'Confirm the ticket passed Code Review and QA Testing and that automated checks are green in the Release Console.',
-          hint: 'Check the Build & QA status indicators on the right panel.',
+          title: 'Inspect deploy/release.yml & verify smoke flag',
+          instruction: 'Open `deploy/release.yml` in the shared file tree and submit the release smoke flag below.',
+          hint: 'Find `smoke_flag: SPR{...}` in `deploy/release.yml` or `docs/api-spec.md`.',
+          verifyType: 'FLAG',
+          expectedFlag: 'SPR{billing_v2_release_ready}',
         },
         {
           id: 'step_2',
-          title: 'Confirm environment & rollback checklist',
-          instruction: 'Check all 3 release gate items: CI passing, production env/secrets verified, and rollback tag confirmed.',
-          hint: 'All 3 items are enforced server-side before Deploy & Close succeeds.',
+          title: 'Verify CI build & environment parity',
+          instruction: 'Run Quick Check / inspect CI and QA sign-off status in the Release Console.',
+          hint: 'Confirm `GET /api/v1/legacy-status` is cleaned up before production release.',
+          verifyType: 'CHECK',
         },
         {
           id: 'step_3',
-          title: 'Execute Deploy & Close',
-          instruction: 'Enter concise release notes and click "Deploy & Close" to ship and permanently lock the ticket and its workspace files.',
-          hint: 'Once Done, workspace files become read-only for audit preservation.',
+          title: 'Execute 3-item checklist & Deploy & Close',
+          instruction: 'Check all 3 release gate items, enter release notes, and click "Deploy & Close" to lock the ticket.',
+          hint: 'Once Done, the ticket is permanently locked.',
+          verifyType: 'CHECK',
         },
       ],
       definitionOfDone:
-        '3-item DevOps checklist verified, release notes recorded, and ticket shipped to Done (permanently locked).',
+        'Smoke flag verified, 3-item DevOps checklist completed, and ticket shipped to Done (permanently locked).',
     },
   };
 

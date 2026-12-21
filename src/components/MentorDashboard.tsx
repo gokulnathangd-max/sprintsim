@@ -2,24 +2,30 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Plus, Users, AlertTriangle, Calendar, ArrowRight, X, CheckCircle2 } from 'lucide-react';
 import { api } from '../api';
-import type { RoomSummary, User } from '../types';
+import type { ProjectBlueprint, RoomSummary, User } from '../types';
 
 export function MentorDashboard({ user }: { user: User }) {
   const navigate = useNavigate();
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
+  const [blueprints, setBlueprints] = useState<ProjectBlueprint[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
 
   const [name, setName] = useState('');
   const [scope, setScope] = useState('');
   const [durationDays, setDurationDays] = useState(15);
+  const [blueprintId, setBlueprintId] = useState<string>('bp_billing_portal_v2');
   const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
   async function loadRooms() {
     try {
-      const res = await api.rooms.list();
-      setRooms(res.rooms);
+      const [roomRes, bpRes] = await Promise.all([api.rooms.list(), api.rooms.blueprints()]);
+      setRooms(roomRes.rooms);
+      setBlueprints(bpRes.blueprints);
+      if (bpRes.blueprints.length > 0) {
+        setBlueprintId(bpRes.blueprints[0].id);
+      }
     } finally {
       setLoading(false);
     }
@@ -34,7 +40,12 @@ export function MentorDashboard({ user }: { user: User }) {
     setCreateError(null);
     setCreating(true);
     try {
-      const res = await api.rooms.create({ name, scope, durationDays });
+      const res = await api.rooms.create({
+        name,
+        scope,
+        durationDays,
+        blueprintId: blueprintId || null,
+      });
       setShowCreate(false);
       setName('');
       setScope('');
@@ -226,6 +237,30 @@ export function MentorDashboard({ user }: { user: User }) {
                   placeholder="Briefly describe what the student team will build and ship together..."
                   className="w-full px-3 py-2 text-sm border rounded-lg"
                 />
+              </div>
+
+              <div>
+                <label htmlFor="room-blueprint" className="block text-xs font-medium text-ink-secondary mb-1.5">
+                  Shared Project Blueprint
+                </label>
+                <select
+                  id="room-blueprint"
+                  value={blueprintId}
+                  onChange={(e) => setBlueprintId(e.target.value)}
+                  className="w-full px-3 py-2 text-xs border rounded-lg"
+                >
+                  {blueprints.map((bp) => (
+                    <option key={bp.id} value={bp.id}>
+                      {bp.title} ({bp.difficulty} • {bp.fileCount} files • {bp.ticketCount} starter tasks)
+                    </option>
+                  ))}
+                  <option value="">Blank Room (No starter blueprint)</option>
+                </select>
+                {blueprints.find((b) => b.id === blueprintId) && (
+                  <p className="text-[11px] text-ink-muted mt-1">
+                    {blueprints.find((b) => b.id === blueprintId)!.description}
+                  </p>
+                )}
               </div>
 
               <div>

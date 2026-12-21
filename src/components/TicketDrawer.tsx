@@ -275,9 +275,28 @@ export function TicketDrawer({
                 <p className="text-sm text-[#0F172A] leading-relaxed">{ticket.userStory}</p>
                 <div className="pt-3 border-t border-[#F1F5F9]">
                   <div className="text-xs font-medium text-[#475569] mb-1.5">Acceptance Criteria</div>
-                  <pre className="text-xs text-[#334155] whitespace-pre-wrap font-sans leading-relaxed">
-                    {ticket.acceptanceCriteria}
-                  </pre>
+                  <ul className="space-y-1 pl-4 list-disc text-xs text-[#334155] leading-relaxed">
+                    {ticket.acceptanceCriteria
+                      .split(/\r?\n/)
+                      .map((l) => l.replace(/^[-*]\s*/, '').trim())
+                      .filter(Boolean)
+                      .map((line, idx) => (
+                        <li key={idx}>{line}</li>
+                      ))}
+                  </ul>
+                  {ticket.targetFiles && ticket.targetFiles.length > 0 && (
+                    <div className="pt-2.5 mt-2.5 border-t border-[#F1F5F9] flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] text-[#64748B]">Target files:</span>
+                      {ticket.targetFiles.map((tf) => (
+                        <span
+                          key={tf}
+                          className="px-2 py-0.5 rounded bg-[#F8FAFC] border border-[#E2E8F0] font-mono text-[10px] text-[#0F172A]"
+                        >
+                          {tf}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             )}

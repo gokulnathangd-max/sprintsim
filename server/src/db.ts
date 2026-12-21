@@ -37,6 +37,17 @@ function ensureUserColumns(db: DatabaseSync): void {
   }
 }
 
+function ensureBlueprintColumns(db: DatabaseSync): void {
+  const roomCols = db.prepare('PRAGMA table_info(rooms)').all() as { name: string }[];
+  if (roomCols.length > 0 && !roomCols.some((c) => c.name === 'blueprint_id')) {
+    db.exec(`ALTER TABLE rooms ADD COLUMN blueprint_id TEXT;`);
+  }
+  const ticketCols = db.prepare('PRAGMA table_info(tickets)').all() as { name: string }[];
+  if (ticketCols.length > 0 && !ticketCols.some((c) => c.name === 'target_files_json')) {
+    db.exec(`ALTER TABLE tickets ADD COLUMN target_files_json TEXT;`);
+  }
+}
+
 function ensureBadgesSupportsPaths(db: DatabaseSync): void {
   const cols = db.prepare('PRAGMA table_info(badges)').all() as { name: string; notnull: number }[];
   if (cols.length === 0) return;
@@ -304,6 +315,30 @@ export function initSchema(db: DatabaseSync): void {
       UNIQUE(ticket_id, user_id, role_type, step_id)
     );
 
+    CREATE TABLE IF NOT EXISTS project_blueprints (
+      id TEXT PRIMARY KEY,
+      slug TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL,
+      difficulty TEXT NOT NULL CHECK(difficulty IN ('BEGINNER', 'INTERMEDIATE', 'ADVANCED')),
+      tech_stack TEXT NOT NULL,
+      files_json TEXT NOT NULL,
+      seed_tickets_json TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS room_files (
+      id TEXT PRIMARY KEY,
+      room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      file_path TEXT NOT NULL,
+      language TEXT NOT NULL,
+      role_scope TEXT NOT NULL CHECK(role_scope IN ('PLANNING', 'BACKEND_DEV', 'FRONTEND_DEV', 'QA_ENGINEER', 'DEVOPS_ENGINEER', 'SHARED')),
+      baseline_content TEXT NOT NULL,
+      current_content TEXT NOT NULL,
+      last_edited_by TEXT REFERENCES users(id),
+      last_edited_at TEXT NOT NULL,
+      UNIQUE(room_id, file_path)
+    );
+
     CREATE INDEX IF NOT EXISTS idx_room_members_room ON room_members(room_id);
     CREATE INDEX IF NOT EXISTS idx_room_members_user ON room_members(user_id);
     CREATE INDEX IF NOT EXISTS idx_tickets_room ON tickets(room_id);
@@ -319,9 +354,11 @@ export function initSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_ticket_snapshots_ticket ON ticket_pr_snapshots(ticket_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_ticket_comments_snapshot ON ticket_review_comments(snapshot_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_ticket_step_progress_user ON ticket_step_progress(ticket_id, user_id, role_type);
+    CREATE INDEX IF NOT EXISTS idx_room_files_room ON room_files(room_id, file_path);
   `);
 
   ensureUserColumns(db);
+  ensureBlueprintColumns(db);
   ensureBadgesSupportsPaths(db);
 }
 

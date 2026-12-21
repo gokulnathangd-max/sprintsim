@@ -3,6 +3,7 @@ import type {
   GuidedRoomDetail,
   IssuedBadge,
   LearningPathSummary,
+  ProjectBlueprint,
   PublicBadgeVerification,
   PublicEngineerProfile,
   RankProgress,
@@ -61,7 +62,8 @@ export const api = {
   },
   rooms: {
     list: () => request<{ rooms: RoomSummary[] }>('/api/rooms'),
-    create: (payload: { name: string; scope: string; durationDays: number }) =>
+    blueprints: () => request<{ blueprints: ProjectBlueprint[] }>('/api/rooms/blueprints'),
+    create: (payload: { name: string; scope: string; durationDays: number; blueprintId?: string | null }) =>
       request<{ room: { id: string; inviteCode: string } }>('/api/rooms', {
         method: 'POST',
         body: JSON.stringify(payload),
@@ -98,6 +100,8 @@ export const api = {
         roleTrack: 'BACKEND_DEV' | 'FRONTEND_DEV' | 'FULLSTACK';
         assigneeId?: string | null;
         isChangeRequest?: boolean;
+        targetFiles?: string[];
+        starterCode?: string;
       }
     ) =>
       request<{ ticketId: string; ticketKey: string }>(`/api/rooms/${roomId}/tickets`, {
@@ -171,6 +175,11 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ roleType, stepId, completed }),
       }),
+    verifyFlag: (ticketId: string, roleType: string, stepId: string, flag: string) =>
+      request<{ ok: boolean; verified: boolean }>(`/api/tickets/${ticketId}/workspace/steps/verify-flag`, {
+        method: 'POST',
+        body: JSON.stringify({ roleType, stepId, flag }),
+      }),
     addReviewComment: (
       ticketId: string,
       payload: { snapshotId: string; filePath: string; lineNumber: number; comment: string }
@@ -195,7 +204,7 @@ export const api = {
     quickCheck: (ticketId: string) =>
       request<{
         allPassed: boolean;
-        checks: { name: string; passed: boolean; detail: string }[];
+        checks: { name: string; filePath?: string; line?: number; passed: boolean; detail: string; hint?: string }[];
       }>(`/api/tickets/${ticketId}/workspace/quick-check`, {
         method: 'POST',
       }),

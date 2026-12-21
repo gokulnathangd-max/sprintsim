@@ -5,9 +5,16 @@ import { requireAuth, type AuthedRequest } from '../auth.ts';
 import { ROLES, type EngineeringRole } from '../constants.ts';
 import { getTicketPermissions, isDevRole, type RoomRow, type TicketRow } from '../stateMachine.ts';
 import { ensureDefaultTicketWorkspace } from '../workspaceData.ts';
+import { runWorkspaceChecks } from '../workspaceChecks.ts';
 
 const router = Router();
 router.use(requireAuth);
+
+function canRoleEditRoomFile(memberRole: EngineeringRole | null, fileScope: string): boolean {
+  if (!memberRole || !isDevRole(memberRole)) return false;
+  if (fileScope === 'SHARED') return true;
+  return memberRole === fileScope;
+}
 
 function loadTicketAndAccess(
   db: ReturnType<typeof getDb>,
@@ -106,37 +113,101 @@ router.get('/tickets/:ticketId/workspace', (req: AuthedRequest, res) => {
     }
   }
 
-  const fileRows = db
+  const targetFiles: string[] = ticket.target_files_json ? JSON.parse(ticket.target_files_json) : [];
+
+  const roomFileRows = db
     .prepare(
-      `SELECT wf.*, u.name as updated_by_name
-       FROM ticket_workspace_files wf
-       LEFT JOIN users u ON u.id = wf.updated_by
-       WHERE wf.ticket_id = ?
-       ORDER BY wf.file_path ASC`
+      `SELECT rf.*, u.name as updated_by_name
+       FROM room_files rf
+       LEFT JOIN users u ON u.id = rf.last_edited_by
+       WHERE rf.room_id = ?
+       ORDER BY rf.file_path ASC`
     )
-    .all(ticket.id) as {
+    .all(room.id) as {
     id: string;
-    ticket_id: string;
+    room_id: string;
     file_path: string;
     language: string;
-    initial_content: string;
+    role_scope: string;
+    baseline_content: string;
     current_content: string;
-    updated_by: string | null;
+    last_edited_by: string | null;
     updated_by_name: string | null;
-    updated_at: string;
+    last_edited_at: string;
   }[];
 
-  const files = fileRows.map((f) => ({
-    id: f.id,
-    ticketId: f.ticket_id,
-    filePath: f.file_path,
-    language: f.language,
-    initialContent: f.initial_content,
-    currentContent: f.current_content,
-    updatedBy: f.updated_by,
-    updatedByName: f.updated_by_name,
-    updatedAt: f.updated_at,
-  }));
+  const legacyFileRows =
+    roomFileRows.length === 0
+      ? (db
+          .prepare(
+            `SELECT wf.*, u.name as updated_by_name
+             FROM ticket_workspace_files wf
+             LEFT JOIN users u ON u.id = wf.updated_by
+             WHERE wf.ticket_id = ?
+             ORDER BY wf.file_path ASC`
+          )
+          .all(ticket.id) as {
+          id: string;
+          ticket_id: string;
+          file_path: string;
+          language: string;
+          initial_content: string;
+          current_content: string;
+          updated_by: string | null;
+          updated_by_name: string | null;
+          updated_at: string;
+        }[])
+      : [];
+
+  const canEditTicket =
+    room.status === 'ACTIVE' &&
+    ticket.stage === 'IN_PROGRESS' &&
+    ticket.is_locked === 0 &&
+    user.accountType === 'STUDENT' &&
+    isDevRole(memberRole) &&
+    ticket.assignee_id === user.id;
+
+  const files =
+    roomFileRows.length > 0
+      ? roomFileRows.map((rf) => ({
+          id: rf.id,
+          ticketId: ticket.id,
+          roomId: rf.room_id,
+          filePath: rf.file_path,
+          language: rf.language,
+          roleScope: rf.role_scope,
+          isTargetFile: targetFiles.includes(rf.file_path),
+          editableByMe: canEditTicket && canRoleEditRoomFile(memberRole, rf.role_scope),
+          initialContent: rf.baseline_content,
+          currentContent: rf.current_content,
+          updatedBy: rf.last_edited_by,
+          updatedByName: rf.updated_by_name,
+          updatedAt: rf.last_edited_at,
+        }))
+      : legacyFileRows.map((f) => ({
+          id: f.id,
+          ticketId: f.ticket_id,
+          roomId: room.id,
+          filePath: f.file_path,
+          language: f.language,
+          roleScope: ticket.role_track,
+          isTargetFile: true,
+          editableByMe: canEditTicket,
+          initialContent: f.initial_content,
+          currentContent: f.current_content,
+          updatedBy: f.updated_by,
+          updatedByName: f.updated_by_name,
+          updatedAt: f.updated_at,
+        }));
+
+  // Career strip: completed roles held by this user in this room
+  const completedRoleRows = db
+    .prepare(
+      `SELECT DISTINCT role FROM role_history
+       WHERE room_id = ? AND user_id = ? AND ended_at IS NOT NULL`
+    )
+    .all(room.id, user.id) as { role: string }[];
+  const completedRoles = completedRoleRows.map((r) => r.role);
 
   const snapshotRow = db
     .prepare(
@@ -222,13 +293,7 @@ router.get('/tickets/:ticketId/workspace', (req: AuthedRequest, res) => {
     }));
   }
 
-  const canEditFiles =
-    room.status === 'ACTIVE' &&
-    ticket.stage === 'IN_PROGRESS' &&
-    ticket.is_locked === 0 &&
-    user.accountType === 'STUDENT' &&
-    isDevRole(memberRole) &&
-    ticket.assignee_id === user.id;
+  const canEditFiles = canEditTicket;
 
   const canReviewInline =
     room.status === 'ACTIVE' &&
@@ -245,6 +310,7 @@ router.get('/tickets/:ticketId/workspace', (req: AuthedRequest, res) => {
       name: room.name,
       inviteCode: room.invite_code,
       status: room.status,
+      isSharedRepo: roomFileRows.length > 0,
     },
     ticket: {
       id: ticket.id,
@@ -256,6 +322,7 @@ router.get('/tickets/:ticketId/workspace', (req: AuthedRequest, res) => {
       stage: ticket.stage,
       priority: ticket.priority,
       roleTrack: ticket.role_track,
+      targetFiles,
       assigneeId: ticket.assignee_id,
       assigneeName: assigneeRow?.name || null,
       originalAuthorId: ticket.original_author_id,
@@ -271,6 +338,7 @@ router.get('/tickets/:ticketId/workspace', (req: AuthedRequest, res) => {
       permissions,
     },
     activeRole: user.accountType === 'MENTOR' ? 'MENTOR' : memberRole,
+    completedRoles,
     canEditFiles,
     canReviewInline,
     playbook: activePlaybook,
@@ -322,6 +390,27 @@ router.put('/tickets/:ticketId/workspace/files/:fileId', (req: AuthedRequest, re
     return;
   }
 
+  const now = new Date().toISOString();
+  const roomFile = db
+    .prepare('SELECT id, file_path, role_scope FROM room_files WHERE id = ? AND room_id = ?')
+    .get(fileId, room.id) as { id: string; file_path: string; role_scope: string } | undefined;
+
+  if (roomFile) {
+    if (!canRoleEditRoomFile(memberRole, roomFile.role_scope)) {
+      res.status(403).json({
+        error: `Role scope restricted: ${memberRole} cannot edit ${roomFile.file_path} (owned by ${roomFile.role_scope}).`,
+      });
+      return;
+    }
+    db.prepare(
+      `UPDATE room_files
+       SET current_content = ?, last_edited_by = ?, last_edited_at = ?
+       WHERE id = ?`
+    ).run(content, user.id, now, roomFile.id);
+    res.json({ ok: true, updatedAt: now });
+    return;
+  }
+
   const file = db
     .prepare('SELECT id FROM ticket_workspace_files WHERE id = ? AND ticket_id = ?')
     .get(fileId, ticketId);
@@ -330,7 +419,6 @@ router.put('/tickets/:ticketId/workspace/files/:fileId', (req: AuthedRequest, re
     return;
   }
 
-  const now = new Date().toISOString();
   db.prepare(
     `UPDATE ticket_workspace_files
      SET current_content = ?, updated_by = ?, updated_at = ?
@@ -381,6 +469,60 @@ router.post('/tickets/:ticketId/workspace/steps/toggle', (req: AuthedRequest, re
   );
 
   res.json({ ok: true, completed: nextCompleted === 1 });
+});
+
+router.post('/tickets/:ticketId/workspace/steps/verify-flag', (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const ticketId = String(req.params.ticketId);
+  const { roleType, stepId, flag } = req.body || {};
+  const db = getDb();
+
+  const ctx = loadTicketAndAccess(db, ticketId, user);
+  if ('errorStatus' in ctx) {
+    res.status(ctx.errorStatus!).json({ error: ctx.error });
+    return;
+  }
+
+  const targetRole =
+    typeof roleType === 'string' && ROLES.includes(roleType as EngineeringRole)
+      ? roleType
+      : ctx.memberRole || 'BACKEND_DEV';
+
+  const pb = db
+    .prepare('SELECT steps_json FROM ticket_playbooks WHERE ticket_id = ? AND role_type = ?')
+    .get(ticketId, targetRole) as { steps_json: string } | undefined;
+
+  if (!pb) {
+    res.status(404).json({ error: 'Playbook not found.' });
+    return;
+  }
+
+  const steps = JSON.parse(pb.steps_json) as { id: string; expectedFlag?: string }[];
+  const step = steps.find((s) => s.id === stepId);
+  if (!step) {
+    res.status(404).json({ error: 'Step not found.' });
+    return;
+  }
+
+  const submittedFlag = typeof flag === 'string' ? flag.trim() : '';
+  const expected = (step.expectedFlag || 'SPR{payments_v2_validated}').trim();
+
+  if (submittedFlag.toLowerCase() !== expected.toLowerCase()) {
+    res.status(400).json({
+      error: 'Incorrect verification flag. Inspect the target file in the right panel to locate the SPR{...} flag.',
+    });
+    return;
+  }
+
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO ticket_step_progress (id, ticket_id, user_id, role_type, step_id, completed, updated_at)
+     VALUES (?, ?, ?, ?, ?, 1, ?)
+     ON CONFLICT(ticket_id, user_id, role_type, step_id)
+     DO UPDATE SET completed = 1, updated_at = excluded.updated_at`
+  ).run(`sp_${crypto.randomUUID().slice(0, 12)}`, ticketId, user.id, targetRole, step.id, now);
+
+  res.json({ ok: true, verified: true });
 });
 
 router.post('/tickets/:ticketId/workspace/review-comments', (req: AuthedRequest, res) => {
@@ -532,76 +674,24 @@ router.post('/tickets/:ticketId/workspace/quick-check', (req: AuthedRequest, res
     return;
   }
 
-  const files = db
-    .prepare('SELECT file_path, initial_content, current_content FROM ticket_workspace_files WHERE ticket_id = ?')
-    .all(ticketId) as { file_path: string; initial_content: string; current_content: string }[];
+  const { ticket } = ctx;
+  const targetPaths: string[] = ticket.target_files_json ? JSON.parse(ticket.target_files_json) : [];
 
-  const combined = files.map((f) => f.current_content).join('\n');
-  const checks: { name: string; passed: boolean; detail: string }[] = [];
+  const roomFiles = db
+    .prepare('SELECT file_path, baseline_content, current_content FROM room_files WHERE room_id = ?')
+    .all(ticket.room_id) as { file_path: string; baseline_content: string; current_content: string }[];
 
-  // Basic brace/paren sanity check
-  const openBraces = (combined.match(/\{/g) || []).length;
-  const closeBraces = (combined.match(/\}/g) || []).length;
-  checks.push({
-    name: 'Balanced Syntax & Braces',
-    passed: openBraces === closeBraces && combined.trim().length > 20,
-    detail:
-      openBraces === closeBraces
-        ? `Matched ${openBraces} brace pairs cleanly.`
-        : `Unbalanced braces detected (${openBraces} '{' vs ${closeBraces} '}').`,
-  });
+  const filesToCheck =
+    roomFiles.length > 0
+      ? roomFiles
+      : (db
+          .prepare(
+            'SELECT file_path, initial_content as baseline_content, current_content FROM ticket_workspace_files WHERE ticket_id = ?'
+          )
+          .all(ticketId) as { file_path: string; baseline_content: string; current_content: string }[]);
 
-  const hasChanges = files.some((f) => f.current_content !== f.initial_content);
-  checks.push({
-    name: 'Code Modified from Starter Template',
-    passed: hasChanges,
-    detail: hasChanges
-      ? 'Detected updated implementation compared to initial starter file.'
-      : 'No changes made yet compared to initial starter code.',
-  });
-
-  // Ticket-specific assertions for ACM204 demo tickets
-  if (ticketId === 'tkt_105') {
-    const handlesJpy = /JPY|ZERO_DECIMAL/i.test(combined) && !/\/\/ TODO: Skip \* 100/.test(combined);
-    const hasHalfEven = /% 2|halfEven|roundHalfEven/i.test(combined) && !/\/\/ TODO: Implement IEEE 754/.test(combined);
-    checks.push({
-      name: 'Zero-Decimal Currency (JPY) Guard',
-      passed: handlesJpy,
-      detail: handlesJpy
-        ? 'JPY zero-decimal scaling guard detected.'
-        : 'Still multiplying JPY by 100 — remove the TODO and skip *100 for JPY.',
-    });
-    checks.push({
-      name: 'Round-Half-to-Even Implementation',
-      passed: hasHalfEven,
-      detail: hasHalfEven
-        ? 'Half-even rounding guard detected.'
-        : 'Implement IEEE 754 round-half-to-even instead of plain Math.round().',
-    });
-  } else if (ticketId === 'tkt_106') {
-    const clampsLimit = /100/.test(combined) && /Math\.min|limit\s*>/.test(combined);
-    const validatesDates = /400/.test(combined) && /Date\.parse|isNaN/.test(combined);
-    checks.push({
-      name: 'Limit Clamped to Max 100',
-      passed: clampsLimit,
-      detail: clampsLimit ? 'Max limit clamp (<= 100) verified.' : 'Clamp limit between 1 and 100.',
-    });
-    checks.push({
-      name: 'HTTP 400 on Malformed ISO Dates',
-      passed: validatesDates,
-      detail: validatesDates ? 'ISO date validation returning 400 verified.' : 'Validate fromDate/toDate and return status 400.',
-    });
-  } else {
-    const noTodoLeft = !/\/\/\s*TODO:/i.test(combined);
-    checks.push({
-      name: 'No Remaining TODO Placeholders',
-      passed: noTodoLeft,
-      detail: noTodoLeft ? 'All TODO markers resolved.' : 'Unresolved // TODO: comment remains in workspace.',
-    });
-  }
-
-  const allPassed = checks.every((c) => c.passed);
-  res.json({ allPassed, checks });
+  const result = runWorkspaceChecks(filesToCheck, targetPaths);
+  res.json(result);
 });
 
 export default router;

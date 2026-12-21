@@ -21,6 +21,7 @@ export interface TicketRow {
   role_track: 'BACKEND_DEV' | 'FRONTEND_DEV' | 'FULLSTACK';
   assignee_id: string | null;
   original_author_id: string | null;
+  target_files_json?: string | null;
   pr_link: string | null;
   pr_summary: string | null;
   release_notes: string | null;

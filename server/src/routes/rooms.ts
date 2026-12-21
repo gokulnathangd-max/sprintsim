@@ -16,6 +16,8 @@ import {
 } from '../stateMachine.ts';
 import { computeRoomPerformance } from '../stats.ts';
 import { ensureLiveRoomGuidedMission } from '../pathsData.ts';
+import { seedBlueprints, seedRoomFilesFromBlueprint } from '../blueprintData.ts';
+import { ensureDefaultTicketWorkspace } from '../workspaceData.ts';
 
 const router = Router();
 router.use(requireAuth);
@@ -134,12 +136,43 @@ router.get('/', (req: AuthedRequest, res) => {
   res.json({ rooms: enriched });
 });
 
+router.get('/blueprints', (_req, res) => {
+  const db = getDb();
+  seedBlueprints(db);
+  const rows = db
+    .prepare('SELECT id, slug, title, description, difficulty, tech_stack, files_json, seed_tickets_json FROM project_blueprints ORDER BY title ASC')
+    .all() as {
+    id: string;
+    slug: string;
+    title: string;
+    description: string;
+    difficulty: string;
+    tech_stack: string;
+    files_json: string;
+    seed_tickets_json: string;
+  }[];
+
+  res.json({
+    blueprints: rows.map((b) => ({
+      id: b.id,
+      slug: b.slug,
+      title: b.title,
+      description: b.description,
+      difficulty: b.difficulty,
+      techStack: b.tech_stack,
+      fileCount: (JSON.parse(b.files_json) as unknown[]).length,
+      ticketCount: (JSON.parse(b.seed_tickets_json) as unknown[]).length,
+    })),
+  });
+});
+
 router.post('/', requireMentor, (req: AuthedRequest, res) => {
   const user = req.user!;
-  const { name, scope, durationDays } = req.body || {};
+  const { name, scope, durationDays, blueprintId } = req.body || {};
   const cleanName = typeof name === 'string' ? name.trim() : '';
   const cleanScope = typeof scope === 'string' ? scope.trim() : '';
   const days = Number.isFinite(Number(durationDays)) ? Math.max(1, Math.min(60, Math.round(Number(durationDays)))) : 15;
+  const cleanBlueprintId = typeof blueprintId === 'string' && blueprintId.trim() ? blueprintId.trim() : null;
 
   if (cleanName.length < 3) {
     res.status(400).json({ error: 'Room name must be at least 3 characters.' });
@@ -151,14 +184,57 @@ router.post('/', requireMentor, (req: AuthedRequest, res) => {
   }
 
   const db = getDb();
+  seedBlueprints(db);
   const id = `room_${crypto.randomUUID().slice(0, 12)}`;
   const inviteCode = generateInviteCode(db);
   const now = new Date().toISOString();
 
   db.prepare(
-    `INSERT INTO rooms (id, name, scope, invite_code, duration_days, status, mentor_id, created_at)
-     VALUES (?, ?, ?, ?, ?, 'LOBBY', ?, ?)`
-  ).run(id, cleanName, cleanScope, inviteCode, days, user.id, now);
+    `INSERT INTO rooms (id, name, scope, invite_code, duration_days, status, mentor_id, blueprint_id, created_at)
+     VALUES (?, ?, ?, ?, ?, 'LOBBY', ?, ?, ?)`
+  ).run(id, cleanName, cleanScope, inviteCode, days, user.id, cleanBlueprintId, now);
+
+  if (cleanBlueprintId) {
+    const { seeded, blueprint } = seedRoomFilesFromBlueprint(db, id, cleanBlueprintId, user.id);
+    if (seeded && blueprint) {
+      const insTkt = db.prepare(
+        `INSERT INTO tickets (
+          id, room_id, ticket_key, title, user_story, acceptance_criteria, stage, priority, role_track,
+          target_files_json, needs_reassignment, is_change_request, is_locked, stage_entered_at, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'TODO', ?, ?, ?, 0, 0, 0, ?, ?, ?)`
+      );
+      blueprint.seed_tickets.forEach((st, idx) => {
+        const tId = `tkt_${crypto.randomUUID().slice(0, 12)}`;
+        const tKey = `SPR-${101 + idx}`;
+        insTkt.run(
+          tId,
+          id,
+          tKey,
+          st.title,
+          st.user_story,
+          st.acceptance_criteria,
+          st.priority,
+          st.role_track,
+          JSON.stringify(st.target_files),
+          now,
+          now,
+          now
+        );
+        ensureDefaultTicketWorkspace(
+          db,
+          {
+            id: tId,
+            ticket_key: tKey,
+            title: st.title,
+            user_story: st.user_story,
+            acceptance_criteria: st.acceptance_criteria,
+            role_track: st.role_track,
+          },
+          user.id
+        );
+      });
+    }
+  }
 
   db.prepare(
     `INSERT INTO audit_logs (id, room_id, ticket_id, actor_id, actor_role, action_type, summary, created_at)
@@ -175,6 +251,7 @@ router.post('/', requireMentor, (req: AuthedRequest, res) => {
       inviteCode,
       durationDays: days,
       status: 'LOBBY',
+      blueprintId: cleanBlueprintId,
     },
   });
 });
@@ -354,6 +431,9 @@ router.get('/:roomId', (req: AuthedRequest, res) => {
       isChangeRequest: t.is_change_request === 1,
       isLocked: t.is_locked === 1,
       isStuck: stuck,
+      targetFiles: (t as TicketRow & { target_files_json?: string | null }).target_files_json
+        ? (JSON.parse((t as TicketRow & { target_files_json?: string | null }).target_files_json!) as string[])
+        : [],
       stageEnteredAt: t.stage_entered_at,
       createdAt: t.created_at,
       updatedAt: t.updated_at,
@@ -361,6 +441,15 @@ router.get('/:roomId', (req: AuthedRequest, res) => {
       auditLogs: ticketLogs,
     };
   });
+
+  const roomFileRows = db
+    .prepare(
+      `SELECT id, file_path, language, role_scope
+       FROM room_files
+       WHERE room_id = ?
+       ORDER BY file_path ASC`
+    )
+    .all(roomId) as { id: string; file_path: string; language: string; role_scope: string }[];
 
   const performance = computeRoomPerformance(db, roomId);
   const perfByUser = new Map(performance.map((p) => [p.userId, p]));
@@ -409,6 +498,12 @@ router.get('/:roomId', (req: AuthedRequest, res) => {
       : null,
     members,
     tickets,
+    roomFiles: roomFileRows.map((rf) => ({
+      id: rf.id,
+      filePath: rf.file_path,
+      language: rf.language,
+      roleScope: rf.role_scope,
+    })),
     auditLogs: parsedAuditLogs,
   });
 });

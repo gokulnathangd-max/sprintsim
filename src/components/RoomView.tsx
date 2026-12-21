@@ -122,6 +122,8 @@ export function RoomView({ user }: { user: User }) {
     roleTrack: 'BACKEND_DEV' | 'FRONTEND_DEV' | 'FULLSTACK';
     assigneeId?: string | null;
     isChangeRequest?: boolean;
+    targetFiles?: string[];
+    starterCode?: string;
   }) {
     if (!roomId) return;
     await api.tickets.create(roomId, payload);
@@ -454,6 +456,7 @@ export function RoomView({ user }: { user: User }) {
       <CreateTicketModal
         open={showCreateTicket}
         members={members}
+        roomFiles={detail.roomFiles || []}
         onClose={() => setShowCreateTicket(false)}
         onCreate={handleCreateTicket}
       />

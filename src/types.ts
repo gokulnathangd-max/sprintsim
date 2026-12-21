@@ -154,6 +154,7 @@ export interface Ticket {
   isChangeRequest: boolean;
   isLocked: boolean;
   isStuck: boolean;
+  targetFiles?: string[];
   stageEnteredAt: string;
   createdAt: string;
   updatedAt: string;
@@ -187,7 +188,24 @@ export interface RoomDetail {
   } | null;
   members: RoomMember[];
   tickets: Ticket[];
+  roomFiles?: {
+    id: string;
+    filePath: string;
+    language: string;
+    roleScope: string;
+  }[];
   auditLogs: AuditLogEntry[];
+}
+
+export interface ProjectBlueprint {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  difficulty: 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED';
+  techStack: string;
+  fileCount: number;
+  ticketCount: number;
 }
 
 export interface StudentPerformance {
@@ -337,6 +355,8 @@ export interface PlaybookStep {
   title: string;
   instruction: string;
   hint?: string;
+  verifyType?: 'CHECK' | 'QUICK_CHECK' | 'PR_DIFF' | 'BUG_REPORT' | 'FLAG';
+  expectedFlag?: string;
 }
 
 export interface TicketPlaybook {
@@ -351,8 +371,12 @@ export interface TicketPlaybook {
 export interface TicketWorkspaceFile {
   id: string;
   ticketId: string;
+  roomId?: string;
   filePath: string;
   language: string;
+  roleScope?: string;
+  isTargetFile?: boolean;
+  editableByMe?: boolean;
   initialContent: string;
   currentContent: string;
   updatedBy: string | null;
@@ -387,6 +411,7 @@ export interface TicketWorkspaceData {
     name: string;
     inviteCode: string;
     status: 'LOBBY' | 'ACTIVE' | 'COMPLETED';
+    isSharedRepo?: boolean;
   };
   ticket: {
     id: string;
@@ -398,6 +423,7 @@ export interface TicketWorkspaceData {
     stage: Stage;
     priority: 'HIGH' | 'MEDIUM' | 'LOW';
     roleTrack: 'BACKEND_DEV' | 'FRONTEND_DEV' | 'FULLSTACK';
+    targetFiles?: string[];
     assigneeId: string | null;
     assigneeName: string | null;
     originalAuthorId: string | null;
@@ -413,6 +439,7 @@ export interface TicketWorkspaceData {
     permissions: TicketPermissions;
   };
   activeRole: EngineeringRole | 'MENTOR' | null;
+  completedRoles?: string[];
   canEditFiles: boolean;
   canReviewInline: boolean;
   playbook: TicketPlaybook | null;

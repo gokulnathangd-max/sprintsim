@@ -435,7 +435,9 @@ describe('SprintSim End-to-End API & State Machine Enforcement', () => {
     assert.equal(wsAarav.data.canEditFiles, true);
     assert.ok(wsAarav.data.files.length >= 1);
 
-    const fileId = wsAarav.data.files[0].id;
+    const currencyFile =
+      wsAarav.data.files.find((f: any) => f.filePath === 'server/services/currency.ts') || wsAarav.data.files[0];
+    const fileId = currencyFile.id;
 
     // 2. Wrong role (Maya FRONTEND_DEV) cannot edit Aarav's file
     const badEdit = await maya.request('PUT', `/api/tickets/tkt_105/workspace/files/${fileId}`, {
@@ -483,7 +485,7 @@ describe('SprintSim End-to-End API & State Machine Enforcement', () => {
 
     const addComment = await liam.request('POST', '/api/tickets/tkt_105/workspace/review-comments', {
       snapshotId: wsLiam.data.latestSnapshot.id,
-      filePath: wsLiam.data.files[0].filePath,
+      filePath: currencyFile.filePath,
       lineNumber: 3,
       comment: 'Clean zero-decimal guard for JPY and KRW.',
     });
@@ -497,7 +499,7 @@ describe('SprintSim End-to-End API & State Machine Enforcement', () => {
 
     const aaravSelfComment = await aarav.request('POST', '/api/tickets/tkt_105/workspace/review-comments', {
       snapshotId: wsLiam.data.latestSnapshot.id,
-      filePath: wsLiam.data.files[0].filePath,
+      filePath: currencyFile.filePath,
       lineNumber: 3,
       comment: 'Looks good to me!',
     });
@@ -507,5 +509,184 @@ describe('SprintSim End-to-End API & State Machine Enforcement', () => {
       action: 'APPROVE_PR',
     });
     assert.equal(aaravSelfApprove.status, 403);
+  });
+
+  it('seeds shared room repo from project blueprint, enforces role-scoped writes, runs real quick-checks & flag proofs, and completes full SDLC handoff', async () => {
+    const mentor = new CookieClient(baseUrl);
+    const dev = new CookieClient(baseUrl);
+    const lead = new CookieClient(baseUrl);
+    const qa = new CookieClient(baseUrl);
+    const devops = new CookieClient(baseUrl);
+
+    await mentor.request('POST', '/api/auth/login', {
+      email: 'elena.vance@sprintsim.io',
+      password: 'Password123!',
+    });
+    await dev.request('POST', '/api/auth/login', {
+      email: 'aarav.sharma@sprintsim.io',
+      password: 'Password123!',
+    });
+    await lead.request('POST', '/api/auth/login', {
+      email: 'liam.oconnor@sprintsim.io',
+      password: 'Password123!',
+    });
+    await qa.request('POST', '/api/auth/login', {
+      email: 'priya.patel@sprintsim.io',
+      password: 'Password123!',
+    });
+    await devops.request('POST', '/api/auth/login', {
+      email: 'noah.kim@sprintsim.io',
+      password: 'Password123!',
+    });
+
+    // 1. Blueprint catalog & room creation with blueprintId seeds 6 shared room_files + 3 tickets
+    const bpRes = await mentor.request('GET', '/api/rooms/blueprints');
+    assert.equal(bpRes.status, 200);
+    assert.ok(bpRes.data.blueprints.some((b: any) => b.id === 'bp_billing_portal_v2'));
+
+    const createRoom = await mentor.request('POST', '/api/rooms', {
+      name: 'Blueprint Career Lab Room',
+      scope: 'Full-stack billing portal blueprint validation',
+      durationDays: 15,
+      blueprintId: 'bp_billing_portal_v2',
+    });
+    assert.equal(createRoom.status, 201);
+    const roomId = createRoom.data.room.id;
+    const inviteCode = createRoom.data.room.inviteCode;
+
+    for (const c of [dev, lead, qa, devops]) {
+      const jr = await c.request('POST', '/api/rooms/join', { inviteCode });
+      assert.equal(jr.status, 201);
+    }
+
+    await mentor.request('POST', `/api/rooms/${roomId}/assign-role`, {
+      userId: 'usr_student_aarav',
+      role: 'BACKEND_DEV',
+    });
+    await mentor.request('POST', `/api/rooms/${roomId}/assign-role`, {
+      userId: 'usr_student_liam',
+      role: 'TECH_LEAD',
+    });
+    await mentor.request('POST', `/api/rooms/${roomId}/assign-role`, {
+      userId: 'usr_student_priya',
+      role: 'QA_ENGINEER',
+    });
+    await mentor.request('POST', `/api/rooms/${roomId}/assign-role`, {
+      userId: 'usr_student_noah',
+      role: 'DEVOPS_ENGINEER',
+    });
+    await mentor.request('POST', `/api/rooms/${roomId}/start`);
+
+    const roomDetail = await mentor.request('GET', `/api/rooms/${roomId}`);
+    assert.equal(roomDetail.status, 200);
+    assert.equal(roomDetail.data.roomFiles.length, 6);
+    assert.equal(roomDetail.data.tickets.length, 3);
+
+    const paymentsTicket = roomDetail.data.tickets.find((t: any) =>
+      (t.targetFiles || []).includes('server/routes/payments.ts')
+    );
+    assert.ok(paymentsTicket);
+
+    await mentor.request('PATCH', `/api/rooms/${roomId}/tickets/${paymentsTicket.id}`, {
+      assigneeId: 'usr_student_aarav',
+    });
+
+    // Dev starts work
+    const startRes = await dev.request('POST', `/api/rooms/${roomId}/tickets/${paymentsTicket.id}/transition`, {
+      action: 'START_WORK',
+    });
+    assert.equal(startRes.status, 200);
+
+    // 2. Role-scoped permissions on shared room_files
+    const wsDev = await dev.request('GET', `/api/tickets/${paymentsTicket.id}/workspace`);
+    assert.equal(wsDev.status, 200);
+    assert.equal(wsDev.data.room.isSharedRepo, true);
+    assert.equal(wsDev.data.files.length, 6);
+
+    const paymentsFile = wsDev.data.files.find((f: any) => f.filePath === 'server/routes/payments.ts');
+    const checkoutFile = wsDev.data.files.find((f: any) => f.filePath === 'src/components/CheckoutForm.tsx');
+    assert.equal(paymentsFile.editableByMe, true);
+    assert.equal(checkoutFile.editableByMe, false);
+
+    // BACKEND_DEV gets 403 trying to overwrite FRONTEND_DEV file
+    const crossScopeEdit = await dev.request('PUT', `/api/tickets/${paymentsTicket.id}/workspace/files/${checkoutFile.id}`, {
+      content: '// should be blocked',
+    });
+    assert.equal(crossScopeEdit.status, 403);
+
+    // 3. Real Quick-Check initially fails on unpatched server/routes/payments.ts
+    const failCheck = await dev.request('POST', `/api/tickets/${paymentsTicket.id}/workspace/quick-check`);
+    assert.equal(failCheck.status, 200);
+    assert.equal(failCheck.data.allPassed, false);
+
+    // Patch payments.ts: remove /api/v1/legacy-status and validate amount <= 0 -> HTTP 400
+    const fixedPayments = `import { Router } from 'express';
+export const paymentsRouter = Router();
+
+paymentsRouter.post('/api/v2/payments/charge', (req, res) => {
+  const { amount, currency } = req.body;
+  if (typeof amount !== 'number' || amount <= 0) {
+    return res.status(400).json({ error: 'Amount must be greater than zero' });
+  }
+  return res.status(200).json({ ok: true, charged: amount, currency });
+});
+`;
+    const savePay = await dev.request('PUT', `/api/tickets/${paymentsTicket.id}/workspace/files/${paymentsFile.id}`, {
+      content: fixedPayments,
+    });
+    assert.equal(savePay.status, 200);
+
+    const passCheck = await dev.request('POST', `/api/tickets/${paymentsTicket.id}/workspace/quick-check`);
+    assert.equal(passCheck.status, 200);
+    assert.equal(passCheck.data.allPassed, true);
+
+    // 4. Verify Flag Proof-of-Work
+    const badFlag = await dev.request('POST', `/api/tickets/${paymentsTicket.id}/workspace/steps/verify-flag`, {
+      roleType: 'BACKEND_DEV',
+      stepId: 'step_3',
+      flag: 'SPR{wrong_flag}',
+    });
+    assert.equal(badFlag.status, 400);
+
+    const goodFlag = await dev.request('POST', `/api/tickets/${paymentsTicket.id}/workspace/steps/verify-flag`, {
+      roleType: 'BACKEND_DEV',
+      stepId: 'step_3',
+      flag: 'SPR{payments_v2_validated}',
+    });
+    assert.equal(goodFlag.status, 200);
+    assert.equal(goodFlag.data.verified, true);
+
+    // 5. Full Cross-Role SDLC Handoff: Backend -> Tech Lead -> QA -> DevOps (DONE)
+    const subPr = await dev.request('POST', `/api/rooms/${roomId}/tickets/${paymentsTicket.id}/transition`, {
+      action: 'SUBMIT_FOR_REVIEW',
+      useInternalSnapshot: true,
+      prSummary: 'Line 1: Removed deprecated /api/v1/legacy-status route.\nLine 2: Added amount <= 0 HTTP 400 guard.',
+    });
+    assert.equal(subPr.status, 200);
+    assert.equal(subPr.data.nextStage, 'CODE_REVIEW');
+
+    const appPr = await lead.request('POST', `/api/rooms/${roomId}/tickets/${paymentsTicket.id}/transition`, {
+      action: 'APPROVE_PR',
+    });
+    assert.equal(appPr.status, 200);
+    assert.equal(appPr.data.nextStage, 'QA_TESTING');
+
+    const passQa = await qa.request('POST', `/api/rooms/${roomId}/tickets/${paymentsTicket.id}/transition`, {
+      action: 'PASS_QA',
+    });
+    assert.equal(passQa.status, 200);
+    assert.equal(passQa.data.nextStage, 'READY_FOR_RELEASE');
+
+    const deployClose = await devops.request('POST', `/api/rooms/${roomId}/tickets/${paymentsTicket.id}/transition`, {
+      action: 'DEPLOY_CLOSE',
+      checklist: { ciPassing: true, envVerified: true, rollbackReady: true },
+      releaseNotes: 'Deployed billing portal v2 validated charge route.',
+    });
+    assert.equal(deployClose.status, 200);
+    assert.equal(deployClose.data.nextStage, 'DONE');
+
+    const finalWs = await dev.request('GET', `/api/tickets/${paymentsTicket.id}/workspace`);
+    assert.equal(finalWs.status, 200);
+    assert.equal(finalWs.data.ticket.isLocked, true);
   });
 });
