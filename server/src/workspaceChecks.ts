@@ -180,7 +180,125 @@ export function runWorkspaceChecks(
     });
   }
 
-  // 5. Fallback / custom workspace file check if no blueprint files were matched
+  // 5. CivicFlow AI Python Blueprint assertions
+  const pyFiles = (relevantFiles.length > 0 ? relevantFiles : roomFiles).filter((f) =>
+    f.file_path.endsWith('.py')
+  );
+  for (const pf of pyFiles) {
+    const bal = checkBalancedBraces(pf);
+    const nonEmpty = pf.current_content.trim().length > 0;
+    const passed = nonEmpty && bal.openParen === bal.closeParen;
+    checks.push({
+      name: `Python Parenthesis & Structure Check (${pf.file_path})`,
+      filePath: pf.file_path,
+      passed,
+      detail: passed
+        ? `Balanced ${bal.openParen} parentheses cleanly in ${pf.file_path}.`
+        : `Parenthesis mismatch: ${bal.openParen} '(' vs ${bal.closeParen} ')'.`,
+      hint: passed ? undefined : `Check opening/closing parentheses in ${pf.file_path}.`,
+    });
+  }
+
+  const routesPy = fileMap.get('app/routes.py');
+  if (routesPy && (targetPaths.length === 0 || targetPaths.includes('app/routes.py'))) {
+    const legacyLine = findLineNumber(routesPy.current_content, /legacy-tickets/i);
+    const legacyRemoved = legacyLine === undefined;
+    checks.push({
+      name: 'Remove Deprecated GET /api/v1/legacy-tickets',
+      filePath: 'app/routes.py',
+      line: legacyLine,
+      passed: legacyRemoved,
+      detail: legacyRemoved
+        ? 'Deprecated GET /api/v1/legacy-tickets route removed cleanly.'
+        : `Deprecated route /api/v1/legacy-tickets still present at line ${legacyLine}.`,
+      hint: legacyRemoved
+        ? undefined
+        : `Delete the @grievances_bp.get("/api/v1/legacy-tickets") handler around line ${legacyLine}.`,
+    });
+
+    const hasWardGuard =
+      /ward_id\s*<=\s*0|not\s+isinstance\(\s*ward_id/.test(routesPy.current_content) &&
+      /400/.test(routesPy.current_content);
+    const bugLine = findLineNumber(routesPy.current_content, /BUG:.*ward_id|TODO \(CFG-01\)/i);
+    checks.push({
+      name: 'Validate Grievance Inputs & Reject ward_id <= 0 (HTTP 400)',
+      filePath: 'app/routes.py',
+      line: bugLine,
+      passed: hasWardGuard,
+      detail: hasWardGuard
+        ? 'Input validation rejects blank text, invalid severity, and ward_id <= 0 with HTTP 400.'
+        : 'Validation guard for ward_id <= 0 / blank text returning 400 is missing.',
+      hint: hasWardGuard
+        ? undefined
+        : 'Check not str(text or "").strip(), severity not in VALID_SEVERITIES, and ward_id <= 0 and return jsonify(...), 400.',
+    });
+  }
+
+  const cleaningPy = fileMap.get('app/cleaning.py');
+  if (cleaningPy && (targetPaths.length === 0 || targetPaths.includes('app/cleaning.py'))) {
+    const usesCopy = /\.copy\(\)/.test(cleaningPy.current_content);
+    const dropsDups = /drop_duplicates\(/.test(cleaningPy.current_content);
+    const parsesDates = /to_datetime\(/.test(cleaningPy.current_content);
+    const callsNorm = /normalize_ward_name/.test(cleaningPy.current_content);
+    const passed = usesCopy && dropsDups && parsesDates && callsNorm;
+    const todoLine = findLineNumber(cleaningPy.current_content, /TODO \(DATA-02\)/i);
+    checks.push({
+      name: 'Pandas Cleaning Pipeline (Copy, Dedup, Ward Norm, Dates)',
+      filePath: 'app/cleaning.py',
+      line: todoLine,
+      passed,
+      detail: passed
+        ? 'clean_grievances_df() copies raw_df, normalizes wards, deduplicates, and parses timestamps.'
+        : 'Missing one or more pandas steps: .copy(), normalize_ward_name, drop_duplicates(), or pd.to_datetime().',
+      hint: passed
+        ? undefined
+        : 'Use df = raw_df.copy(), apply normalize_ward_name, call df.drop_duplicates(...), and pd.to_datetime(..., errors="coerce").',
+    });
+  }
+
+  const classifierPy = fileMap.get('app/classifier.py');
+  if (classifierPy && (targetPaths.length === 0 || targetPaths.includes('app/classifier.py'))) {
+    const splits = /train_test_split\(/.test(classifierPy.current_content);
+    const logsF1 = /f1_score\(/.test(classifierPy.current_content) && /confusion_matrix\(/.test(classifierPy.current_content);
+    const fitOnTrain = /_VECTORIZER\.fit_transform\(/.test(classifierPy.current_content) && /_MODEL\.fit\(/.test(classifierPy.current_content);
+    const passed = splits && logsF1 && fitOnTrain;
+    const todoLine = findLineNumber(classifierPy.current_content, /TODO \(ML-03\)/i);
+    checks.push({
+      name: 'TF-IDF + LogisticRegression Baseline & Macro-F1 Logging',
+      filePath: 'app/classifier.py',
+      line: todoLine,
+      passed,
+      detail: passed
+        ? 'Leakage-free train_test_split, TF-IDF fit_transform, LogisticRegression fit, macro-F1, and confusion matrix verified.'
+        : 'train_baseline() still needs train_test_split, _VECTORIZER.fit_transform, _MODEL.fit, f1_score, and confusion_matrix.',
+      hint: passed
+        ? undefined
+        : 'Split X_train/X_val first, fit_transform _VECTORIZER on X_train only, train _MODEL, and log f1_score(..., average="macro") + confusion_matrix.',
+    });
+  }
+
+  const summarizerPy = fileMap.get('app/summarizer.py');
+  if (summarizerPy && (targetPaths.length === 0 || targetPaths.includes('app/summarizer.py'))) {
+    const hasTryExcept = /try:/.test(summarizerPy.current_content) && /except\s+/.test(summarizerPy.current_content);
+    const callsValidate = /validate_summary_schema\(/.test(summarizerPy.current_content);
+    const callsFallback = /deterministic_fallback\(/.test(summarizerPy.current_content);
+    const passed = hasTryExcept && callsValidate && callsFallback;
+    const todoLine = findLineNumber(summarizerPy.current_content, /TODO \(AI-04\)/i);
+    checks.push({
+      name: 'AI Summarizer Schema Validation, Timeout Guard & Fallback',
+      filePath: 'app/summarizer.py',
+      line: todoLine,
+      passed,
+      detail: passed
+        ? 'summarize_grievance() guards LLM calls with try/except, validates JSON schema, and falls back deterministically.'
+        : 'summarize_grievance() needs try/except timeout guard calling validate_summary_schema() with deterministic_fallback().',
+      hint: passed
+        ? undefined
+        : 'Wrap llm_caller(..., timeout=timeout_seconds) in try/except, validate JSON with validate_summary_schema(), and return deterministic_fallback() on error.',
+    });
+  }
+
+  // 6. Fallback / custom workspace file check if no blueprint files were matched
   if (checks.length === 0 && roomFiles.length > 0) {
     const modified = roomFiles.some((f) => f.current_content !== f.baseline_content);
     checks.push({

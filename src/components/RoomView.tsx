@@ -7,13 +7,16 @@ import {
   BookOpen,
   Calendar,
   Kanban,
+  Layers,
   Plus,
   RefreshCw,
   Users,
   X,
 } from 'lucide-react';
 import { api } from '../api';
-import { ROLE_META, STAGES, STAGE_META } from '../constants';
+import { COHORT_WAVES, ROLE_META, STAGES, STAGE_META } from '../constants';
+import { AiAssistantPanel } from './AiAssistantPanel';
+import { CertificationView } from './CertificationView';
 import { CreateTicketModal } from './CreateTicketModal';
 import { KanbanBoard } from './KanbanBoard';
 import { OversightView } from './OversightView';
@@ -26,7 +29,7 @@ import { TransitionModals, type ActiveTransitionModal } from './TransitionModals
 import { WorkflowGuide } from './WorkflowGuide';
 import type { EngineeringRole, RoomDetail, Ticket, TransitionAction, User } from '../types';
 
-type RoomTab = 'board' | 'steps' | 'oversight' | 'performance';
+type RoomTab = 'board' | 'steps' | 'certification' | 'oversight' | 'performance';
 
 const MODAL_ACTIONS: TransitionAction[] = [
   'SUBMIT_FOR_REVIEW',
@@ -120,6 +123,7 @@ export function RoomView({ user }: { user: User }) {
     acceptanceCriteria: string;
     priority: 'HIGH' | 'MEDIUM' | 'LOW';
     roleTrack: 'BACKEND_DEV' | 'FRONTEND_DEV' | 'FULLSTACK';
+    skillCategory?: import('../constants').SkillCategory;
     assigneeId?: string | null;
     isChangeRequest?: boolean;
     targetFiles?: string[];
@@ -127,6 +131,12 @@ export function RoomView({ user }: { user: User }) {
   }) {
     if (!roomId) return;
     await api.tickets.create(roomId, payload);
+    await loadRoom();
+  }
+
+  async function handleWaveUpdate(waveNumber?: number, waveMode?: boolean) {
+    if (!roomId) return;
+    await api.rooms.setRoomWave(roomId, { waveNumber, waveMode });
     await loadRoom();
   }
 
@@ -275,6 +285,17 @@ export function RoomView({ user }: { user: User }) {
               Project Steps &amp; Roles
             </button>
 
+            <button
+              type="button"
+              onClick={() => setActiveTab('certification')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                activeTab === 'certification' ? 'btn-primary' : 'text-ink-muted hover:bg-subtle hover:text-ink'
+              }`}
+            >
+              <Award className="w-3.5 h-3.5" />
+              Certification Progress
+            </button>
+
             {isMentor && (
               <>
                 <button
@@ -308,6 +329,79 @@ export function RoomView({ user }: { user: User }) {
           </div>
         )}
       </div>
+
+      {/* Current Active Wave Banner + Circular Peer Pairing Ring */}
+      {(room.waveMode || isMentor) && (
+        <div className="bg-surface border border-hairline rounded-xl px-4 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#EFF6FF] text-[#1D4ED8] text-xs font-semibold">
+                <Layers className="w-3.5 h-3.5" />
+                Current Active Wave: {room.activeWave?.daysLabel || 'Day 1'} —{' '}
+                {room.activeWave?.title || 'Corporate Basics & Setup'}
+              </span>
+              {room.cohortName && (
+                <span className="px-2 py-0.5 rounded-md bg-inset border border-hairline text-[11px] font-medium text-ink-muted">
+                  Batch: {room.cohortName}
+                </span>
+              )}
+              {room.activeWave?.quotaLabel && (
+                <span className="text-[11px] font-medium text-ink-muted">
+                  Target: {room.activeWave.quotaLabel}
+                </span>
+              )}
+            </div>
+            {room.activeWave?.description && (
+              <p className="text-xs text-ink-muted">{room.activeWave.description}</p>
+            )}
+            {members.length >= 2 && (
+              <div className="text-[11px] text-ink-muted flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span className="font-semibold text-ink">Peer Review Ring:</span>
+                {members.map((m, idx) => (
+                  <span key={m.userId} className="inline-flex items-center gap-1">
+                    <span className={m.userId === user.id ? 'font-semibold text-ink underline' : ''}>
+                      S{idx + 1} ({m.name.split(' ')[0]})
+                    </span>
+                    <span className="text-ink-faint">→</span>
+                  </span>
+                ))}
+                <span>S1 ({members[0].name.split(' ')[0]})</span>
+              </div>
+            )}
+          </div>
+
+          {isMentor && (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <select
+                aria-label="Current Active Wave"
+                value={room.activeWaveNumber || 1}
+                onChange={(e) => handleWaveUpdate(Number(e.target.value), true)}
+                className="px-3 py-1.5 text-xs font-medium border rounded-lg"
+              >
+                {COHORT_WAVES.map((w) => (
+                  <option key={w.waveNumber} value={w.waveNumber}>
+                    {w.daysLabel}: {w.title}
+                  </option>
+                ))}
+              </select>
+              {!room.waveMode && (
+                <button
+                  type="button"
+                  onClick={() => handleWaveUpdate(room.activeWaveNumber || 1, true)}
+                  className="px-2.5 py-1.5 rounded-lg border border-hairline bg-inset hover:bg-subtle text-xs font-medium text-ink"
+                >
+                  Enable Wave Mode
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Embedded Collapsible SprintSim AI Assistant */}
+      {room.status !== 'LOBBY' && (
+        <AiAssistantPanel roomId={room.id} waveNumber={room.activeWaveNumber || 1} />
+      )}
 
       {/* Clear 6-Step Project Bar when on Board */}
       {room.status !== 'LOBBY' && activeTab === 'board' && (
@@ -409,6 +503,8 @@ export function RoomView({ user }: { user: User }) {
         />
       ) : activeTab === 'steps' ? (
         <WorkflowGuide activeRole={myMembership?.currentRole} isMentor={isMentor} />
+      ) : activeTab === 'certification' ? (
+        <CertificationView roomId={room.id} user={user} />
       ) : activeTab === 'oversight' && isMentor ? (
         <OversightView
           tickets={tickets}

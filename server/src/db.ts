@@ -39,12 +39,26 @@ function ensureUserColumns(db: DatabaseSync): void {
 
 function ensureBlueprintColumns(db: DatabaseSync): void {
   const roomCols = db.prepare('PRAGMA table_info(rooms)').all() as { name: string }[];
-  if (roomCols.length > 0 && !roomCols.some((c) => c.name === 'blueprint_id')) {
-    db.exec(`ALTER TABLE rooms ADD COLUMN blueprint_id TEXT;`);
+  if (roomCols.length > 0) {
+    const existing = new Set(roomCols.map((c) => c.name));
+    if (!existing.has('blueprint_id')) db.exec(`ALTER TABLE rooms ADD COLUMN blueprint_id TEXT;`);
+    if (!existing.has('cohort_id')) db.exec(`ALTER TABLE rooms ADD COLUMN cohort_id TEXT;`);
+    if (!existing.has('wave_mode')) db.exec(`ALTER TABLE rooms ADD COLUMN wave_mode INTEGER NOT NULL DEFAULT 0;`);
+    if (!existing.has('active_wave_number')) {
+      db.exec(`ALTER TABLE rooms ADD COLUMN active_wave_number INTEGER NOT NULL DEFAULT 1;`);
+    }
   }
   const ticketCols = db.prepare('PRAGMA table_info(tickets)').all() as { name: string }[];
-  if (ticketCols.length > 0 && !ticketCols.some((c) => c.name === 'target_files_json')) {
-    db.exec(`ALTER TABLE tickets ADD COLUMN target_files_json TEXT;`);
+  if (ticketCols.length > 0) {
+    const existingT = new Set(ticketCols.map((c) => c.name));
+    if (!existingT.has('target_files_json')) db.exec(`ALTER TABLE tickets ADD COLUMN target_files_json TEXT;`);
+    if (!existingT.has('skill_category')) {
+      db.exec(`ALTER TABLE tickets ADD COLUMN skill_category TEXT NOT NULL DEFAULT 'GENERAL';`);
+    }
+  }
+  const memberCols = db.prepare('PRAGMA table_info(room_members)').all() as { name: string }[];
+  if (memberCols.length > 0 && !memberCols.some((c) => c.name === 'peer_reviewer_id')) {
+    db.exec(`ALTER TABLE room_members ADD COLUMN peer_reviewer_id TEXT;`);
   }
 }
 
@@ -337,6 +351,16 @@ export function initSchema(db: DatabaseSync): void {
       last_edited_by TEXT REFERENCES users(id),
       last_edited_at TEXT NOT NULL,
       UNIQUE(room_id, file_path)
+    );
+
+    CREATE TABLE IF NOT EXISTS cohorts (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      mentor_id TEXT NOT NULL REFERENCES users(id),
+      blueprint_id TEXT,
+      active_wave_number INTEGER NOT NULL DEFAULT 1,
+      wave_mode_enabled INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS system_migrations (

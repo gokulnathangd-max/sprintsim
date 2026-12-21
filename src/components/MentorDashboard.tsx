@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Users, AlertTriangle, Calendar, ArrowRight, X, CheckCircle2 } from 'lucide-react';
+import { Plus, Users, AlertTriangle, Calendar, ArrowRight, X, CheckCircle2, Layers, Download } from 'lucide-react';
 import { api } from '../api';
-import type { ProjectBlueprint, RoomSummary, User } from '../types';
+import { COHORT_WAVES } from '../constants';
+import type { CohortSummary, ProjectBlueprint, RoomSummary, User } from '../types';
 
 export function MentorDashboard({ user }: { user: User }) {
   const navigate = useNavigate();
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
+  const [cohorts, setCohorts] = useState<CohortSummary[]>([]);
   const [blueprints, setBlueprints] = useState<ProjectBlueprint[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
@@ -14,17 +16,26 @@ export function MentorDashboard({ user }: { user: User }) {
   const [name, setName] = useState('');
   const [scope, setScope] = useState('');
   const [durationDays, setDurationDays] = useState(15);
-  const [blueprintId, setBlueprintId] = useState<string>('bp_billing_portal_v2');
+  const [blueprintId, setBlueprintId] = useState<string>('bp_civicflow_ai');
+  const [waveMode, setWaveMode] = useState(false);
+  const [createCohortBatch, setCreateCohortBatch] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
   async function loadRooms() {
     try {
-      const [roomRes, bpRes] = await Promise.all([api.rooms.list(), api.rooms.blueprints()]);
+      const [roomRes, bpRes, cohRes] = await Promise.all([
+        api.rooms.list(),
+        api.rooms.blueprints(),
+        api.rooms.cohorts().catch(() => ({ cohorts: [], waves: COHORT_WAVES })),
+      ]);
       setRooms(roomRes.rooms);
       setBlueprints(bpRes.blueprints);
+      setCohorts(cohRes.cohorts);
       if (bpRes.blueprints.length > 0) {
-        setBlueprintId(bpRes.blueprints[0].id);
+        setBlueprintId((prev) =>
+          bpRes.blueprints.some((b) => b.id === prev) ? prev : bpRes.blueprints[0].id
+        );
       }
     } finally {
       setLoading(false);
@@ -45,17 +56,31 @@ export function MentorDashboard({ user }: { user: User }) {
         scope,
         durationDays,
         blueprintId: blueprintId || null,
+        waveMode: waveMode || createCohortBatch,
+        createCohortBatch,
+        roomCount: createCohortBatch ? 5 : 1,
       });
       setShowCreate(false);
       setName('');
       setScope('');
       setDurationDays(15);
-      navigate(`/rooms/${res.room.id}`);
+      setWaveMode(false);
+      setCreateCohortBatch(false);
+      if (createCohortBatch) {
+        await loadRooms();
+      } else {
+        navigate(`/rooms/${res.room.id}`);
+      }
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : 'Failed to create room.');
     } finally {
       setCreating(false);
     }
+  }
+
+  async function handleCohortWaveChange(cohortId: string, waveNumber: number) {
+    await api.rooms.setCohortWave(cohortId, waveNumber);
+    await loadRooms();
   }
 
   const activeRooms = rooms.filter((r) => r.status !== 'COMPLETED');
@@ -67,7 +92,7 @@ export function MentorDashboard({ user }: { user: User }) {
         <div>
           <h1 className="text-2xl font-semibold text-ink tracking-tight">Project Rooms</h1>
           <p className="text-sm text-ink-muted mt-1">
-            Welcome, {user.name}. Create a room, assign student roles, and guide your team through each project step.
+            Welcome, {user.name}. Create a room, synchronize cohort waves, assign roles, and audit 15-task certification.
           </p>
         </div>
         <button
@@ -79,6 +104,74 @@ export function MentorDashboard({ user }: { user: User }) {
           New Project Room
         </button>
       </div>
+
+      {/* Synchronized Cohort Wave Dashboards */}
+      {cohorts.length > 0 && (
+        <section className="space-y-4">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+            Synchronized Cohort Waves ({cohorts.length})
+          </h2>
+          <div className="space-y-4">
+            {cohorts.map((cohort) => (
+              <div key={cohort.id} className="bg-surface border border-hairline rounded-xl p-5 space-y-4">
+                <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#EFF6FF] text-[#1D4ED8] text-xs font-medium">
+                        <Layers className="w-3.5 h-3.5" />
+                        Wave Mode ({cohort.rooms.length} Rooms • {cohort.studentCount} Students)
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-inset border border-hairline text-xs font-medium text-ink">
+                        {cohort.activeWave.daysLabel}: {cohort.activeWave.title}
+                      </span>
+                    </div>
+                    <h3 className="text-base font-semibold text-ink">{cohort.name}</h3>
+                    <p className="text-xs text-ink-muted mt-0.5">{cohort.activeWave.description}</p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <select
+                      aria-label={`Active wave for ${cohort.name}`}
+                      value={cohort.activeWaveNumber}
+                      onChange={(e) => handleCohortWaveChange(cohort.id, Number(e.target.value))}
+                      className="px-3 py-2 text-xs font-medium border rounded-lg"
+                    >
+                      {COHORT_WAVES.map((w) => (
+                        <option key={w.waveNumber} value={w.waveNumber}>
+                          {w.daysLabel} — {w.title} ({w.quotaLabel})
+                        </option>
+                      ))}
+                    </select>
+                    <a
+                      href={api.badges.cohortCsvUrl(cohort.id)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-hairline bg-inset hover:bg-subtle text-xs font-medium text-ink"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Export Cohort CSV
+                    </a>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+                  {cohort.rooms.map((cr) => (
+                    <Link
+                      key={cr.id}
+                      to={`/rooms/${cr.id}`}
+                      className="p-2.5 rounded-lg border border-hairline bg-inset hover:border-strong text-xs flex flex-col justify-between gap-1"
+                    >
+                      <div className="font-semibold text-ink truncate">{cr.name}</div>
+                      <div className="flex items-center justify-between text-[11px] text-ink-muted tabular-nums">
+                        <span>Code: {cr.inviteCode}</span>
+                        <span>{cr.status}</span>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Active & Lobby Rooms */}
       <section className="space-y-4">
@@ -246,7 +339,14 @@ export function MentorDashboard({ user }: { user: User }) {
                 <select
                   id="room-blueprint"
                   value={blueprintId}
-                  onChange={(e) => setBlueprintId(e.target.value)}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setBlueprintId(nextId);
+                    const bp = blueprints.find((b) => b.id === nextId);
+                    if (bp && !scope.trim()) {
+                      setScope(bp.description);
+                    }
+                  }}
                   className="w-full px-3 py-2 text-xs border rounded-lg"
                 >
                   {blueprints.map((bp) => (
@@ -258,9 +358,53 @@ export function MentorDashboard({ user }: { user: User }) {
                 </select>
                 {blueprints.find((b) => b.id === blueprintId) && (
                   <p className="text-[11px] text-ink-muted mt-1">
+                    <span className="font-medium text-ink">
+                      {blueprints.find((b) => b.id === blueprintId)!.difficulty} •{' '}
+                      {blueprints.find((b) => b.id === blueprintId)!.techStack}
+                    </span>
+                    <br />
                     {blueprints.find((b) => b.id === blueprintId)!.description}
                   </p>
                 )}
+              </div>
+
+              {/* Wave Mode & 5-Room Batch Toggle */}
+              <div className="p-3 rounded-lg border border-hairline bg-inset space-y-2.5">
+                <label className="flex items-start gap-2.5 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={waveMode}
+                    onChange={(e) => {
+                      setWaveMode(e.target.checked);
+                      if (!e.target.checked) setCreateCohortBatch(false);
+                    }}
+                    className="mt-0.5 rounded"
+                  />
+                  <div>
+                    <div className="font-semibold text-ink">Enable Synchronized Wave Mode</div>
+                    <div className="text-[11px] text-ink-muted">
+                      Displays Current Active Wave banner, activates S1→S2→S3→S4→S5→S1 peer-review ring, and auto-switches SprintSim AI Assistant modes.
+                    </div>
+                  </div>
+                </label>
+
+                <label className="flex items-start gap-2.5 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={createCohortBatch}
+                    onChange={(e) => {
+                      setCreateCohortBatch(e.target.checked);
+                      if (e.target.checked) setWaveMode(true);
+                    }}
+                    className="mt-0.5 rounded"
+                  />
+                  <div>
+                    <div className="font-semibold text-ink">Create 5-Room Synchronized Batch (25 Students)</div>
+                    <div className="text-[11px] text-ink-muted">
+                      Generates Squads Alpha–Epsilon sharing one 15-day Wave timeline and Cohort CSV export.
+                    </div>
+                  </div>
+                </label>
               </div>
 
               <div>

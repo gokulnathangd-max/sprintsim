@@ -1,3 +1,5 @@
+import type { AiAgentMode, SkillCategory, WaveDefinition } from './constants';
+
 export type AccountType = 'MENTOR' | 'STUDENT';
 
 export type Stage =
@@ -63,6 +65,81 @@ export interface RoomSummary {
   doneCount: number;
   stuckCount: number;
   myRole: EngineeringRole | null;
+  cohortId?: string | null;
+  cohortName?: string | null;
+  waveMode?: boolean;
+  activeWaveNumber?: number;
+  activeWave?: WaveDefinition;
+}
+
+export interface CohortSummary {
+  id: string;
+  name: string;
+  blueprintId: string | null;
+  activeWaveNumber: number;
+  activeWave: WaveDefinition;
+  waveModeEnabled: boolean;
+  createdAt: string;
+  studentCount: number;
+  rooms: {
+    id: string;
+    name: string;
+    inviteCode: string;
+    status: 'LOBBY' | 'ACTIVE' | 'COMPLETED';
+    durationDays: number;
+  }[];
+}
+
+export interface CertificationStudentProgress {
+  userId: string;
+  name: string;
+  email: string;
+  roomId: string;
+  roomName: string;
+  inviteCode: string;
+  quotas: {
+    pythonBackend: number;
+    codeReview: number;
+    dataScience: number;
+    ml: number;
+    qaTesting: number;
+    aiIntegration: number;
+    devops: number;
+  };
+  targets: {
+    pythonBackend: number;
+    codeReview: number;
+    dataScience: number;
+    ml: number;
+    qaTesting: number;
+    aiIntegration: number;
+    devops: number;
+    total: number;
+  };
+  totalCompleted: number;
+  rejectionsHandled: number;
+  unresolvedStuckCount: number;
+  eligibleVerifiedIntern: boolean;
+  eligibleWithDistinction: boolean;
+  certStatus: 'IN_PROGRESS' | 'ELIGIBLE_VERIFIED_INTERN' | 'VERIFIED_INTERN' | 'WITH_DISTINCTION';
+  issuedCertificates: {
+    id: string;
+    verificationId: string;
+    badgeType: string;
+    badgeTitle: string;
+    issuedAt: string;
+  }[];
+}
+
+export interface AiChatResponse {
+  mode: AiAgentMode;
+  waveNumber: number;
+  waveTitle: string;
+  waveDays: string;
+  provider: string;
+  model: string;
+  reply: string;
+  guardrail: string;
 }
 
 export interface RoleStats {
@@ -93,6 +170,8 @@ export interface RoomMember {
   email: string;
   title: string;
   currentRole: EngineeringRole | null;
+  peerReviewerId?: string | null;
+  peerReviewerName?: string | null;
   joinedAt: string;
   roleHistory: RoleHistoryEntry[];
   totals: RoleStats | null;
@@ -130,6 +209,7 @@ export interface Ticket {
   stage: Stage;
   priority: 'HIGH' | 'MEDIUM' | 'LOW';
   roleTrack: 'BACKEND_DEV' | 'FRONTEND_DEV' | 'FULLSTACK';
+  skillCategory?: SkillCategory;
   assigneeId: string | null;
   assigneeName: string | null;
   originalAuthorId: string | null;
@@ -169,6 +249,11 @@ export interface RoomDetail {
     sprintDay: number;
     stuckCount: number;
     guidedRoomId?: string | null;
+    cohortId?: string | null;
+    cohortName?: string | null;
+    waveMode?: boolean;
+    activeWaveNumber?: number;
+    activeWave?: WaveDefinition;
   };
   myMembership: {
     currentRole: EngineeringRole | null;
@@ -404,6 +489,9 @@ export interface TicketWorkspaceData {
     status: 'LOBBY' | 'ACTIVE' | 'COMPLETED';
     isSharedRepo?: boolean;
     isSoloStudentRoom?: boolean;
+    waveMode?: boolean;
+    activeWaveNumber?: number;
+    activeWave?: WaveDefinition;
   };
   ticket: {
     id: string;

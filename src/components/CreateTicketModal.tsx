@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
-import { ROLE_META } from '../constants';
+import { ROLE_META, type SkillCategory } from '../constants';
 import type { RoomMember } from '../types';
 
 interface CreateTicketModalProps {
@@ -14,6 +14,7 @@ interface CreateTicketModalProps {
     acceptanceCriteria: string;
     priority: 'HIGH' | 'MEDIUM' | 'LOW';
     roleTrack: 'BACKEND_DEV' | 'FRONTEND_DEV' | 'FULLSTACK';
+    skillCategory?: SkillCategory;
     assigneeId?: string | null;
     isChangeRequest?: boolean;
     targetFiles?: string[];
@@ -33,6 +34,7 @@ export function CreateTicketModal({
   const [acceptanceCriteria, setAcceptanceCriteria] = useState('');
   const [priority, setPriority] = useState<'HIGH' | 'MEDIUM' | 'LOW'>('MEDIUM');
   const [roleTrack, setRoleTrack] = useState<'BACKEND_DEV' | 'FRONTEND_DEV' | 'FULLSTACK'>('BACKEND_DEV');
+  const [skillCategory, setSkillCategory] = useState<SkillCategory>('PYTHON_BACKEND');
   const [assigneeId, setAssigneeId] = useState<string>('');
   const [selectedFiles, setSelectedFiles] = useState<string[]>([]);
   const [starterCode, setStarterCode] = useState('');
@@ -59,6 +61,7 @@ export function CreateTicketModal({
         acceptanceCriteria,
         priority,
         roleTrack,
+        skillCategory,
         assigneeId: assigneeId || null,
         isChangeRequest,
         targetFiles: selectedFiles.length > 0 ? selectedFiles : undefined,
@@ -114,7 +117,7 @@ export function CreateTicketModal({
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
               <label className="block text-xs font-medium text-ink-secondary mb-1.5">Priority</label>
               <select
@@ -138,6 +141,22 @@ export function CreateTicketModal({
                 <option value="BACKEND_DEV">Backend Dev</option>
                 <option value="FRONTEND_DEV">Frontend Dev</option>
                 <option value="FULLSTACK">Fullstack</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-ink-secondary mb-1.5">Certification Category</label>
+              <select
+                value={skillCategory}
+                onChange={(e) => setSkillCategory(e.target.value as SkillCategory)}
+                className="w-full px-3 py-2 text-xs border rounded-lg"
+              >
+                <option value="PYTHON_BACKEND">Python &amp; Backend (0/3)</option>
+                <option value="DATA_SCIENCE">Data Analysis &amp; DS (0/3)</option>
+                <option value="ML">Machine Learning (0/2)</option>
+                <option value="AI_INTEGRATION">AI Integration (0/2)</option>
+                <option value="QA_TESTING">QA Testing (0/2)</option>
+                <option value="DEVOPS">DevOps &amp; Release (0/1)</option>
               </select>
             </div>
 

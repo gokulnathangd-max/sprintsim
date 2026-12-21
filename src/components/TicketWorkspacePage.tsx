@@ -30,6 +30,7 @@ import {
 import { api } from '../api';
 import { ROLE_META, ROLES, formatDateTime } from '../constants';
 import { useTheme } from '../theme';
+import { AiAssistantPanel } from './AiAssistantPanel';
 import { PriorityBadge, RolePill, StagePill } from './StatusPill';
 import { TooltipButton } from './TooltipButton';
 import type {
@@ -1673,6 +1674,16 @@ export function TicketWorkspacePage({ user }: { user: User }) {
           )}
         </div>
       </div>
+
+      {/* Collapsible Embedded SprintSim AI Assistant */}
+      <AiAssistantPanel
+        roomId={room.id}
+        waveNumber={room.activeWaveNumber || 1}
+        ticketId={ticket.id}
+        ticketKey={ticket.ticketKey}
+        filePath={activeFile?.filePath}
+        codeSnippet={activeFile ? drafts[activeFile.id] ?? activeFile.currentContent : undefined}
+      />
     </div>
   );
 }

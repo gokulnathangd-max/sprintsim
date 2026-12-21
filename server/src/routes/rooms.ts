@@ -3,9 +3,11 @@ import crypto from 'node:crypto';
 import { getDb } from '../db.ts';
 import { requireAuth, requireMentor, type AuthedRequest } from '../auth.ts';
 import {
+  COHORT_WAVES,
   ROLE_META,
   ROLES,
   ROTATION_ORDER,
+  getWaveDefinition,
   type EngineeringRole,
 } from '../constants.ts';
 import {
@@ -18,6 +20,8 @@ import { computeRoomPerformance } from '../stats.ts';
 import { ensureLiveRoomGuidedMission } from '../pathsData.ts';
 import { seedBlueprints, seedRoomFilesFromBlueprint } from '../blueprintData.ts';
 import { ensureDefaultTicketWorkspace } from '../workspaceData.ts';
+import { buildPeerPermissionContext, getRoomActiveWave, syncCircularPeerPairs } from '../cohorts.ts';
+import { inferTicketSkillCategory } from '../certification.ts';
 
 const router = Router();
 router.use(requireAuth);
@@ -111,6 +115,7 @@ router.get('/', (req: AuthedRequest, res) => {
       .all(r.id) as Pick<TicketRow, 'stage' | 'stage_entered_at'>[];
     const stuckCount = tickets.filter((t) => isTicketStuck(t)).length;
     const doneCount = tickets.filter((t) => t.stage === 'DONE').length;
+    const waveInfo = getRoomActiveWave(db, r);
 
     return {
       id: r.id,
@@ -130,10 +135,175 @@ router.get('/', (req: AuthedRequest, res) => {
       doneCount,
       stuckCount,
       myRole: r.my_role ?? null,
+      cohortId: r.cohort_id || null,
+      cohortName: waveInfo.cohortName,
+      waveMode: waveInfo.waveMode,
+      activeWaveNumber: waveInfo.waveNumber,
+      activeWave: waveInfo.wave,
     };
   });
 
   res.json({ rooms: enriched });
+});
+
+router.get('/cohorts', requireMentor, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const db = getDb();
+
+  const cohortRows = db
+    .prepare('SELECT * FROM cohorts WHERE mentor_id = ? ORDER BY created_at DESC')
+    .all(user.id) as {
+    id: string;
+    name: string;
+    mentor_id: string;
+    blueprint_id: string | null;
+    active_wave_number: number;
+    wave_mode_enabled: number;
+    created_at: string;
+  }[];
+
+  const cohorts = cohortRows.map((c) => {
+    const linkedRooms = db
+      .prepare('SELECT id, name, invite_code, status, duration_days FROM rooms WHERE cohort_id = ? ORDER BY created_at ASC')
+      .all(c.id) as { id: string; name: string; invite_code: string; status: string; duration_days: number }[];
+    const studentCount = linkedRooms.reduce((sum, r) => {
+      const cnt = (db.prepare('SELECT COUNT(*) as cnt FROM room_members WHERE room_id = ?').get(r.id) as { cnt: number }).cnt;
+      return sum + cnt;
+    }, 0);
+
+    return {
+      id: c.id,
+      name: c.name,
+      blueprintId: c.blueprint_id,
+      activeWaveNumber: c.active_wave_number,
+      activeWave: getWaveDefinition(c.active_wave_number),
+      waveModeEnabled: c.wave_mode_enabled === 1,
+      createdAt: c.created_at,
+      studentCount,
+      rooms: linkedRooms.map((r) => ({
+        id: r.id,
+        name: r.name,
+        inviteCode: r.invite_code,
+        status: r.status,
+        durationDays: r.duration_days,
+      })),
+    };
+  });
+
+  res.json({ cohorts, waves: COHORT_WAVES });
+});
+
+router.post('/cohorts/:cohortId/wave', requireMentor, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const cohortId = String(req.params.cohortId);
+  const waveNum = Number(req.body?.waveNumber);
+  if (!Number.isInteger(waveNum) || waveNum < 1 || waveNum > COHORT_WAVES.length) {
+    res.status(400).json({ error: `waveNumber must be between 1 and ${COHORT_WAVES.length}.` });
+    return;
+  }
+
+  const db = getDb();
+  const cohort = db.prepare('SELECT * FROM cohorts WHERE id = ?').get(cohortId) as
+    | { id: string; mentor_id: string; name: string }
+    | undefined;
+  if (!cohort || cohort.mentor_id !== user.id) {
+    res.status(403).json({ error: 'Only the cohort Mentor can update the active wave.' });
+    return;
+  }
+
+  const wave = getWaveDefinition(waveNum);
+  const now = new Date().toISOString();
+
+  db.prepare('UPDATE cohorts SET active_wave_number = ? WHERE id = ?').run(waveNum, cohortId);
+  db.prepare('UPDATE rooms SET active_wave_number = ?, wave_mode = 1 WHERE cohort_id = ?').run(waveNum, cohortId);
+
+  const cohortRooms = db.prepare('SELECT id FROM rooms WHERE cohort_id = ?').all(cohortId) as { id: string }[];
+  const logIns = db.prepare(
+    `INSERT INTO audit_logs (id, room_id, ticket_id, actor_id, actor_role, action_type, summary, metadata_json, created_at)
+     VALUES (?, ?, NULL, ?, 'MENTOR', 'WAVE_CHANGED', ?, ?, ?)`
+  );
+  for (const r of cohortRooms) {
+    logIns.run(
+      `log_${crypto.randomUUID().slice(0, 12)}`,
+      r.id,
+      user.id,
+      `${user.name} switched synchronized cohort wave to ${wave.daysLabel}: ${wave.title}.`,
+      JSON.stringify({ cohortId, waveNumber: waveNum }),
+      now
+    );
+  }
+
+  res.json({ ok: true, waveNumber: waveNum, activeWave: wave, syncedRoomCount: cohortRooms.length });
+});
+
+router.patch('/:roomId/wave', requireMentor, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const { waveNumber, waveMode } = req.body || {};
+
+  const db = getDb();
+  const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(roomId) as RoomRow | undefined;
+  if (!room || room.mentor_id !== user.id) {
+    res.status(403).json({ error: 'Only the room Mentor can update Wave Mode.' });
+    return;
+  }
+
+  const nextWaveMode = typeof waveMode === 'boolean' ? (waveMode ? 1 : 0) : room.wave_mode ?? 0;
+  const nextWaveNum =
+    waveNumber !== undefined
+      ? Math.max(1, Math.min(COHORT_WAVES.length, Math.round(Number(waveNumber) || 1)))
+      : room.active_wave_number || 1;
+  const wave = getWaveDefinition(nextWaveNum);
+  const now = new Date().toISOString();
+
+  if (room.cohort_id) {
+    db.prepare('UPDATE cohorts SET active_wave_number = ?, wave_mode_enabled = ? WHERE id = ?').run(
+      nextWaveNum,
+      nextWaveMode,
+      room.cohort_id
+    );
+    db.prepare('UPDATE rooms SET active_wave_number = ?, wave_mode = ? WHERE cohort_id = ?').run(
+      nextWaveNum,
+      nextWaveMode,
+      room.cohort_id
+    );
+    const siblingRooms = db.prepare('SELECT id FROM rooms WHERE cohort_id = ?').all(room.cohort_id) as { id: string }[];
+    const logIns = db.prepare(
+      `INSERT INTO audit_logs (id, room_id, ticket_id, actor_id, actor_role, action_type, summary, metadata_json, created_at)
+       VALUES (?, ?, NULL, ?, 'MENTOR', 'WAVE_CHANGED', ?, ?, ?)`
+    );
+    for (const sr of siblingRooms) {
+      syncCircularPeerPairs(db, sr.id);
+      logIns.run(
+        `log_${crypto.randomUUID().slice(0, 12)}`,
+        sr.id,
+        user.id,
+        `${user.name} synced cohort wave to ${wave.daysLabel}: ${wave.title}.`,
+        JSON.stringify({ cohortId: room.cohort_id, waveNumber: nextWaveNum, waveMode: nextWaveMode === 1 }),
+        now
+      );
+    }
+  } else {
+    db.prepare('UPDATE rooms SET active_wave_number = ?, wave_mode = ? WHERE id = ?').run(
+      nextWaveNum,
+      nextWaveMode,
+      roomId
+    );
+    syncCircularPeerPairs(db, roomId);
+    db.prepare(
+      `INSERT INTO audit_logs (id, room_id, ticket_id, actor_id, actor_role, action_type, summary, metadata_json, created_at)
+       VALUES (?, ?, NULL, ?, 'MENTOR', 'WAVE_CHANGED', ?, ?, ?)`
+    ).run(
+      `log_${crypto.randomUUID().slice(0, 12)}`,
+      roomId,
+      user.id,
+      `${user.name} updated Active Wave to ${wave.daysLabel}: ${wave.title}.`,
+      JSON.stringify({ waveNumber: nextWaveNum, waveMode: nextWaveMode === 1 }),
+      now
+    );
+  }
+
+  res.json({ ok: true, waveMode: nextWaveMode === 1, activeWaveNumber: nextWaveNum, activeWave: wave });
 });
 
 router.get('/blueprints', (_req, res) => {
@@ -166,46 +336,60 @@ router.get('/blueprints', (_req, res) => {
   });
 });
 
-router.post('/', requireMentor, (req: AuthedRequest, res) => {
-  const user = req.user!;
-  const { name, scope, durationDays, blueprintId } = req.body || {};
-  const cleanName = typeof name === 'string' ? name.trim() : '';
-  const cleanScope = typeof scope === 'string' ? scope.trim() : '';
-  const days = Number.isFinite(Number(durationDays)) ? Math.max(1, Math.min(60, Math.round(Number(durationDays)))) : 15;
-  const cleanBlueprintId = typeof blueprintId === 'string' && blueprintId.trim() ? blueprintId.trim() : null;
-
-  if (cleanName.length < 3) {
-    res.status(400).json({ error: 'Room name must be at least 3 characters.' });
-    return;
+function createSingleRoomWithBlueprint(
+  db: ReturnType<typeof getDb>,
+  params: {
+    name: string;
+    scope: string;
+    durationDays: number;
+    mentorId: string;
+    mentorName: string;
+    blueprintId: string | null;
+    cohortId: string | null;
+    waveMode: boolean;
+    activeWaveNumber: number;
   }
-  if (cleanScope.length < 10) {
-    res.status(400).json({ error: 'Project scope/brief must be at least 10 characters.' });
-    return;
-  }
-
-  const db = getDb();
-  seedBlueprints(db);
+) {
   const id = `room_${crypto.randomUUID().slice(0, 12)}`;
   const inviteCode = generateInviteCode(db);
   const now = new Date().toISOString();
 
   db.prepare(
-    `INSERT INTO rooms (id, name, scope, invite_code, duration_days, status, mentor_id, blueprint_id, created_at)
-     VALUES (?, ?, ?, ?, ?, 'LOBBY', ?, ?, ?)`
-  ).run(id, cleanName, cleanScope, inviteCode, days, user.id, cleanBlueprintId, now);
+    `INSERT INTO rooms (id, name, scope, invite_code, duration_days, status, mentor_id, blueprint_id, cohort_id, wave_mode, active_wave_number, created_at)
+     VALUES (?, ?, ?, ?, ?, 'LOBBY', ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    params.name,
+    params.scope,
+    inviteCode,
+    params.durationDays,
+    params.mentorId,
+    params.blueprintId,
+    params.cohortId,
+    params.waveMode ? 1 : 0,
+    params.activeWaveNumber,
+    now
+  );
 
-  if (cleanBlueprintId) {
-    const { seeded, blueprint } = seedRoomFilesFromBlueprint(db, id, cleanBlueprintId, user.id);
+  if (params.blueprintId) {
+    const { seeded, blueprint } = seedRoomFilesFromBlueprint(db, id, params.blueprintId, params.mentorId);
     if (seeded && blueprint) {
       const insTkt = db.prepare(
         `INSERT INTO tickets (
           id, room_id, ticket_key, title, user_story, acceptance_criteria, stage, priority, role_track,
-          target_files_json, needs_reassignment, is_change_request, is_locked, stage_entered_at, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, 'TODO', ?, ?, ?, 0, 0, 0, ?, ?, ?)`
+          skill_category, target_files_json, needs_reassignment, is_change_request, is_locked, stage_entered_at, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'TODO', ?, ?, ?, ?, 0, 0, 0, ?, ?, ?)`
       );
       blueprint.seed_tickets.forEach((st, idx) => {
         const tId = `tkt_${crypto.randomUUID().slice(0, 12)}`;
-        const tKey = `SPR-${101 + idx}`;
+        const tKey = st.ticket_key || `SPR-${101 + idx}`;
+        const skillCat = inferTicketSkillCategory({
+          ticketKey: tKey,
+          title: st.title,
+          roleTrack: st.role_track,
+          targetFiles: st.target_files,
+          skillCategory: st.skill_category,
+        });
         insTkt.run(
           tId,
           id,
@@ -215,6 +399,7 @@ router.post('/', requireMentor, (req: AuthedRequest, res) => {
           st.acceptance_criteria,
           st.priority,
           st.role_track,
+          skillCat,
           JSON.stringify(st.target_files),
           now,
           now,
@@ -230,7 +415,7 @@ router.post('/', requireMentor, (req: AuthedRequest, res) => {
             acceptance_criteria: st.acceptance_criteria,
             role_track: st.role_track,
           },
-          user.id
+          params.mentorId
         );
       });
     }
@@ -239,21 +424,101 @@ router.post('/', requireMentor, (req: AuthedRequest, res) => {
   db.prepare(
     `INSERT INTO audit_logs (id, room_id, ticket_id, actor_id, actor_role, action_type, summary, created_at)
      VALUES (?, ?, NULL, ?, 'MENTOR', 'ROOM_CREATED', ?, ?)`
-  ).run(`log_${crypto.randomUUID().slice(0, 12)}`, id, user.id, `${user.name} created room "${cleanName}" (${inviteCode}).`, now);
+  ).run(`log_${crypto.randomUUID().slice(0, 12)}`, id, params.mentorId, `${params.mentorName} created room "${params.name}" (${inviteCode}).`, now);
 
-  ensureLiveRoomGuidedMission(db, id, cleanName, cleanScope);
+  ensureLiveRoomGuidedMission(db, id, params.name, params.scope);
 
-  res.status(201).json({
-    room: {
-      id,
-      name: cleanName,
-      scope: cleanScope,
-      inviteCode,
-      durationDays: days,
-      status: 'LOBBY',
-      blueprintId: cleanBlueprintId,
-    },
+  return {
+    id,
+    name: params.name,
+    scope: params.scope,
+    inviteCode,
+    durationDays: params.durationDays,
+    status: 'LOBBY' as const,
+    blueprintId: params.blueprintId,
+    cohortId: params.cohortId,
+    waveMode: params.waveMode,
+    activeWaveNumber: params.activeWaveNumber,
+  };
+}
+
+router.post('/', requireMentor, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const { name, scope, durationDays, blueprintId, waveMode, createCohortBatch, roomCount } = req.body || {};
+  const cleanName = typeof name === 'string' ? name.trim() : '';
+  const cleanScope = typeof scope === 'string' ? scope.trim() : '';
+  const days = Number.isFinite(Number(durationDays)) ? Math.max(1, Math.min(60, Math.round(Number(durationDays)))) : 15;
+  const cleanBlueprintId = typeof blueprintId === 'string' && blueprintId.trim() ? blueprintId.trim() : null;
+  const enableWave = Boolean(waveMode || createCohortBatch);
+
+  if (cleanName.length < 3) {
+    res.status(400).json({ error: 'Room name must be at least 3 characters.' });
+    return;
+  }
+  if (cleanScope.length < 10) {
+    res.status(400).json({ error: 'Project scope/brief must be at least 10 characters.' });
+    return;
+  }
+
+  const db = getDb();
+  seedBlueprints(db);
+  const now = new Date().toISOString();
+
+  if (createCohortBatch) {
+    const count = Number.isFinite(Number(roomCount)) ? Math.max(2, Math.min(10, Math.round(Number(roomCount)))) : 5;
+    const cohortId = `coh_${crypto.randomUUID().slice(0, 12)}`;
+    db.prepare(
+      `INSERT INTO cohorts (id, name, mentor_id, blueprint_id, active_wave_number, wave_mode_enabled, created_at)
+       VALUES (?, ?, ?, ?, 1, 1, ?)`
+    ).run(cohortId, cleanName, user.id, cleanBlueprintId, now);
+
+    const squadLabels = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta', 'Eta', 'Theta', 'Iota', 'Kappa'];
+    const cohortRooms = [];
+    for (let i = 0; i < count; i++) {
+      const room = createSingleRoomWithBlueprint(db, {
+        name: `${cleanName} — Squad ${squadLabels[i] || i + 1}`,
+        scope: cleanScope,
+        durationDays: days,
+        mentorId: user.id,
+        mentorName: user.name,
+        blueprintId: cleanBlueprintId,
+        cohortId,
+        waveMode: true,
+        activeWaveNumber: 1,
+      });
+      cohortRooms.push(room);
+    }
+
+    res.status(201).json({
+      room: cohortRooms[0],
+      cohortId,
+      cohortRooms,
+    });
+    return;
+  }
+
+  let cohortId: string | null = null;
+  if (enableWave) {
+    cohortId = `coh_${crypto.randomUUID().slice(0, 12)}`;
+    db.prepare(
+      `INSERT INTO cohorts (id, name, mentor_id, blueprint_id, active_wave_number, wave_mode_enabled, created_at)
+       VALUES (?, ?, ?, ?, 1, 1, ?)`
+    ).run(cohortId, cleanName, user.id, cleanBlueprintId, now);
+  }
+
+  const room = createSingleRoomWithBlueprint(db, {
+    name: cleanName,
+    scope: cleanScope,
+    durationDays: days,
+    mentorId: user.id,
+    mentorName: user.name,
+    blueprintId: cleanBlueprintId,
+    cohortId,
+    waveMode: enableWave,
+    activeWaveNumber: 1,
   });
+
+  res.status(201).json({ room, cohortId });
 });
 
 router.post('/join', (req: AuthedRequest, res) => {
@@ -305,6 +570,8 @@ router.post('/join', (req: AuthedRequest, res) => {
      VALUES (?, ?, NULL, ?, NULL, 'MEMBER_JOINED', ?, ?)`
   ).run(`log_${crypto.randomUUID().slice(0, 12)}`, room.id, user.id, `${user.name} joined the room lobby.`, now);
 
+  syncCircularPeerPairs(db, room.id);
+
   res.status(201).json({ roomId: room.id, status: room.status, alreadyMember: false });
 });
 
@@ -332,12 +599,13 @@ router.get('/:roomId', (req: AuthedRequest, res) => {
        FROM room_members rm
        JOIN users u ON u.id = rm.user_id
        WHERE rm.room_id = ?
-       ORDER BY rm.joined_at ASC`
+       ORDER BY rm.joined_at ASC, rm.id ASC`
     )
     .all(roomId) as {
     id: string;
     user_id: string;
     current_role: EngineeringRole | null;
+    peer_reviewer_id: string | null;
     joined_at: string;
     last_role_change_from: EngineeringRole | null;
     last_role_change_to: EngineeringRole | null;
@@ -347,6 +615,14 @@ router.get('/:roomId', (req: AuthedRequest, res) => {
     email: string;
     title: string;
   }[];
+
+  if (memberRows.length >= 2 && memberRows.some((m) => !m.peer_reviewer_id)) {
+    const synced = syncCircularPeerPairs(db, roomId);
+    const pairMap = new Map(synced.map((p) => [p.userId, p.peerReviewerId]));
+    for (const m of memberRows) {
+      m.peer_reviewer_id = pairMap.get(m.user_id) || null;
+    }
+  }
 
   const userNameMap = new Map<string, string>();
   userNameMap.set(mentor.id, mentor.name);
@@ -396,12 +672,14 @@ router.get('/:roomId', (req: AuthedRequest, res) => {
     createdAt: a.created_at,
   }));
 
-  const isSoloStudentRoom = memberRows.length <= 1;
+  const waveInfo = getRoomActiveWave(db, room);
+  const effectiveRoom: RoomRow = { ...room, wave_mode: waveInfo.waveMode ? 1 : 0, active_wave_number: waveInfo.waveNumber };
 
   const tickets = ticketRows.map((t) => {
     const assigneeName = t.assignee_id ? userNameMap.get(t.assignee_id) || 'Unknown' : null;
     const originalAuthorName = t.original_author_id ? userNameMap.get(t.original_author_id) || 'Unknown' : null;
-    const permissions = getTicketPermissions(t, room, user, memberRole, assigneeName, isSoloStudentRoom);
+    const peerCtx = buildPeerPermissionContext(db, effectiveRoom, t, memberRows.length);
+    const permissions = getTicketPermissions(t, effectiveRoom, user, memberRole, assigneeName, peerCtx);
     const stuck = isTicketStuck(t);
     const ticketLogs = parsedAuditLogs
       .filter((l) => l.ticketId === t.id)
@@ -418,6 +696,7 @@ router.get('/:roomId', (req: AuthedRequest, res) => {
       stage: t.stage,
       priority: t.priority,
       roleTrack: t.role_track,
+      skillCategory: t.skill_category || inferTicketSkillCategory({ ticketKey: t.ticket_key, title: t.title, roleTrack: t.role_track }),
       assigneeId: t.assignee_id,
       assigneeName,
       originalAuthorId: t.original_author_id,
@@ -462,6 +741,8 @@ router.get('/:roomId', (req: AuthedRequest, res) => {
     email: m.email,
     title: m.title,
     currentRole: m.current_role,
+    peerReviewerId: m.peer_reviewer_id || null,
+    peerReviewerName: m.peer_reviewer_id ? userNameMap.get(m.peer_reviewer_id) || null : null,
     joinedAt: m.joined_at,
     roleHistory: perfByUser.get(m.user_id)?.rolesCompleted || [],
     totals: perfByUser.get(m.user_id)?.totals || null,
@@ -488,6 +769,11 @@ router.get('/:roomId', (req: AuthedRequest, res) => {
       sprintDay: computeSprintDay(room),
       stuckCount,
       guidedRoomId: guidedMission?.id || null,
+      cohortId: room.cohort_id || null,
+      cohortName: waveInfo.cohortName,
+      waveMode: waveInfo.waveMode,
+      activeWaveNumber: waveInfo.waveNumber,
+      activeWave: waveInfo.wave,
     },
     myMembership: membership
       ? {
@@ -725,6 +1011,7 @@ router.post('/:roomId/start', requireMentor, (req: AuthedRequest, res) => {
 
   const now = new Date().toISOString();
   db.prepare(`UPDATE rooms SET status = 'ACTIVE', started_at = ? WHERE id = ?`).run(now, roomId);
+  syncCircularPeerPairs(db, roomId);
 
   for (const m of members) {
     db.prepare(

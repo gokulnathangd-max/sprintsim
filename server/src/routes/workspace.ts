@@ -6,11 +6,14 @@ import { ROLES, type EngineeringRole } from '../constants.ts';
 import { getTicketPermissions, isDevRole, type RoomRow, type TicketRow } from '../stateMachine.ts';
 import { ensureDefaultTicketWorkspace } from '../workspaceData.ts';
 import { runWorkspaceChecks } from '../workspaceChecks.ts';
+import { buildPeerPermissionContext, getRoomActiveWave } from '../cohorts.ts';
 
 const router = Router();
 router.use(requireAuth);
 
-function canRoleEditRoomFile(memberRole: EngineeringRole | null, fileScope: string): boolean {
+function canRoleEditRoomFile(memberRole: EngineeringRole | null, fileScope: string, waveMode = false): boolean {
+  if (fileScope === 'PLANNING') return false;
+  if (waveMode) return memberRole !== null;
   if (!memberRole || !isDevRole(memberRole)) return false;
   if (fileScope === 'SHARED') return true;
   return memberRole === fileScope;
@@ -69,9 +72,12 @@ router.get('/tickets/:ticketId/workspace', (req: AuthedRequest, res) => {
   const memberCountRow = db
     .prepare('SELECT COUNT(*) as cnt FROM room_members WHERE room_id = ?')
     .get(room.id) as { cnt: number };
-  const isSoloStudentRoom = memberCountRow.cnt <= 1;
+  const waveInfo = getRoomActiveWave(db, room);
+  const effectiveRoom: RoomRow = { ...room, wave_mode: waveInfo.waveMode ? 1 : 0, active_wave_number: waveInfo.waveNumber };
+  const peerCtx = buildPeerPermissionContext(db, effectiveRoom, ticket, memberCountRow.cnt);
+  const isSoloStudentRoom = Boolean(peerCtx.allowAuthorSelfReview);
 
-  const permissions = getTicketPermissions(ticket, room, user, memberRole, assigneeRow?.name || null, isSoloStudentRoom);
+  const permissions = getTicketPermissions(ticket, effectiveRoom, user, memberRole, assigneeRow?.name || null, peerCtx);
 
   const allPlaybookRows = db
     .prepare('SELECT * FROM ticket_playbooks WHERE ticket_id = ?')
@@ -169,7 +175,7 @@ router.get('/tickets/:ticketId/workspace', (req: AuthedRequest, res) => {
     ticket.stage === 'IN_PROGRESS' &&
     ticket.is_locked === 0 &&
     user.accountType === 'STUDENT' &&
-    isDevRole(memberRole) &&
+    (waveInfo.waveMode ? memberRole !== null : isDevRole(memberRole)) &&
     ticket.assignee_id === user.id;
 
   const files =
@@ -182,7 +188,7 @@ router.get('/tickets/:ticketId/workspace', (req: AuthedRequest, res) => {
           language: rf.language,
           roleScope: rf.role_scope,
           isTargetFile: targetFiles.includes(rf.file_path),
-          editableByMe: canEditTicket && canRoleEditRoomFile(memberRole, rf.role_scope),
+          editableByMe: canEditTicket && canRoleEditRoomFile(memberRole, rf.role_scope, waveInfo.waveMode),
           initialContent: rf.baseline_content,
           currentContent: rf.current_content,
           updatedBy: rf.last_edited_by,
@@ -305,7 +311,7 @@ router.get('/tickets/:ticketId/workspace', (req: AuthedRequest, res) => {
     ticket.stage === 'CODE_REVIEW' &&
     ticket.is_locked === 0 &&
     user.accountType === 'STUDENT' &&
-    memberRole === 'TECH_LEAD' &&
+    (memberRole === 'TECH_LEAD' || (waveInfo.waveMode && peerCtx.peerReviewerId === user.id)) &&
     (ticket.original_author_id !== user.id || isSoloStudentRoom) &&
     latestSnapshot !== null;
 
@@ -317,6 +323,9 @@ router.get('/tickets/:ticketId/workspace', (req: AuthedRequest, res) => {
       status: room.status,
       isSharedRepo: roomFileRows.length > 0,
       isSoloStudentRoom,
+      waveMode: waveInfo.waveMode,
+      activeWaveNumber: waveInfo.waveNumber,
+      activeWave: waveInfo.wave,
     },
     ticket: {
       id: ticket.id,
@@ -381,8 +390,9 @@ router.put('/tickets/:ticketId/workspace/files/:fileId', (req: AuthedRequest, re
     res.status(403).json({ error: 'Workspace files can only be edited while the ticket is In Progress.' });
     return;
   }
-  if (user.accountType !== 'STUDENT' || !isDevRole(memberRole)) {
-    res.status(403).json({ error: 'Only an assigned Backend Dev or Frontend Dev can edit workspace files.' });
+  const waveInfo = getRoomActiveWave(db, room);
+  if (user.accountType !== 'STUDENT' || (!waveInfo.waveMode && !isDevRole(memberRole)) || !memberRole) {
+    res.status(403).json({ error: 'Only an assigned Developer can edit workspace files.' });
     return;
   }
   if (ticket.assignee_id !== user.id) {
@@ -402,9 +412,12 @@ router.put('/tickets/:ticketId/workspace/files/:fileId', (req: AuthedRequest, re
     .get(fileId, room.id) as { id: string; file_path: string; role_scope: string } | undefined;
 
   if (roomFile) {
-    if (!canRoleEditRoomFile(memberRole, roomFile.role_scope)) {
+    if (!canRoleEditRoomFile(memberRole, roomFile.role_scope, waveInfo.waveMode)) {
       res.status(403).json({
-        error: `Role scope restricted: ${memberRole} cannot edit ${roomFile.file_path} (owned by ${roomFile.role_scope}).`,
+        error:
+          roomFile.role_scope === 'PLANNING'
+            ? `${roomFile.file_path} is read-only planning/source data and cannot be mutated.`
+            : `Role scope restricted: ${memberRole} cannot edit ${roomFile.file_path} (owned by ${roomFile.role_scope}).`,
       });
       return;
     }
@@ -556,18 +569,24 @@ router.post('/tickets/:ticketId/workspace/review-comments', (req: AuthedRequest,
     res.status(403).json({ error: 'Inline review comments are only allowed while the ticket is in Code Review.' });
     return;
   }
-  if (user.accountType !== 'STUDENT' || memberRole !== 'TECH_LEAD') {
-    res.status(403).json({ error: 'Only the Tech Lead can add inline review comments.' });
-    return;
-  }
   const memberCountRow = db
     .prepare('SELECT COUNT(*) as cnt FROM room_members WHERE room_id = ?')
     .get(room.id) as { cnt: number };
-  const isSoloStudentRoom = memberCountRow.cnt <= 1;
+  const waveInfo = getRoomActiveWave(db, room);
+  const effectiveRoom: RoomRow = { ...room, wave_mode: waveInfo.waveMode ? 1 : 0, active_wave_number: waveInfo.waveNumber };
+  const peerCtx = buildPeerPermissionContext(db, effectiveRoom, ticket, memberCountRow.cnt);
+  const isPeerReviewer = waveInfo.waveMode && peerCtx.peerReviewerId === user.id;
 
-  if (ticket.original_author_id === user.id && !isSoloStudentRoom) {
+  if (user.accountType !== 'STUDENT' || (memberRole !== 'TECH_LEAD' && !isPeerReviewer)) {
+    res.status(403).json({ error: 'Only the Tech Lead or assigned peer reviewer can add inline review comments.' });
+    return;
+  }
+
+  if (ticket.original_author_id === user.id && !peerCtx.allowAuthorSelfReview) {
     res.status(403).json({
-      error: 'Self-review blocked: Original authors cannot review or approve their own PR.',
+      error: peerCtx.peerReviewerName
+        ? `No self-approval allowed: assigned to peer reviewer (${peerCtx.peerReviewerName})`
+        : 'No self-approval allowed: assigned to peer reviewer',
     });
     return;
   }

@@ -6,6 +6,8 @@ import { type EngineeringRole, type TransitionAction } from '../constants.ts';
 import { computeTransition, type RoomRow, type TicketRow, type TransitionPayload } from '../stateMachine.ts';
 import { awardUserXp } from '../gamification.ts';
 import { ensureDefaultTicketWorkspace } from '../workspaceData.ts';
+import { buildPeerPermissionContext, getRoomActiveWave } from '../cohorts.ts';
+import { inferTicketSkillCategory } from '../certification.ts';
 
 const router = Router({ mergeParams: true });
 router.use(requireAuth);
@@ -43,6 +45,7 @@ router.post('/', requireMentor, (req: AuthedRequest, res) => {
     acceptanceCriteria,
     priority,
     roleTrack,
+    skillCategory,
     assigneeId,
     isChangeRequest,
     targetFiles,
@@ -103,13 +106,20 @@ router.post('/', requireMentor, (req: AuthedRequest, res) => {
     ? targetFiles.filter((p): p is string => typeof p === 'string' && p.trim().length > 0).map((p) => p.trim())
     : [];
   const cleanStarterCode = typeof starterCode === 'string' && starterCode.trim() ? starterCode : null;
+  const resolvedSkillCat = inferTicketSkillCategory({
+    ticketKey,
+    title: cleanTitle,
+    roleTrack: cleanTrack,
+    targetFiles: cleanTargetFiles,
+    skillCategory,
+  });
 
   db.prepare(
     `INSERT INTO tickets (
       id, room_id, ticket_key, title, user_story, acceptance_criteria, stage, priority, role_track,
-      assignee_id, original_author_id, target_files_json, needs_reassignment, is_change_request, is_locked,
+      skill_category, assignee_id, original_author_id, target_files_json, needs_reassignment, is_change_request, is_locked,
       stage_entered_at, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, 'TODO', ?, ?, ?, NULL, ?, 0, ?, 0, ?, ?, ?)`
+    ) VALUES (?, ?, ?, ?, ?, ?, 'TODO', ?, ?, ?, ?, NULL, ?, 0, ?, 0, ?, ?, ?)`
   ).run(
     ticketId,
     roomId,
@@ -119,6 +129,7 @@ router.post('/', requireMentor, (req: AuthedRequest, res) => {
     cleanAC,
     cleanPriority,
     cleanTrack,
+    resolvedSkillCat,
     validAssigneeId,
     cleanTargetFiles.length > 0 ? JSON.stringify(cleanTargetFiles) : null,
     crFlag,
@@ -339,18 +350,20 @@ router.post('/:ticketId/transition', (req: AuthedRequest, res) => {
   const memberCountRow = db
     .prepare('SELECT COUNT(*) as cnt FROM room_members WHERE room_id = ?')
     .get(roomId) as { cnt: number };
-  const isSoloStudentRoom = memberCountRow.cnt <= 1;
+  const waveInfo = getRoomActiveWave(db, room);
+  const effectiveRoom: RoomRow = { ...room, wave_mode: waveInfo.waveMode ? 1 : 0, active_wave_number: waveInfo.waveNumber };
+  const peerCtx = buildPeerPermissionContext(db, effectiveRoom, ticket, memberCountRow.cnt);
 
   const result = computeTransition(
     action,
     payload,
     ticket,
-    room,
+    effectiveRoom,
     user,
     memberRole,
     assigneeName,
     assigneeCurrentRole,
-    isSoloStudentRoom
+    peerCtx
   );
 
   if (!result.ok) {

@@ -169,3 +169,132 @@ export type TransitionAction =
   | 'FORCE_OVERRIDE';
 
 export const STUCK_THRESHOLD_MS = 24 * 60 * 60 * 1000;
+
+export const SKILL_CATEGORIES = [
+  'PYTHON_BACKEND',
+  'CODE_REVIEW',
+  'DATA_SCIENCE',
+  'ML',
+  'QA_TESTING',
+  'AI_INTEGRATION',
+  'DEVOPS',
+  'GENERAL',
+] as const;
+
+export type SkillCategory = (typeof SKILL_CATEGORIES)[number];
+
+export const CERT_QUOTAS = {
+  PYTHON_BACKEND: { label: 'Python & Backend', shortLabel: 'Py', target: 3 },
+  CODE_REVIEW: { label: 'Code Review (Peer Gate)', shortLabel: 'Review', target: 2 },
+  DATA_SCIENCE: { label: 'Data Analysis & DS', shortLabel: 'DS/DA', target: 3 },
+  ML: { label: 'Machine Learning', shortLabel: 'ML', target: 2 },
+  QA_TESTING: { label: 'QA Testing', shortLabel: 'QA', target: 2 },
+  AI_INTEGRATION: { label: 'AI Integration', shortLabel: 'AI', target: 2 },
+  DEVOPS: { label: 'DevOps & Release', shortLabel: 'DevOps', target: 1 },
+} as const;
+
+export type AiAgentMode = 'SOCRATIC_MENTOR' | 'SIMULATED_TECH_LEAD' | 'CHAOS_QA_USER';
+
+export interface WaveDefinition {
+  waveNumber: number;
+  daysLabel: string;
+  title: string;
+  quotaLabel: string;
+  aiMode: AiAgentMode;
+  description: string;
+}
+
+export const COHORT_WAVES: WaveDefinition[] = [
+  {
+    waveNumber: 1,
+    daysLabel: 'Day 1',
+    title: 'Corporate Basics & Setup',
+    quotaLabel: 'Setup & Guidelines',
+    aiMode: 'SOCRATIC_MENTOR',
+    description: 'Read GUIDELINES.md, verify Python venv setup, and align on peer review ring S1->S2->S3->S4->S5->S1.',
+  },
+  {
+    waveNumber: 2,
+    daysLabel: 'Days 2–3',
+    title: 'Wave 1 — Python & Backend',
+    quotaLabel: '3 tasks/student',
+    aiMode: 'SOCRATIC_MENTOR',
+    description: 'Implement API validation rules, HTTP 400 error guards, and remove dead legacy endpoints.',
+  },
+  {
+    waveNumber: 3,
+    daysLabel: 'Days 4–5',
+    title: 'Wave 2 — Code Review / Peer Gate',
+    quotaLabel: '2 tasks/student',
+    aiMode: 'SIMULATED_TECH_LEAD',
+    description: 'Conduct circular peer code reviews (S1->S2->S3->S4->S5->S1). Request changes with clear line feedback.',
+  },
+  {
+    waveNumber: 4,
+    daysLabel: 'Day 6',
+    title: 'Wave 3 — Data Analysis & Data Science',
+    quotaLabel: '3 tasks/student',
+    aiMode: 'SOCRATIC_MENTOR',
+    description: 'Clean dirty English CSV complaints with pandas without mutating the raw dataset.',
+  },
+  {
+    waveNumber: 5,
+    daysLabel: 'Day 7',
+    title: 'Wave 4 — Machine Learning Baseline',
+    quotaLabel: '2 tasks/student',
+    aiMode: 'SOCRATIC_MENTOR',
+    description: 'Train TF-IDF + LogisticRegression classifier, log macro-F1 & confusion matrix, expose predict_ticket().',
+  },
+  {
+    waveNumber: 6,
+    daysLabel: 'Days 8–9',
+    title: 'Wave 5 — QA Testing',
+    quotaLabel: '2 tasks/student',
+    aiMode: 'CHAOS_QA_USER',
+    description: 'Execute 10-case English negative & boundary suite; reject failing tickets with reproduction steps.',
+  },
+  {
+    waveNumber: 7,
+    daysLabel: 'Day 10',
+    title: 'Wave 6 — AI Integration & Change Request',
+    quotaLabel: '2 tasks/student',
+    aiMode: 'SOCRATIC_MENTOR',
+    description: 'Build 2-line citizen/officer auto-summarizer with JSON schema validation, timeout guard, and fallback.',
+  },
+  {
+    waveNumber: 8,
+    daysLabel: 'Days 11–12',
+    title: 'Wave 7 — DevOps & Release',
+    quotaLabel: '1 task/student',
+    aiMode: 'SOCRATIC_MENTOR',
+    description: 'Verify release checklist, clean legacy routes, test readiness, and deploy to Done.',
+  },
+  {
+    waveNumber: 9,
+    daysLabel: 'Day 13',
+    title: 'Hardening & End-to-End Integration',
+    quotaLabel: 'E2E Hardening',
+    aiMode: 'CHAOS_QA_USER',
+    description: 'Run full cross-module adversarial regression checks across API, cleaning, ML, and AI summarizer.',
+  },
+  {
+    waveNumber: 10,
+    daysLabel: 'Day 14',
+    title: 'Demo Day & Retro (6 min per room)',
+    quotaLabel: 'Demo & Retro',
+    aiMode: 'SOCRATIC_MENTOR',
+    description: 'Each room presents end-to-end CivicFlow AI triage flow and sprint retrospective in 6 minutes.',
+  },
+  {
+    waveNumber: 11,
+    daysLabel: 'Day 15',
+    title: 'Mentor Sign-Off & Certificate Issuance',
+    quotaLabel: '15/15 Sign-Off',
+    aiMode: 'SOCRATIC_MENTOR',
+    description: 'Mentor audits 15/15 certification quotas, issues Verified Intern / With Distinction badges, exports CSV.',
+  },
+];
+
+export function getWaveDefinition(waveNumber: number): WaveDefinition {
+  return COHORT_WAVES.find((w) => w.waveNumber === waveNumber) || COHORT_WAVES[0];
+}

@@ -4,11 +4,12 @@ import { getDb } from '../db.ts';
 import { requireAuth, requireMentor, type AuthedRequest } from '../auth.ts';
 import { ROLE_META, ROLES, type EngineeringRole } from '../constants.ts';
 import { computeRoomPerformance } from '../stats.ts';
+import { certificationRowsToCsv, computeRoomCertification } from '../certification.ts';
 import type { RoomRow } from '../stateMachine.ts';
 
 const router = Router();
 
-const VALID_BADGE_TYPES = ['FULL_LIFECYCLE', ...ROLES] as const;
+const VALID_BADGE_TYPES = ['FULL_LIFECYCLE', 'VERIFIED_INTERN', 'WITH_DISTINCTION', ...ROLES] as const;
 
 router.get('/rooms/:roomId/performance', requireAuth, (req: AuthedRequest, res) => {
   const user = req.user!;
@@ -35,7 +36,92 @@ router.get('/rooms/:roomId/performance', requireAuth, (req: AuthedRequest, res) 
   }
 
   const performance = computeRoomPerformance(db, roomId);
-  res.json({ performance });
+  const certification = computeRoomCertification(db, roomId);
+  res.json({ performance, certification });
+});
+
+router.get('/rooms/:roomId/certification', requireAuth, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const db = getDb();
+
+  const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(roomId) as RoomRow | undefined;
+  if (!room) {
+    res.status(404).json({ error: 'Room not found.' });
+    return;
+  }
+  if (user.accountType === 'MENTOR') {
+    if (room.mentor_id !== user.id) {
+      res.status(403).json({ error: 'Access denied.' });
+      return;
+    }
+  } else {
+    const member = db.prepare('SELECT id FROM room_members WHERE room_id = ? AND user_id = ?').get(roomId, user.id);
+    if (!member) {
+      res.status(403).json({ error: 'Access denied.' });
+      return;
+    }
+  }
+
+  const certification = computeRoomCertification(db, roomId);
+  res.json({ certification });
+});
+
+router.get('/rooms/:roomId/certification/export-csv', requireAuth, requireMentor, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const db = getDb();
+
+  const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(roomId) as RoomRow | undefined;
+  if (!room || room.mentor_id !== user.id) {
+    res.status(403).json({ error: 'Only the room Mentor can export certification CSVs.' });
+    return;
+  }
+
+  const rows = computeRoomCertification(db, roomId);
+  const csv = certificationRowsToCsv(rows);
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="sprintsim-cert-${room.invite_code}.csv"`);
+  res.send(csv);
+});
+
+router.get('/cohorts/:cohortId/certification', requireAuth, requireMentor, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const cohortId = String(req.params.cohortId);
+  const db = getDb();
+
+  const cohort = db.prepare('SELECT * FROM cohorts WHERE id = ?').get(cohortId) as
+    | { id: string; name: string; mentor_id: string; active_wave_number: number }
+    | undefined;
+  if (!cohort || cohort.mentor_id !== user.id) {
+    res.status(403).json({ error: 'Only the cohort Mentor can view cohort certification.' });
+    return;
+  }
+
+  const rooms = db.prepare('SELECT id FROM rooms WHERE cohort_id = ? ORDER BY created_at ASC').all(cohortId) as { id: string }[];
+  const rows = rooms.flatMap((r) => computeRoomCertification(db, r.id));
+  res.json({ cohort, certification: rows });
+});
+
+router.get('/cohorts/:cohortId/export-csv', requireAuth, requireMentor, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const cohortId = String(req.params.cohortId);
+  const db = getDb();
+
+  const cohort = db.prepare('SELECT * FROM cohorts WHERE id = ?').get(cohortId) as
+    | { id: string; name: string; mentor_id: string }
+    | undefined;
+  if (!cohort || cohort.mentor_id !== user.id) {
+    res.status(403).json({ error: 'Only the cohort Mentor can export cohort CSV.' });
+    return;
+  }
+
+  const rooms = db.prepare('SELECT id FROM rooms WHERE cohort_id = ? ORDER BY created_at ASC').all(cohortId) as { id: string }[];
+  const rows = rooms.flatMap((r) => computeRoomCertification(db, r.id));
+  const csv = certificationRowsToCsv(rows);
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="sprintsim-cohort-${cohortId}.csv"`);
+  res.send(csv);
 });
 
 router.post('/rooms/:roomId/badges', requireAuth, requireMentor, (req: AuthedRequest, res) => {
@@ -69,7 +155,22 @@ router.post('/rooms/:roomId/badges', requireAuth, requireMentor, (req: AuthedReq
     return;
   }
 
-  if (badgeType !== 'FULL_LIFECYCLE') {
+  if (badgeType === 'VERIFIED_INTERN' || badgeType === 'WITH_DISTINCTION') {
+    const certList = computeRoomCertification(db, roomId);
+    const cert = certList.find((c) => c.userId === studentId);
+    if (!cert || !cert.eligibleVerifiedIntern) {
+      res.status(400).json({
+        error: `${studentPerf.name} has ${cert?.totalCompleted || 0}/15 verified tasks and ${cert?.rejectionsHandled || 0} rejection(s) handled. 15/15 peer-reviewed tasks and at least 1 rejection caught or fixed are required.`,
+      });
+      return;
+    }
+    if (badgeType === 'WITH_DISTINCTION' && cert.unresolvedStuckCount > 0) {
+      res.status(400).json({
+        error: `${studentPerf.name} has ${cert.unresolvedStuckCount} unresolved Stuck > 24h ticket(s) and is ineligible for With Distinction.`,
+      });
+      return;
+    }
+  } else if (badgeType !== 'FULL_LIFECYCLE') {
     const playedRole = studentPerf.rolesCompleted.some((r) => r.role === badgeType);
     if (!playedRole) {
       res.status(400).json({
@@ -91,7 +192,11 @@ router.post('/rooms/:roomId/badges', requireAuth, requireMentor, (req: AuthedReq
   }
 
   const badgeTitle =
-    badgeType === 'FULL_LIFECYCLE'
+    badgeType === 'WITH_DISTINCTION'
+      ? 'With Distinction'
+      : badgeType === 'VERIFIED_INTERN'
+      ? 'Verified Intern'
+      : badgeType === 'FULL_LIFECYCLE'
       ? 'Verified Full-Lifecycle Engineer'
       : `Verified ${ROLE_META[badgeType as EngineeringRole].label}`;
 

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import type { SkillCategory } from './constants.ts';
 
 export type RoomFileScope =
   | 'PLANNING'
@@ -17,11 +18,13 @@ export interface BlueprintFileSpec {
 }
 
 export interface BlueprintTicketSpec {
+  ticket_key?: string;
   title: string;
   user_story: string;
   acceptance_criteria: string;
   priority: 'HIGH' | 'MEDIUM' | 'LOW';
   role_track: 'BACKEND_DEV' | 'FRONTEND_DEV' | 'FULLSTACK';
+  skill_category?: SkillCategory;
   target_files: string[];
 }
 
@@ -273,21 +276,411 @@ rollback:
   ],
 };
 
+export const CIVICFLOW_AI_BLUEPRINT: BlueprintSpec = {
+  id: 'bp_civicflow_ai',
+  slug: 'civicflow-ai',
+  title: 'CivicFlow AI — Smart City Grievance Triage & Analytics Platform',
+  description:
+    'Build, clean, model, review, test, and release a smart city grievance triage platform covering Python API validation, pandas data cleaning, ML department prediction, AI auto-summarization with fallbacks, peer code reviews, QA edge-case testing, and DevOps release sign-off.',
+  difficulty: 'INTERMEDIATE',
+  tech_stack: 'Python / DS / ML / AI / QA / DevOps • 15-Day Synchronized Batch',
+  files: [
+    {
+      file_path: 'GUIDELINES.md',
+      language: 'markdown',
+      role_scope: 'PLANNING',
+      content: `# CivicFlow AI — Engineering Guidelines & Release Standards (Read-Only)
+
+## 1. Strict Separation of Duties (No Self-Approval)
+- Peer review follows a circular 1-step ring: \`S1 -> S2 -> S3 -> S4 -> S5 -> S1\`.
+- You can **never** approve, pass QA, or release a ticket where you are the original author.
+- Unreviewed self-merged work counts as **0** toward your 15/15 certification quota.
+
+## 2. Pull Request & Rejection Standards
+- Every PR submission requires a clear **2-line change summary**:
+  - Line 1: What code/data contract changed.
+  - Line 2: How you verified it (tests, assertions, edge cases).
+- Every rejection from **Code Review** or **QA Testing** requires non-empty feedback / exact Steps to Reproduce + Expected vs. Actual Behavior.
+
+## 3. Data & ML Hygiene
+- **Never mutate raw source CSVs** (\`data/sample_grievances.csv\` stays untouched). Always work on a \`.copy()\` DataFrame and write cleaned output separately.
+- Always split train/validation data **before** fitting \`TfidfVectorizer\` to prevent data leakage.
+- Keep all code comments, test payloads, and grievance samples strictly in **English**.
+
+## 4. Local Python Virtual Environment Setup
+\`\`\`bash
+python -m venv .venv
+source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
+pip install flask pandas scikit-learn pytest
+pytest -v tests/test_grievances.py
+\`\`\`
+
+## 5. Verification Flags
+- Backend API validation flag: \`SPR{civicflow_api_validated}\`
+- DevOps release smoke flag: \`SPR{civicflow_release_ready}\`
+`,
+    },
+    {
+      file_path: 'app/routes.py',
+      language: 'python',
+      role_scope: 'BACKEND_DEV',
+      content: `from datetime import datetime, timezone
+from flask import Blueprint, jsonify, request
+
+grievances_bp = Blueprint("grievances", __name__)
+
+VALID_SEVERITIES = {"LOW", "MEDIUM", "HIGH", "CRITICAL"}
+TICKET_STORE = []
+
+
+# DEPRECATED LEGACY ROUTE: Remove GET /api/v1/legacy-tickets before v2 release
+@grievances_bp.get("/api/v1/legacy-tickets")
+def get_legacy_tickets():
+    return jsonify({"tickets": TICKET_STORE, "deprecated": True}), 200
+
+
+@grievances_bp.post("/api/v2/grievances")
+def create_grievance():
+    payload = request.get_json(silent=True) or {}
+    text = payload.get("text")
+    severity = str(payload.get("severity", "")).upper()
+    ward_id = payload.get("ward_id")
+    sla_hours = payload.get("sla_hours", 48)
+
+    # BUG: Blank text, invalid severity, and ward_id <= 0 are NOT rejected with HTTP 400!
+    # TODO (CFG-01):
+    # 1. Reject missing or whitespace-only text with HTTP 400.
+    # 2. Reject severity not in VALID_SEVERITIES with HTTP 400.
+    # 3. Reject non-integer or ward_id <= 0 with HTTP 400.
+    # 4. Reject invalid sla_hours (<= 0 or > 720) with HTTP 400.
+
+    record = {
+        "id": f"GRV-{len(TICKET_STORE) + 1001}",
+        "text": str(text or "").strip(),
+        "severity": severity,
+        "ward_id": ward_id,
+        "sla_hours": sla_hours,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "verification_flag": "SPR{civicflow_api_validated}",
+    }
+    TICKET_STORE.append(record)
+    return jsonify({"ok": True, "grievance": record}), 201
+`,
+    },
+    {
+      file_path: 'app/cleaning.py',
+      language: 'python',
+      role_scope: 'BACKEND_DEV',
+      content: `import re
+import pandas as pd
+
+
+def normalize_ward_name(raw_ward: object) -> str:
+    """Normalize inconsistent ward labels like 'ward 04', ' WARD-4 ' -> 'Ward 4'."""
+    if pd.isna(raw_ward):
+        return "Unknown Ward"
+    cleaned = re.sub(r"[-_]+", " ", str(raw_ward).strip())
+    match = re.search(r"(\\d+)", cleaned)
+    if match:
+        return f"Ward {int(match.group(1))}"
+    return cleaned.title() or "Unknown Ward"
+
+
+def clean_grievances_df(raw_df: pd.DataFrame) -> pd.DataFrame:
+    """Return a cleaned copy of the grievance dataset without mutating raw_df."""
+    # TODO (DATA-02): Implement full pandas cleaning pipeline:
+    # 1. Create df = raw_df.copy() so raw_df is never mutated in place.
+    # 2. Drop rows where complaint text is blank or NaN.
+    # 3. Normalize ward names via normalize_ward_name().
+    # 4. Drop exact duplicate complaints (subset=["text", "ward_name", "department"]).
+    # 5. Parse timestamps with pd.to_datetime(..., errors="coerce", utc=True) and fill missing safely.
+    df = raw_df.copy()
+    return df
+
+
+def load_and_clean(source_csv: str, output_csv: str) -> pd.DataFrame:
+    raw_df = pd.read_csv(source_csv)
+    cleaned_df = clean_grievances_df(raw_df)
+    cleaned_df.to_csv(output_csv, index=False)
+    return cleaned_df
+`,
+    },
+    {
+      file_path: 'app/classifier.py',
+      language: 'python',
+      role_scope: 'BACKEND_DEV',
+      content: `from typing import Dict, List, Tuple
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import confusion_matrix, f1_score
+from sklearn.model_selection import train_test_split
+
+DEPARTMENTS = ["Water", "Roads", "Power", "Sanitation"]
+
+_VECTORIZER = TfidfVectorizer(ngram_range=(1, 2), max_features=3000)
+_MODEL = LogisticRegression(max_iter=500, class_weight="balanced")
+_IS_TRAINED = False
+
+
+def train_baseline(texts: List[str], labels: List[str]) -> Dict[str, object]:
+    """Train TF-IDF + LogisticRegression baseline and log macro-F1 + confusion matrix."""
+    global _IS_TRAINED
+    # TODO (ML-03):
+    # 1. Perform stratified train/validation split BEFORE fitting TF-IDF (avoid data leakage!).
+    # 2. Fit _VECTORIZER on X_train only, transform X_val separately.
+    # 3. Fit _MODEL on training vectors and evaluate macro_f1 = f1_score(y_val, preds, average="macro").
+    # 4. Compute cm = confusion_matrix(y_val, preds, labels=DEPARTMENTS).tolist().
+    # 5. Set _IS_TRAINED = True and return {"macro_f1": macro_f1, "confusion_matrix": cm}.
+    _IS_TRAINED = False
+    return {"macro_f1": 0.0, "confusion_matrix": []}
+
+
+def predict_ticket(text: str) -> Dict[str, object]:
+    """Predict target municipal department and confidence score for an English grievance."""
+    clean_text = (text or "").strip()
+    if not clean_text:
+        raise ValueError("Complaint text cannot be empty.")
+
+    # TODO (ML-03): Replace keyword fallback with _VECTORIZER.transform([clean_text]) & _MODEL.predict_proba()
+    if not _IS_TRAINED:
+        lower = clean_text.lower()
+        if any(w in lower for w in ("water", "pipe", "leak", "sewage")):
+            return {"department": "Water", "confidence": 0.65, "source": "stub"}
+        if any(w in lower for w in ("pothole", "road", "bridge", "traffic")):
+            return {"department": "Roads", "confidence": 0.65, "source": "stub"}
+        if any(w in lower for w in ("power", "electric", "blackout", "transformer")):
+            return {"department": "Power", "confidence": 0.65, "source": "stub"}
+        return {"department": "Sanitation", "confidence": 0.55, "source": "stub"}
+
+    vec = _VECTORIZER.transform([clean_text])
+    probs = _MODEL.predict_proba(vec)[0]
+    best_idx = int(probs.argmax())
+    return {
+        "department": str(_MODEL.classes_[best_idx]),
+        "confidence": round(float(probs[best_idx]), 4),
+        "source": "tfidf_logreg",
+    }
+`,
+    },
+    {
+      file_path: 'app/summarizer.py',
+      language: 'python',
+      role_scope: 'SHARED',
+      content: `import json
+from typing import Any, Dict
+
+REQUIRED_KEYS = {"citizen_line", "officer_line", "fallback_used"}
+
+
+def deterministic_fallback(text: str, department: str, ward_name: str, severity: str) -> Dict[str, Any]:
+    """Deterministic 2-line English fallback summary when AI call fails or times out."""
+    snippet = " ".join((text or "").strip().split())[:110]
+    return {
+        "citizen_line": f"Your {department} issue in {ward_name} ({severity}) has been logged for municipal dispatch.",
+        "officer_line": f"[{severity}] {ward_name} / {department}: {snippet}",
+        "fallback_used": True,
+    }
+
+
+def validate_summary_schema(raw_json: str) -> Dict[str, Any]:
+    """Parse and validate strict 2-line JSON schema from LLM output."""
+    # TODO (AI-04): Parse raw_json with json.loads(), confirm REQUIRED_KEYS exist and values are non-empty strings.
+    data = json.loads(raw_json)
+    if not isinstance(data, dict) or not REQUIRED_KEYS.issubset(data.keys()):
+        raise ValueError("Invalid summary JSON schema")
+    return data
+
+
+def summarize_grievance(
+    text: str,
+    department: str,
+    ward_name: str,
+    severity: str,
+    llm_caller=None,
+    timeout_seconds: float = 4.0,
+) -> Dict[str, Any]:
+    """Generate a 2-line citizen + officer summary with timeout guard, schema check, and deterministic fallback."""
+    # TODO (AI-04):
+    # 1. Wrap llm_caller(prompt, timeout=timeout_seconds) in try/except TimeoutError/Exception.
+    # 2. Validate returned JSON via validate_summary_schema().
+    # 3. Always fall back cleanly to deterministic_fallback() on timeout or malformed JSON.
+    return deterministic_fallback(text, department, ward_name, severity)
+`,
+    },
+    {
+      file_path: 'tests/test_grievances.py',
+      language: 'python',
+      role_scope: 'QA_ENGINEER',
+      content: `import pytest
+from flask import Flask
+from app.routes import grievances_bp
+
+
+@pytest.fixture
+def client():
+    app = Flask(__name__)
+    app.register_blueprint(grievances_bp)
+    return app.test_client()
+
+
+# 10-Case English Negative & Boundary Test Suite (QA-05)
+@pytest.mark.parametrize(
+    "case_name,payload,expected_status",
+    [
+        ("01_empty_text", {"text": "", "severity": "HIGH", "ward_id": 4}, 400),
+        ("02_whitespace_text", {"text": "   \\n\\t  ", "severity": "LOW", "ward_id": 2}, 400),
+        ("03_emoji_only_noise", {"text": "🚧🔥💧", "severity": "MEDIUM", "ward_id": 3}, 400),
+        ("04_slang_and_typos_valid", {"text": "wtr main brst near oak st pls send crew asap", "severity": "HIGH", "ward_id": 5}, 201),
+        ("05_ward_zero_invalid", {"text": "Streetlight flickering at 5th Ave", "severity": "LOW", "ward_id": 0}, 400),
+        ("06_ward_negative_invalid", {"text": "Overflowing bin outside school", "severity": "MEDIUM", "ward_id": -3}, 400),
+        ("07_ward_string_invalid", {"text": "Power outage in Sector B", "severity": "CRITICAL", "ward_id": "four"}, 400),
+        ("08_invalid_severity", {"text": "Fallen tree blocking lane", "severity": "EXTREME_PANIC", "ward_id": 7}, 400),
+        ("09_oversized_text_boundary", {"text": "A" * 5001, "severity": "HIGH", "ward_id": 1}, 400),
+        ("10_sla_hours_overflow", {"text": "Broken manhole cover", "severity": "HIGH", "ward_id": 6, "sla_hours": 99999}, 400),
+    ],
+)
+def test_grievance_negative_and_boundary_cases(client, case_name, payload, expected_status):
+    res = client.post("/api/v2/grievances", json=payload)
+    assert res.status_code == expected_status, f"{case_name} returned {res.status_code}"
+
+
+def test_legacy_tickets_endpoint_removed(client):
+    res = client.get("/api/v1/legacy-tickets")
+    assert res.status_code == 404
+`,
+    },
+    {
+      file_path: 'data/sample_grievances.csv',
+      language: 'markdown',
+      role_scope: 'PLANNING',
+      content: `ticket_id,text,ward,department,severity,created_at
+101,"Main water pipe leaking near Elm St crosswalk",ward 04,Water,HIGH,2026-12-01T08:15:00Z
+102,"Main water pipe leaking near Elm St crosswalk",Ward 4,Water,HIGH,2026-12-01T08:15:00Z
+103,"Deep pothole damaging bus tires on 9th Avenue", WARD-12 ,Roads,CRITICAL,
+104,"Transformer sparking after rainstorm behind West Park",north ward 7,Power,CRITICAL,2026-12-01T09:42:00Z
+105,"Garbage pickup missed for 4 days on Maple Lane",ward-02,Sanitation,MEDIUM,N/A
+106,"",Ward 1,Roads,LOW,2026-12-01T10:05:00Z
+107,"wtr pressure super low on 3rd floor apartments pls check",Ward 4,Water,MEDIUM,2026-12-01T11:20:00Z
+108,"Streetlight pole bent after delivery truck clipped curb",WARD 12,Power,HIGH,2026-12-01T12:00:00Z
+109,"Overflowing public bins attracting stray dogs at Market Sq",ward 2,Sanitation,HIGH,
+110,"Broken traffic signal stuck on red at King & Pine",Ward 7,Roads,CRITICAL,2026-12-01T14:10:00Z
+`,
+    },
+    {
+      file_path: 'deploy/release.yml',
+      language: 'yaml',
+      role_scope: 'DEVOPS_ENGINEER',
+      content: `service: civicflow-ai-triage
+version: v2.0.0
+environment: production
+
+pre_deploy_checks:
+  - id: pytest_green
+    description: All 10 English edge-case tests in tests/test_grievances.py pass
+    required: true
+  - id: legacy_endpoint_removed
+    description: Confirm GET /api/v1/legacy-tickets is deleted from app/routes.py
+    required: true
+  - id: raw_csv_immutable
+    description: Confirm data/sample_grievances.csv was not modified in place
+    required: true
+
+rollback:
+  previous_tag: v1.9.4
+  smoke_flag: SPR{civicflow_release_ready}
+`,
+    },
+  ],
+  seed_tickets: [
+    {
+      ticket_key: 'CFG-01',
+      title: 'Validate POST /api/v2/grievances & Remove Legacy Endpoint',
+      user_story:
+        'As a CivicFlow backend engineer, I need POST /api/v2/grievances to reject blank text, invalid severity, and ward_id <= 0 with HTTP 400, and delete the deprecated GET /api/v1/legacy-tickets route.',
+      acceptance_criteria:
+        '- Reject blank/whitespace text with HTTP 400\n- Reject invalid severity not in {LOW, MEDIUM, HIGH, CRITICAL} with HTTP 400\n- Reject non-integer or ward_id <= 0 with HTTP 400\n- Remove deprecated GET /api/v1/legacy-tickets route',
+      priority: 'HIGH',
+      role_track: 'BACKEND_DEV',
+      skill_category: 'PYTHON_BACKEND',
+      target_files: ['app/routes.py', 'GUIDELINES.md'],
+    },
+    {
+      ticket_key: 'DATA-02',
+      title: 'Clean Complaint CSV with Pandas Without Mutating Raw Source',
+      user_story:
+        'As a data analyst, I need clean_grievances_df() to normalize ward names, drop exact duplicates, and parse missing timestamps safely on a .copy() DataFrame without mutating raw data.',
+      acceptance_criteria:
+        '- Copy raw_df with .copy() before transforming\n- Normalize ward labels (e.g., "ward 04" -> "Ward 4")\n- Drop exact duplicate complaints and blank text rows\n- Parse timestamps with errors="coerce" and fill missing cleanly',
+      priority: 'HIGH',
+      role_track: 'BACKEND_DEV',
+      skill_category: 'DATA_SCIENCE',
+      target_files: ['app/cleaning.py', 'data/sample_grievances.csv'],
+    },
+    {
+      ticket_key: 'ML-03',
+      title: 'Train TF-IDF + Logistic Regression Classifier & Expose predict_ticket()',
+      user_story:
+        'As an ML engineer, I need train_baseline() to split data before vectorizing, log macro-F1 and confusion matrix across Water/Roads/Power/Sanitation, and expose predict_ticket().',
+      acceptance_criteria:
+        '- Split train/val via train_test_split before fitting TfidfVectorizer\n- Log macro-F1 via f1_score(..., average="macro") and confusion_matrix()\n- Predict Water, Roads, Power, or Sanitation via predict_ticket()',
+      priority: 'HIGH',
+      role_track: 'BACKEND_DEV',
+      skill_category: 'ML',
+      target_files: ['app/classifier.py'],
+    },
+    {
+      ticket_key: 'AI-04',
+      title: 'Add 2-Line Auto-Summarizer with JSON Schema Check, Timeout & Fallback',
+      user_story:
+        'As an AI integration engineer, I need summarize_grievance() to produce a 2-line citizen/officer summary with strict JSON schema validation, timeout guard, and deterministic fallback.',
+      acceptance_criteria:
+        '- Validate citizen_line, officer_line, and fallback_used keys\n- Enforce timeout guard around LLM calls\n- Return deterministic English fallback on timeout or malformed JSON',
+      priority: 'MEDIUM',
+      role_track: 'FULLSTACK',
+      skill_category: 'AI_INTEGRATION',
+      target_files: ['app/summarizer.py'],
+    },
+    {
+      ticket_key: 'QA-05',
+      title: 'Run 10-Case English Negative & Boundary Suite & Log Repro Steps',
+      user_story:
+        'As a QA engineer, I need to execute the 10-case negative and boundary test suite (empty text, emojis, slang/typos, invalid ward IDs, SLA overflow) in English and log exact reproduction steps for failures.',
+      acceptance_criteria:
+        '- Verify all 10 English adversarial & boundary payloads in tests/test_grievances.py\n- Confirm HTTP 400 on invalid inputs and HTTP 201 on valid English slang complaints\n- File exact Steps to Reproduce + Expected vs. Actual for any defect',
+      priority: 'HIGH',
+      role_track: 'FULLSTACK',
+      skill_category: 'QA_TESTING',
+      target_files: ['tests/test_grievances.py', 'app/routes.py'],
+    },
+  ],
+};
+
+export const ALL_BLUEPRINTS: BlueprintSpec[] = [CIVICFLOW_AI_BLUEPRINT, BILLING_PORTAL_BLUEPRINT];
+
 export function seedBlueprints(db: DatabaseSync): void {
-  const bp = BILLING_PORTAL_BLUEPRINT;
-  db.prepare(
-    `INSERT OR IGNORE INTO project_blueprints (id, slug, title, description, difficulty, tech_stack, files_json, seed_tickets_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    bp.id,
-    bp.slug,
-    bp.title,
-    bp.description,
-    bp.difficulty,
-    bp.tech_stack,
-    JSON.stringify(bp.files),
-    JSON.stringify(bp.seed_tickets)
+  const stmt = db.prepare(
+    `INSERT INTO project_blueprints (id, slug, title, description, difficulty, tech_stack, files_json, seed_tickets_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       title = excluded.title,
+       description = excluded.description,
+       difficulty = excluded.difficulty,
+       tech_stack = excluded.tech_stack,
+       files_json = excluded.files_json,
+       seed_tickets_json = excluded.seed_tickets_json`
   );
+  for (const bp of ALL_BLUEPRINTS) {
+    stmt.run(
+      bp.id,
+      bp.slug,
+      bp.title,
+      bp.description,
+      bp.difficulty,
+      bp.tech_stack,
+      JSON.stringify(bp.files),
+      JSON.stringify(bp.seed_tickets)
+    );
+  }
 }
 
 export function seedRoomFilesFromBlueprint(

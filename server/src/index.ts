@@ -10,6 +10,7 @@ import ticketsRouter from './routes/tickets.ts';
 import badgesRouter from './routes/badges.ts';
 import pathsRouter from './routes/paths.ts';
 import workspaceRouter from './routes/workspace.ts';
+import aiRouter from './routes/ai.ts';
 
 export function createApp() {
   const db = getDb();
@@ -30,6 +31,7 @@ export function createApp() {
   app.use('/api', badgesRouter);
   app.use('/api', pathsRouter);
   app.use('/api', workspaceRouter);
+  app.use('/api', aiRouter);
 
   const distDir = path.resolve(process.cwd(), 'dist');
   if (fs.existsSync(distDir)) {

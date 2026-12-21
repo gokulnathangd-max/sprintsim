@@ -1,4 +1,7 @@
 import type {
+  AiChatResponse,
+  CertificationStudentProgress,
+  CohortSummary,
   GuidedRoomDetail,
   IssuedBadge,
   LearningPathSummary,
@@ -14,6 +17,7 @@ import type {
   TransitionAction,
   User,
 } from './types';
+import type { SkillCategory, WaveDefinition } from './constants';
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -56,8 +60,31 @@ export const api = {
   rooms: {
     list: () => request<{ rooms: RoomSummary[] }>('/api/rooms'),
     blueprints: () => request<{ blueprints: ProjectBlueprint[] }>('/api/rooms/blueprints'),
-    create: (payload: { name: string; scope: string; durationDays: number; blueprintId?: string | null }) =>
-      request<{ room: { id: string; inviteCode: string } }>('/api/rooms', {
+    cohorts: () => request<{ cohorts: CohortSummary[]; waves: WaveDefinition[] }>('/api/rooms/cohorts'),
+    setCohortWave: (cohortId: string, waveNumber: number) =>
+      request<{ ok: boolean; waveNumber: number; activeWave: WaveDefinition; syncedRoomCount: number }>(
+        `/api/rooms/cohorts/${cohortId}/wave`,
+        { method: 'POST', body: JSON.stringify({ waveNumber }) }
+      ),
+    setRoomWave: (roomId: string, payload: { waveNumber?: number; waveMode?: boolean }) =>
+      request<{ ok: boolean; waveMode: boolean; activeWaveNumber: number; activeWave: WaveDefinition }>(
+        `/api/rooms/${roomId}/wave`,
+        { method: 'PATCH', body: JSON.stringify(payload) }
+      ),
+    create: (payload: {
+      name: string;
+      scope: string;
+      durationDays: number;
+      blueprintId?: string | null;
+      waveMode?: boolean;
+      createCohortBatch?: boolean;
+      roomCount?: number;
+    }) =>
+      request<{
+        room: { id: string; inviteCode: string };
+        cohortId?: string | null;
+        cohortRooms?: { id: string; name: string; inviteCode: string }[];
+      }>('/api/rooms', {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
@@ -91,6 +118,7 @@ export const api = {
         acceptanceCriteria: string;
         priority: 'HIGH' | 'MEDIUM' | 'LOW';
         roleTrack: 'BACKEND_DEV' | 'FRONTEND_DEV' | 'FULLSTACK';
+        skillCategory?: SkillCategory;
         assigneeId?: string | null;
         isChangeRequest?: boolean;
         targetFiles?: string[];
@@ -125,7 +153,17 @@ export const api = {
   },
   badges: {
     performance: (roomId: string) =>
-      request<{ performance: StudentPerformance[] }>(`/api/rooms/${roomId}/performance`),
+      request<{ performance: StudentPerformance[]; certification: CertificationStudentProgress[] }>(
+        `/api/rooms/${roomId}/performance`
+      ),
+    certification: (roomId: string) =>
+      request<{ certification: CertificationStudentProgress[] }>(`/api/rooms/${roomId}/certification`),
+    cohortCertification: (cohortId: string) =>
+      request<{ cohort: CohortSummary; certification: CertificationStudentProgress[] }>(
+        `/api/cohorts/${cohortId}/certification`
+      ),
+    roomCsvUrl: (roomId: string) => `/api/rooms/${roomId}/certification/export-csv`,
+    cohortCsvUrl: (cohortId: string) => `/api/cohorts/${cohortId}/export-csv`,
     issue: (roomId: string, payload: { studentId: string; badgeType: string; mentorNote?: string }) =>
       request<{ id: string; verificationId: string; badgeTitle: string }>(`/api/rooms/${roomId}/badges`, {
         method: 'POST',
@@ -134,6 +172,16 @@ export const api = {
     mine: () => request<{ badges: IssuedBadge[] }>('/api/badges/mine'),
     verifyPublic: (verificationId: string) =>
       request<{ badge: PublicBadgeVerification }>(`/api/verify/${verificationId}`),
+  },
+  ai: {
+    chat: (
+      roomId: string,
+      payload: { message: string; ticketId?: string; filePath?: string; codeSnippet?: string }
+    ) =>
+      request<AiChatResponse>(`/api/rooms/${roomId}/ai/chat`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
   },
   paths: {
     list: () => request<{ paths: LearningPathSummary[] }>('/api/paths'),

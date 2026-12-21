@@ -33,7 +33,151 @@ function buildRolePlaybooksForTicket(
   _acceptanceCriteria: string,
   custom?: Partial<Record<EngineeringRole, Partial<PlaybookSpec>>>
 ): PlaybookSpec[] {
-  const defaults: Record<EngineeringRole, PlaybookSpec> = {
+  const isCivicFlow = /^(CFG|DATA|ML|AI|QA)-/i.test(ticketKey) || /grievance|pandas|tf-idf|summarizer/i.test(title);
+  const defaults: Record<EngineeringRole, PlaybookSpec> = isCivicFlow
+    ? {
+        BACKEND_DEV: {
+          roleType: 'BACKEND_DEV',
+          description: `${title}: ${userStory} Work in the shared CivicFlow AI Python repository and read GUIDELINES.md before modifying code.`,
+          steps: [
+            {
+              id: 'step_1',
+              title: 'Read GUIDELINES.md & locate the verification flag',
+              instruction: 'Open `GUIDELINES.md` and `app/routes.py` in the shared repository tree on the right. Review the Python API rules and submit the backend verification flag.',
+              hint: 'Find `SPR{civicflow_api_validated}` in `GUIDELINES.md` or `app/routes.py`.',
+              verifyType: 'FLAG',
+              expectedFlag: 'SPR{civicflow_api_validated}',
+            },
+            {
+              id: 'step_2',
+              title: 'Implement the Python validation / pipeline fix',
+              instruction: 'Update the target Python file (`app/routes.py`, `app/cleaning.py`, or `app/classifier.py`) to satisfy all Acceptance Criteria in English without mutating `data/sample_grievances.csv`.',
+              hint: 'Check `# BUG:` and `# TODO` markers inside your target `.py` file.',
+              verifyType: 'CHECK',
+            },
+            {
+              id: 'step_3',
+              title: 'Run Real Quick Check on Python files',
+              instruction: 'Click "Run Quick Check" to validate parentheses, dead route removal, HTTP 400 guards, pandas `.copy()`, or TF-IDF leakage checks.',
+              hint: 'Fix any line-level hint returned by Quick Check before submitting your PR.',
+              verifyType: 'QUICK_CHECK',
+            },
+            {
+              id: 'step_4',
+              title: 'Submit 2-Line PR Snapshot for Peer Code Review',
+              instruction: 'Summarize what changed (Line 1) and how you verified it (Line 2), then submit to enter Code Review.',
+              hint: 'Your assigned peer reviewer in the S1→S2→S3→S4→S5→S1 ring will inspect your diff.',
+              verifyType: 'PR_DIFF',
+            },
+          ],
+          definitionOfDone:
+            'Python Quick Checks pass without raw CSV mutation and a 2-line PR snapshot is submitted for peer review.',
+        },
+        FRONTEND_DEV: {
+          roleType: 'FRONTEND_DEV',
+          description: `${title}: ${userStory} Implement and verify the AI integration / shared service contracts cleanly in English.`,
+          steps: [
+            {
+              id: 'step_1',
+              title: 'Read GUIDELINES.md & inspect app/summarizer.py',
+              instruction: 'Review schema and timeout rules in `GUIDELINES.md` and open your target file in the shared repository.',
+              hint: 'Look at `REQUIRED_KEYS`, `validate_summary_schema()`, and `deterministic_fallback()`.',
+              verifyType: 'CHECK',
+            },
+            {
+              id: 'step_2',
+              title: 'Implement timeout guard & deterministic fallback',
+              instruction: 'Wrap LLM calls in `try/except`, validate the strict JSON schema, and return `deterministic_fallback()` on timeout or invalid output.',
+              hint: 'Never let malformed model output crash triage.',
+              verifyType: 'CHECK',
+            },
+            {
+              id: 'step_3',
+              title: 'Run Quick Check',
+              instruction: 'Run the automated Quick Check to verify timeout handling, schema checks, and fallback wiring.',
+              hint: 'Ensure `try:`, `except`, `validate_summary_schema(`, and `deterministic_fallback(` are all present.',
+              verifyType: 'QUICK_CHECK',
+            },
+            {
+              id: 'step_4',
+              title: 'Submit PR Snapshot for Peer Code Review',
+              instruction: 'Write a 2-line PR summary and submit your snapshot to Code Review.',
+              hint: 'Your peer reviewer cannot be yourself.',
+              verifyType: 'PR_DIFF',
+            },
+          ],
+          definitionOfDone:
+            'Timeout guard, JSON schema check, and deterministic English fallback pass Quick Check and enter peer review.',
+        },
+        TECH_LEAD: {
+          roleType: 'TECH_LEAD',
+          description: `Review ${ticketKey} (${title}) at Code Review. Verify zero self-approval, edge-case coverage, and clean diffs.`,
+          steps: [
+            {
+              id: 'step_1',
+              title: 'Audit diff for edge cases & dead routes',
+              instruction: 'Check for `ward_id <= 0`, blank text, dead `/api/v1/legacy-tickets`, raw CSV mutation, or TF-IDF train/val leakage.',
+              hint: 'Click any line number in the diff viewer to post an inline review comment.',
+              verifyType: 'CHECK',
+            },
+            {
+              id: 'step_2',
+              title: 'Approve PR or Request Changes with non-empty note',
+              instruction: 'Click "Approve PR" if all Acceptance Criteria pass, or "Request Changes" with actionable line-level feedback.',
+              hint: 'Self-approval is strictly blocked in multi-student and Wave Mode rooms.',
+              verifyType: 'PR_DIFF',
+            },
+          ],
+          definitionOfDone:
+            'Peer diff audited in English and either promoted to QA Testing or returned with a documented review note.',
+        },
+        QA_ENGINEER: {
+          roleType: 'QA_ENGINEER',
+          description: `Execute the 10-case English negative & boundary suite in ` + '`tests/test_grievances.py`' + ` for ${ticketKey}.`,
+          steps: [
+            {
+              id: 'step_1',
+              title: 'Inspect 10 English adversarial & boundary cases',
+              instruction: 'Review empty text, whitespace, emojis, typos/slang, ward_id=0/-3/"four", invalid severity, oversized string, and SLA overflow in `tests/test_grievances.py`.',
+              hint: 'You can also use the Chaos QA Assistant mode to generate additional adversarial payloads.',
+              verifyType: 'CHECK',
+            },
+            {
+              id: 'step_2',
+              title: 'Run Staging Check & record Pass or Bug Rejection',
+              instruction: 'Run the Staging Check and either Pass QA or Reject / File Bug with exact Steps to Reproduce and Expected vs. Actual Behavior.',
+              hint: 'Every documented rejection builds your QA verification record.',
+              verifyType: 'BUG_REPORT',
+            },
+          ],
+          definitionOfDone:
+            'All 10 English negative/boundary test cases verified and ticket passed to Ready for Release or rejected with reproduction steps.',
+        },
+        DEVOPS_ENGINEER: {
+          roleType: 'DEVOPS_ENGINEER',
+          description: `Verify production release readiness for ${ticketKey} using ` + '`deploy/release.yml`' + `.`,
+          steps: [
+            {
+              id: 'step_1',
+              title: 'Verify CivicFlow release smoke flag',
+              instruction: 'Inspect `deploy/release.yml` and enter the `smoke_flag` value below.',
+              hint: 'Find `SPR{civicflow_release_ready}` in `deploy/release.yml` or `GUIDELINES.md`.',
+              verifyType: 'FLAG',
+              expectedFlag: 'SPR{civicflow_release_ready}',
+            },
+            {
+              id: 'step_2',
+              title: 'Complete 3-item DevOps checklist & Deploy & Close',
+              instruction: 'Verify pytest status, `/api/v1/legacy-tickets` removal, and raw CSV immutability, then click "Deploy & Close".',
+              hint: 'Done tickets are permanently locked.',
+              verifyType: 'CHECK',
+            },
+          ],
+          definitionOfDone:
+            'Smoke flag verified, all 3 release checklist gates checked, and ticket deployed & locked in Done.',
+        },
+      }
+    : {
     BACKEND_DEV: {
       roleType: 'BACKEND_DEV',
       description: `${title}: ${userStory} Work directly inside the shared room repository and verify every backend contract before submitting your PR diff.`,

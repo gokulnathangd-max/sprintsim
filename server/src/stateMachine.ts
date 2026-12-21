@@ -4,6 +4,7 @@ import {
   STAGES,
   STUCK_THRESHOLD_MS,
   type EngineeringRole,
+  type SkillCategory,
   type Stage,
   type TransitionAction,
 } from './constants.ts';
@@ -19,6 +20,7 @@ export interface TicketRow {
   stage: Stage;
   priority: 'HIGH' | 'MEDIUM' | 'LOW';
   role_track: 'BACKEND_DEV' | 'FRONTEND_DEV' | 'FULLSTACK';
+  skill_category?: SkillCategory;
   assignee_id: string | null;
   original_author_id: string | null;
   target_files_json?: string | null;
@@ -48,6 +50,15 @@ export interface RoomRow {
   created_at: string;
   started_at: string | null;
   completed_at: string | null;
+  cohort_id?: string | null;
+  wave_mode?: number;
+  active_wave_number?: number;
+}
+
+export interface PeerPermissionContext {
+  allowAuthorSelfReview?: boolean;
+  peerReviewerId?: string | null;
+  peerReviewerName?: string | null;
 }
 
 export interface ActionPermission {
@@ -94,10 +105,21 @@ export function getTicketPermissions(
   user: AuthUser,
   memberRole: EngineeringRole | null,
   assigneeName?: string | null,
-  allowAuthorSelfReview = false
+  peerContext: boolean | PeerPermissionContext = false
 ): TicketPermissions {
   const denied = (reason: string): ActionPermission => ({ allowed: false, reason });
   const allowed: ActionPermission = { allowed: true };
+
+  const isWaveMode = room.wave_mode === 1;
+  const allowAuthorSelfReview =
+    typeof peerContext === 'boolean'
+      ? peerContext && !isWaveMode
+      : Boolean(peerContext.allowAuthorSelfReview && !isWaveMode);
+  const peerReviewerId = typeof peerContext === 'object' ? peerContext.peerReviewerId || null : null;
+  const peerReviewerName = typeof peerContext === 'object' ? peerContext.peerReviewerName || null : null;
+  const selfApprovalDeniedMsg = peerReviewerName
+    ? `No self-approval allowed: assigned to peer reviewer (${peerReviewerName}) — original authors cannot approve their own ticket.`
+    : 'No self-approval allowed: assigned to peer reviewer — original authors cannot approve their own ticket.';
 
   const perms: TicketPermissions = {
     START_WORK: denied('Only available for tickets in To Do.'),
@@ -159,11 +181,12 @@ export function getTicketPermissions(
   const isOriginalAuthor = ticket.original_author_id === user.id;
 
   if (ticket.stage === 'TODO') {
-    if (!isDevRole(memberRole)) {
+    if (!isWaveMode && !isDevRole(memberRole)) {
       perms.START_WORK = denied(`Only Backend Dev or Frontend Dev can start work (your role: ${roleLabel}).`);
     } else if (ticket.assignee_id && !isAssignee) {
       perms.START_WORK = denied(`Assigned to ${assigneeName || 'another engineer'}. Ask your Mentor to reassign.`);
     } else if (
+      !isWaveMode &&
       !ticket.assignee_id &&
       ticket.role_track !== 'FULLSTACK' &&
       ticket.role_track !== memberRole
@@ -175,7 +198,7 @@ export function getTicketPermissions(
   }
 
   if (ticket.stage === 'IN_PROGRESS') {
-    if (!isDevRole(memberRole)) {
+    if (!isWaveMode && !isDevRole(memberRole)) {
       perms.SUBMIT_FOR_REVIEW = denied(
         `Only the assigned Developer can submit for review (your role: ${roleLabel}).`
       );
@@ -191,15 +214,24 @@ export function getTicketPermissions(
   }
 
   if (ticket.stage === 'CODE_REVIEW') {
-    if (memberRole !== 'TECH_LEAD') {
+    if (isOriginalAuthor && !allowAuthorSelfReview) {
+      perms.APPROVE_PR = denied(selfApprovalDeniedMsg);
+      perms.REQUEST_CHANGES = denied(selfApprovalDeniedMsg);
+    } else if (isWaveMode && peerReviewerId) {
+      if (user.id === peerReviewerId || memberRole === 'TECH_LEAD') {
+        perms.APPROVE_PR = allowed;
+        perms.REQUEST_CHANGES = allowed;
+      } else {
+        const msg = peerReviewerName
+          ? `No self-approval allowed: assigned to peer reviewer (${peerReviewerName})`
+          : 'No self-approval allowed: assigned to peer reviewer';
+        perms.APPROVE_PR = denied(msg);
+        perms.REQUEST_CHANGES = denied(msg);
+      }
+    } else if (memberRole !== 'TECH_LEAD') {
       const msg = 'Only the Tech Lead can approve or request changes in Code Review.';
       perms.APPROVE_PR = denied(msg);
       perms.REQUEST_CHANGES = denied(msg);
-    } else if (isOriginalAuthor && !allowAuthorSelfReview) {
-      const selfMsg =
-        'Self-approval blocked: You are the original author of this ticket and cannot review or approve your own PR.';
-      perms.APPROVE_PR = denied(selfMsg);
-      perms.REQUEST_CHANGES = denied(selfMsg);
     } else {
       perms.APPROVE_PR = allowed;
       perms.REQUEST_CHANGES = allowed;
@@ -207,7 +239,21 @@ export function getTicketPermissions(
   }
 
   if (ticket.stage === 'QA_TESTING') {
-    if (memberRole !== 'QA_ENGINEER') {
+    if (isOriginalAuthor && !allowAuthorSelfReview) {
+      perms.PASS_QA = denied(selfApprovalDeniedMsg);
+      perms.REJECT_QA = denied(selfApprovalDeniedMsg);
+    } else if (isWaveMode && peerReviewerId) {
+      if (user.id === peerReviewerId || memberRole === 'QA_ENGINEER') {
+        perms.PASS_QA = allowed;
+        perms.REJECT_QA = allowed;
+      } else {
+        const msg = peerReviewerName
+          ? `No self-approval allowed: assigned to peer reviewer (${peerReviewerName})`
+          : 'No self-approval allowed: assigned to peer reviewer';
+        perms.PASS_QA = denied(msg);
+        perms.REJECT_QA = denied(msg);
+      }
+    } else if (memberRole !== 'QA_ENGINEER') {
       const msg = 'Only the QA Engineer can pass QA or file bug rejections.';
       perms.PASS_QA = denied(msg);
       perms.REJECT_QA = denied(msg);
@@ -218,7 +264,18 @@ export function getTicketPermissions(
   }
 
   if (ticket.stage === 'READY_FOR_RELEASE') {
-    if (memberRole !== 'DEVOPS_ENGINEER') {
+    if (isOriginalAuthor && !allowAuthorSelfReview) {
+      perms.DEPLOY_CLOSE = denied(selfApprovalDeniedMsg);
+    } else if (isWaveMode && peerReviewerId) {
+      if (user.id === peerReviewerId || memberRole === 'DEVOPS_ENGINEER') {
+        perms.DEPLOY_CLOSE = allowed;
+      } else {
+        const msg = peerReviewerName
+          ? `No self-approval allowed: assigned to peer reviewer (${peerReviewerName})`
+          : 'No self-approval allowed: assigned to peer reviewer';
+        perms.DEPLOY_CLOSE = denied(msg);
+      }
+    } else if (memberRole !== 'DEVOPS_ENGINEER') {
       perms.DEPLOY_CLOSE = denied('Only the DevOps Engineer can deploy and close releases.');
     } else {
       perms.DEPLOY_CLOSE = allowed;
@@ -257,9 +314,9 @@ export function computeTransition(
   memberRole: EngineeringRole | null,
   assigneeName?: string | null,
   assigneeCurrentRole?: EngineeringRole | null,
-  allowAuthorSelfReview = false
+  peerContext: boolean | PeerPermissionContext = false
 ): TransitionComputation {
-  const perms = getTicketPermissions(ticket, room, user, memberRole, assigneeName, allowAuthorSelfReview);
+  const perms = getTicketPermissions(ticket, room, user, memberRole, assigneeName, peerContext);
   const perm = perms[action];
   if (!perm || !perm.allowed) {
     return {
@@ -361,7 +418,7 @@ export function computeTransition(
           rejection_count: ticket.rejection_count + 1,
           last_rejection_type: 'CODE_REVIEW',
           last_rejection_note: reviewComment,
-          needs_reassignment: ticket.assignee_id && !assigneeStillDev ? 1 : 0,
+          needs_reassignment: room.wave_mode !== 1 && ticket.assignee_id && !assigneeStillDev ? 1 : 0,
         },
       };
     }
@@ -404,7 +461,7 @@ export function computeTransition(
           rejection_count: ticket.rejection_count + 1,
           last_rejection_type: 'QA_TESTING',
           last_rejection_note: combinedNote,
-          needs_reassignment: ticket.assignee_id && !assigneeStillDev ? 1 : 0,
+          needs_reassignment: room.wave_mode !== 1 && ticket.assignee_id && !assigneeStillDev ? 1 : 0,
         },
       };
     }

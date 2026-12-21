@@ -764,4 +764,276 @@ paymentsRouter.post('/api/v2/payments/charge', (req, res) => {
     assert.equal(approveSelf.status, 200);
     assert.equal(approveSelf.data.nextStage, 'QA_TESTING');
   });
+
+  it('supports CivicFlow AI 70% starter blueprint, 5-room synchronized Wave Mode, S1->S2->S3->S4->S5->S1 peer pairing, 15-task certification + CSV export, and wave-aware AI Assistant', async () => {
+    const mentor = new CookieClient(baseUrl);
+    await mentor.request('POST', '/api/auth/login', {
+      email: 'elena.vance@sprintsim.io',
+      password: 'Password123!',
+    });
+
+    // 1. Verify CivicFlow AI blueprint is cataloged with 8 starter files & 5 tasks
+    const bpRes = await mentor.request('GET', '/api/rooms/blueprints');
+    assert.equal(bpRes.status, 200);
+    const civicBp = bpRes.data.blueprints.find((b: any) => b.id === 'bp_civicflow_ai');
+    assert.ok(civicBp);
+    assert.equal(civicBp.fileCount, 8);
+    assert.equal(civicBp.ticketCount, 5);
+
+    // 2. Create 5-room synchronized cohort batch
+    const batchRes = await mentor.request('POST', '/api/rooms', {
+      name: 'CivicFlow AI Batch 01',
+      scope: 'Smart City Grievance Triage & Analytics Platform 15-day cohort',
+      durationDays: 15,
+      blueprintId: 'bp_civicflow_ai',
+      waveMode: true,
+      createCohortBatch: true,
+      roomCount: 5,
+    });
+    assert.equal(batchRes.status, 201);
+    assert.ok(batchRes.data.cohortId);
+    assert.equal(batchRes.data.cohortRooms.length, 5);
+
+    const cohortId = batchRes.data.cohortId;
+    const room1 = batchRes.data.cohortRooms[0];
+    const room2 = batchRes.data.cohortRooms[1];
+
+    // 3. Create 5 students (S1..S5) and join Room 1
+    const students: { client: CookieClient; id: string }[] = [];
+    for (let i = 1; i <= 5; i++) {
+      const c = new CookieClient(baseUrl);
+      const su = await c.request('POST', '/api/auth/signup', {
+        name: `Cohort Student ${i}`,
+        email: `cohort-s${i}-${Date.now()}@sprintsim.io`,
+        password: 'Password123!',
+        accountType: 'STUDENT',
+      });
+      assert.equal(su.status, 201);
+      const jr = await c.request('POST', '/api/rooms/join', { inviteCode: room1.inviteCode });
+      assert.equal(jr.status, 201);
+      await mentor.request('POST', `/api/rooms/${room1.id}/assign-role`, {
+        userId: su.data.user.id,
+        role: 'BACKEND_DEV',
+      });
+      students.push({ client: c, id: su.data.user.id });
+    }
+    await mentor.request('POST', `/api/rooms/${room1.id}/start`);
+
+    // 4. Verify circular peer pairing S1 -> S2 -> S3 -> S4 -> S5 -> S1
+    const roomDetail = await mentor.request('GET', `/api/rooms/${room1.id}`);
+    assert.equal(roomDetail.status, 200);
+    assert.equal(roomDetail.data.room.waveMode, true);
+    assert.equal(roomDetail.data.roomFiles.length, 8);
+    assert.equal(roomDetail.data.tickets.length, 5);
+    assert.equal(roomDetail.data.members[0].peerReviewerId, students[1].id);
+    assert.equal(roomDetail.data.members[4].peerReviewerId, students[0].id);
+
+    const cfgTicket = roomDetail.data.tickets.find((t: any) => t.ticketKey === 'CFG-01');
+    assert.ok(cfgTicket);
+
+    // S1 starts CFG-01 and inspects workspace
+    await mentor.request('PATCH', `/api/rooms/${room1.id}/tickets/${cfgTicket.id}`, { assigneeId: students[0].id });
+    const startCfg = await students[0].client.request('POST', `/api/rooms/${room1.id}/tickets/${cfgTicket.id}/transition`, {
+      action: 'START_WORK',
+    });
+    assert.equal(startCfg.status, 200);
+
+    const wsS1 = await students[0].client.request('GET', `/api/tickets/${cfgTicket.id}/workspace`);
+    assert.equal(wsS1.status, 200);
+    const guidelinesFile = wsS1.data.files.find((f: any) => f.filePath === 'GUIDELINES.md');
+    const rawCsvFile = wsS1.data.files.find((f: any) => f.filePath === 'data/sample_grievances.csv');
+    const routesFile = wsS1.data.files.find((f: any) => f.filePath === 'app/routes.py');
+
+    // Read-only guidelines & raw CSV reject edits (403)
+    const editGuidelines = await students[0].client.request(
+      'PUT',
+      `/api/tickets/${cfgTicket.id}/workspace/files/${guidelinesFile.id}`,
+      { content: '# modified' }
+    );
+    assert.equal(editGuidelines.status, 403);
+    const editCsv = await students[0].client.request(
+      'PUT',
+      `/api/tickets/${cfgTicket.id}/workspace/files/${rawCsvFile.id}`,
+      { content: 'mutated' }
+    );
+    assert.equal(editCsv.status, 403);
+
+    // Initial Python Quick Check fails on unpatched app/routes.py
+    const failPy = await students[0].client.request('POST', `/api/tickets/${cfgTicket.id}/workspace/quick-check`);
+    assert.equal(failPy.status, 200);
+    assert.equal(failPy.data.allPassed, false);
+
+    // Patch app/routes.py: remove /api/v1/legacy-tickets and add ward_id <= 0 + blank text 400 validation
+    const fixedRoutesPy = `from datetime import datetime, timezone
+from flask import Blueprint, jsonify, request
+
+grievances_bp = Blueprint("grievances", __name__)
+VALID_SEVERITIES = {"LOW", "MEDIUM", "HIGH", "CRITICAL"}
+TICKET_STORE = []
+
+@grievances_bp.post("/api/v2/grievances")
+def create_grievance():
+    payload = request.get_json(silent=True) or {}
+    text = str(payload.get("text") or "").strip()
+    severity = str(payload.get("severity", "")).upper()
+    ward_id = payload.get("ward_id")
+    if not text:
+        return jsonify({"error": "Blank text not allowed"}), 400
+    if severity not in VALID_SEVERITIES:
+        return jsonify({"error": "Invalid severity"}), 400
+    if not isinstance(ward_id, int) or isinstance(ward_id, bool) or ward_id <= 0:
+        return jsonify({"error": "ward_id <= 0 rejected"}), 400
+    return jsonify({"ok": True, "verification_flag": "SPR{civicflow_api_validated}"}), 201
+`;
+    const saveRoutes = await students[0].client.request(
+      'PUT',
+      `/api/tickets/${cfgTicket.id}/workspace/files/${routesFile.id}`,
+      { content: fixedRoutesPy }
+    );
+    assert.equal(saveRoutes.status, 200);
+
+    const passPy = await students[0].client.request('POST', `/api/tickets/${cfgTicket.id}/workspace/quick-check`);
+    assert.equal(passPy.status, 200);
+    assert.equal(passPy.data.allPassed, true);
+
+    // Submit PR -> Code Review
+    const submitCfg = await students[0].client.request('POST', `/api/rooms/${room1.id}/tickets/${cfgTicket.id}/transition`, {
+      action: 'SUBMIT_FOR_REVIEW',
+      useInternalSnapshot: true,
+      prSummary: 'Line 1: Added HTTP 400 guards for blank text, severity, and ward_id <= 0.\nLine 2: Removed deprecated /api/v1/legacy-tickets and passed Quick Check.',
+    });
+    assert.equal(submitCfg.status, 200);
+
+    // S1 (original author) & S3 (wrong peer) are blocked from approving; S2 (circular peer) can approve!
+    const s1Self = await students[0].client.request('POST', `/api/rooms/${room1.id}/tickets/${cfgTicket.id}/transition`, {
+      action: 'APPROVE_PR',
+    });
+    assert.equal(s1Self.status, 403);
+    assert.match(s1Self.data.error, /No self-approval allowed/i);
+
+    const s3Wrong = await students[2].client.request('POST', `/api/rooms/${room1.id}/tickets/${cfgTicket.id}/transition`, {
+      action: 'APPROVE_PR',
+    });
+    assert.equal(s3Wrong.status, 403);
+
+    // S2 rejects with empty comment -> 400, then approves or rejects with comment -> S1 fixes -> S2 approves + passes QA + deploys
+    const s2EmptyReject = await students[1].client.request('POST', `/api/rooms/${room1.id}/tickets/${cfgTicket.id}/transition`, {
+      action: 'REQUEST_CHANGES',
+      reviewComment: '   ',
+    });
+    assert.equal(s2EmptyReject.status, 400);
+
+    const s2Reject = await students[1].client.request('POST', `/api/rooms/${room1.id}/tickets/${cfgTicket.id}/transition`, {
+      action: 'REQUEST_CHANGES',
+      reviewComment: 'Please verify sla_hours overflow bound > 720 in routes.py.',
+    });
+    assert.equal(s2Reject.status, 200);
+
+    await students[0].client.request('POST', `/api/rooms/${room1.id}/tickets/${cfgTicket.id}/transition`, {
+      action: 'SUBMIT_FOR_REVIEW',
+      useInternalSnapshot: true,
+      prSummary: 'Line 1: Added sla_hours boundary validation.\nLine 2: Re-verified all CFG-01 assertions.',
+    });
+
+    const s2Approve = await students[1].client.request('POST', `/api/rooms/${room1.id}/tickets/${cfgTicket.id}/transition`, {
+      action: 'APPROVE_PR',
+    });
+    assert.equal(s2Approve.status, 200);
+
+    // S1 blocked from QA-passing their own ticket; S2 passes QA and deploys
+    const s1SelfQa = await students[0].client.request('POST', `/api/rooms/${room1.id}/tickets/${cfgTicket.id}/transition`, {
+      action: 'PASS_QA',
+    });
+    assert.equal(s1SelfQa.status, 403);
+    assert.match(s1SelfQa.data.error, /No self-approval allowed/i);
+
+    const s2Qa = await students[1].client.request('POST', `/api/rooms/${room1.id}/tickets/${cfgTicket.id}/transition`, {
+      action: 'PASS_QA',
+    });
+    assert.equal(s2Qa.status, 200);
+
+    const s1SelfRelease = await students[0].client.request('POST', `/api/rooms/${room1.id}/tickets/${cfgTicket.id}/transition`, {
+      action: 'DEPLOY_CLOSE',
+      checklist: { ciPassing: true, envVerified: true, rollbackReady: true },
+    });
+    assert.equal(s1SelfRelease.status, 403);
+
+    const s2Deploy = await students[1].client.request('POST', `/api/rooms/${room1.id}/tickets/${cfgTicket.id}/transition`, {
+      action: 'DEPLOY_CLOSE',
+      checklist: { ciPassing: true, envVerified: true, rollbackReady: true },
+      releaseNotes: 'CFG-01 shipped via S1->S2 peer ring.',
+    });
+    assert.equal(s2Deploy.status, 200);
+
+    // 5. Synchronize Wave across all 5 cohort rooms & verify AI Assistant auto-switches mode + 10s cooldown
+    const wave2 = await mentor.request('POST', `/api/rooms/cohorts/${cohortId}/wave`, { waveNumber: 3 }); // Days 4-5: Code Review Wave -> Mode B
+    assert.equal(wave2.status, 200);
+    assert.equal(wave2.data.syncedRoomCount, 5);
+
+    const r2Check = await mentor.request('GET', `/api/rooms/${room2.id}`);
+    assert.equal(r2Check.data.room.activeWaveNumber, 3);
+    assert.equal(r2Check.data.room.activeWave.aiMode, 'SIMULATED_TECH_LEAD');
+
+    const aiTechLead = await students[0].client.request('POST', `/api/rooms/${room1.id}/ai/chat`, {
+      message: 'Audit my routes.py submission for review gaps.',
+      ticketId: cfgTicket.id,
+      filePath: 'app/routes.py',
+      codeSnippet: fixedRoutesPy,
+    });
+    assert.equal(aiTechLead.status, 200);
+    assert.equal(aiTechLead.data.mode, 'SIMULATED_TECH_LEAD');
+
+    // Immediate second request hits 10s student cooldown (429)
+    const aiSpam = await students[0].client.request('POST', `/api/rooms/${room1.id}/ai/chat`, {
+      message: 'Quick second question',
+    });
+    assert.equal(aiSpam.status, 429);
+
+    // Switch cohort to Wave 6 (Days 8-9: QA Testing -> Mode C Chaos QA)
+    await mentor.request('POST', `/api/rooms/cohorts/${cohortId}/wave`, { waveNumber: 6 });
+    const aiQa = await students[1].client.request('POST', `/api/rooms/${room1.id}/ai/chat`, {
+      message: 'Give me English adversarial payloads for POST /api/v2/grievances.',
+    });
+    assert.equal(aiQa.status, 200);
+    assert.equal(aiQa.data.mode, 'CHAOS_QA_USER');
+
+    // 6. Certification progress & CSV export validation
+    const certRes = await mentor.request('GET', `/api/rooms/${room1.id}/certification`);
+    assert.equal(certRes.status, 200);
+    const s1Cert = certRes.data.certification.find((c: any) => c.userId === students[0].id);
+    const s2Cert = certRes.data.certification.find((c: any) => c.userId === students[1].id);
+    assert.equal(s1Cert.quotas.pythonBackend, 1);
+    assert.equal(s1Cert.rejectionsHandled, 1);
+    assert.equal(s1Cert.eligibleVerifiedIntern, false); // Not 15/15 yet
+    assert.equal(s2Cert.quotas.codeReview, 1);
+    assert.equal(s2Cert.quotas.qaTesting, 1);
+    assert.equal(s2Cert.quotas.devops, 1);
+
+    // Attempting to issue VERIFIED_INTERN before 15/15 returns 400
+    const prematureCert = await mentor.request('POST', `/api/rooms/${room1.id}/badges`, {
+      studentId: students[0].id,
+      badgeType: 'VERIFIED_INTERN',
+    });
+    assert.equal(prematureCert.status, 400);
+
+    // Export Cohort CSV via fetch and verify exact 12 column headers
+    const csvHeaders: Record<string, string> = {};
+    // Reuse mentor cookie via raw fetch against /api/cohorts/:id/export-csv
+    const loginAgain = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'elena.vance@sprintsim.io', password: 'Password123!' }),
+    });
+    const mentorCookie = (loginAgain.headers.getSetCookie?.() || [])[0]?.split(';')[0] || '';
+    const csvResp = await fetch(`${baseUrl}/api/cohorts/${cohortId}/export-csv`, {
+      headers: { Cookie: mentorCookie, ...csvHeaders },
+    });
+    assert.equal(csvResp.status, 200);
+    const csvText = await csvResp.text();
+    const firstLine = csvText.split(/\r?\n/)[0];
+    assert.equal(
+      firstLine,
+      'Student,Room,Py (0/3),Review (0/2),DS/DA (0/3),ML (0/2),QA (0/2),AI (0/2),DevOps (0/1),Rejections Handled,Stuck > 24h,Cert Status'
+    );
+  });
 });
