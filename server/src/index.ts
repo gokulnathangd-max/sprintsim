@@ -2,6 +2,15 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import path from 'node:path';
 import fs from 'node:fs';
+
+try {
+  if (process.env.SPRINTSIM_SEED_DEMO !== 'true' && fs.existsSync(path.resolve(process.cwd(), '.env'))) {
+    (process as { loadEnvFile?: (p?: string) => void }).loadEnvFile?.();
+  }
+} catch {
+  // Ignore missing or unreadable .env in containerized environments
+}
+
 import { getDb } from './db.ts';
 import { seedDemoData } from './seed.ts';
 import authRouter from './routes/auth.ts';

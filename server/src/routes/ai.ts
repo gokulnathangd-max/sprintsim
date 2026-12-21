@@ -126,31 +126,41 @@ async function callExternalAi(
 ): Promise<{ reply: string; provider: string; model: string } | null> {
   const groqKey = process.env.GROQ_API_KEY;
   if (groqKey) {
-    try {
-      const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${groqKey}`,
-        },
-        body: JSON.stringify({
-          model: 'llama-3.3-70b-versatile',
-          temperature: 0.3,
-          max_tokens: 600,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt },
-          ],
-        }),
-        signal: AbortSignal.timeout(12_000),
-      });
-      if (resp.ok) {
-        const data = (await resp.json()) as { choices?: { message?: { content?: string } }[] };
-        const text = data.choices?.[0]?.message?.content?.trim();
-        if (text) return { reply: text, provider: 'groq', model: 'llama-3.3-70b-versatile' };
+    const groqModels = [
+      ...(process.env.GROQ_MODEL ? [process.env.GROQ_MODEL] : []),
+      'openai/gpt-oss-120b',
+      'qwen/qwen3.8-27b',
+      'llama-3.3-70b-versatile',
+      'openai/gpt-oss-20b',
+    ];
+    for (const model of groqModels) {
+      try {
+        const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${groqKey}`,
+          },
+          body: JSON.stringify({
+            model,
+            temperature: 0.3,
+            max_tokens: 600,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt },
+            ],
+          }),
+          signal: AbortSignal.timeout(12_000),
+        });
+        if (resp.ok) {
+          const data = (await resp.json()) as { choices?: { message?: { content?: string } }[] };
+          const text = data.choices?.[0]?.message?.content?.trim();
+          if (text) return { reply: text, provider: 'groq', model };
+        }
+        if (resp.status !== 404 && resp.status !== 400) break;
+      } catch {
+        break;
       }
-    } catch {
-      // Fall through to Gemini / OpenRouter fallback
     }
   }
 
