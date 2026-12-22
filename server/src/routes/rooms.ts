@@ -645,12 +645,9 @@ router.post('/join', (req: AuthedRequest, res) => {
     return;
   }
 
-  if (room.status !== 'LOBBY') {
+  if (room.status === 'COMPLETED') {
     res.status(403).json({
-      error:
-        room.status === 'ACTIVE'
-          ? 'This room lobby is locked because the sprint workflow has already started.'
-          : 'This room sprint has already been completed.',
+      error: 'This room sprint has already been completed.',
     });
     return;
   }

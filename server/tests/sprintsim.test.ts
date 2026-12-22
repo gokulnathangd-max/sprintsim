@@ -177,9 +177,9 @@ describe('SprintSim End-to-End API & State Machine Enforcement', () => {
     const startRes = await mentor.request('POST', `/api/rooms/${roomId}/start`);
     assert.equal(startRes.status, 200);
 
-    // Late student cannot join locked lobby
+    // Late student CAN now join after workflow started (LOBBY restriction removed)
     const lateJoin = await lateStudent.request('POST', '/api/rooms/join', { inviteCode });
-    assert.equal(lateJoin.status, 403);
+    assert.equal(lateJoin.status, 201);
 
     // 4. Test state-machine & role gates on Ticket 1
     // QA cannot start work
