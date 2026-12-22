@@ -900,6 +900,69 @@ router.post('/:roomId/ack-role-change', (req: AuthedRequest, res) => {
   res.json({ ok: true });
 });
 
+/**
+ * Mentor adds an existing student to this room, even after the sprint has started.
+ * Bypasses the LOBBY-only restriction on /api/rooms/join.
+ */
+router.post('/:roomId/members', requireMentor, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const { userId, role } = req.body || {};
+
+  if (!userId || typeof userId !== 'string') {
+    res.status(400).json({ error: 'student userId is required.' });
+    return;
+  }
+
+  const db = getDb();
+  const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(roomId) as RoomRow | undefined;
+  if (!room || room.mentor_id !== user.id) {
+    res.status(403).json({ error: 'Only the room Mentor can add students to this room.' });
+    return;
+  }
+
+  const student = db
+    .prepare('SELECT id, account_type FROM users WHERE id = ?')
+    .get(userId) as { id: string; account_type: string } | undefined;
+  if (!student || student.account_type !== 'STUDENT') {
+    res.status(404).json({ error: 'Student not found.' });
+    return;
+  }
+
+  const existing = db
+    .prepare('SELECT id FROM room_members WHERE room_id = ? AND user_id = ?')
+    .get(roomId, userId);
+  if (existing) {
+    res.status(409).json({ error: 'Student is already a member of this room.' });
+    return;
+  }
+
+  const now = new Date().toISOString();
+  const cleanRole =
+    role && ROLES.includes(role as (typeof ROLES)[number]) ? (role as EngineeringRole) : null;
+
+  db.prepare(
+    `INSERT INTO room_members (id, room_id, user_id, current_role, joined_at, role_change_ack)
+     VALUES (?, ?, ?, ?, ?, 1)`
+  ).run(`rm_${crypto.randomUUID().slice(0, 12)}`, room.id, userId, cleanRole, now);
+
+  db.prepare(
+    `INSERT INTO audit_logs (id, room_id, ticket_id, actor_id, actor_role, action_type, summary, metadata_json, created_at)
+     VALUES (?, ?, NULL, ?, 'MENTOR', 'MEMBER_ADDED', ?, ?, ?)`
+  ).run(
+    `log_${crypto.randomUUID().slice(0, 12)}`,
+    roomId,
+    user.id,
+    `${user.name} added ${student.id} to the room.`,
+    JSON.stringify({ addedUserId: userId, role: cleanRole }),
+    now
+  );
+
+  syncCircularPeerPairs(db, roomId);
+
+  res.status(201).json({ ok: true, userId, role: cleanRole });
+});
+
 router.post('/:roomId/assign-role', requireMentor, (req: AuthedRequest, res) => {
   const user = req.user!;
   const roomId = String(req.params.roomId);
