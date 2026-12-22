@@ -594,11 +594,13 @@ export function RoomView({ user }: { user: User }) {
           members={members}
           auditLogs={auditLogs}
           roomStatus={room.status}
+          roomId={room.id}
           onSelectTicket={(t) => setSelectedTicketId(t.id)}
           onAction={handleTicketAction}
           onReassignTicket={(tid, assigneeId) => handleUpdateTicket(tid, { assigneeId })}
           onRemoveStudent={(member) => setMemberToRemove(member)}
           onOpenCreateTicket={() => setShowCreateTicket(true)}
+          onAddStudent={(userId, role) => api.rooms.addMember(room.id, { userId, role })}
         />
       ) : activeTab === 'performance' && isMentor ? (
         <PerformanceView

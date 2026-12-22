@@ -125,6 +125,11 @@ export const api = {
         `/api/rooms/${roomId}/members/${userId}?deleteAccount=${deleteAccount ? 'true' : 'false'}`,
         { method: 'DELETE' }
       ),
+    addMember: (roomId: string, payload: { userId: string; role?: string }) =>
+      request<{ ok: boolean; userId: string; role: string | null }>(
+        `/api/rooms/${roomId}/members`,
+        { method: 'POST', body: JSON.stringify(payload) }
+      ),
     theory: (roomId: string) =>
       request<{
         activeWaveNumber: number;

@@ -1,19 +1,21 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Clock, Plus, RefreshCw, ShieldAlert, Trash2, UserCheck, Users } from 'lucide-react';
-import { ROLE_META, formatAgeHours, formatDateTime } from '../constants';
+import { AlertTriangle, Clock, Plus, RefreshCw, ShieldAlert, Trash2, UserCheck, Users, UserPlus, X } from 'lucide-react';
+import { ROLE_META, ROLES, formatAgeHours, formatDateTime } from '../constants';
 import { CrimsonPill, RolePill, StagePill } from './StatusPill';
-import type { AuditLogEntry, RoomMember, Ticket, TransitionAction } from '../types';
+import type { AuditLogEntry, RoomMember, Ticket, TransitionAction, EngineeringRole } from '../types';
 
 interface OversightViewProps {
   tickets: Ticket[];
   members: RoomMember[];
   auditLogs: AuditLogEntry[];
   roomStatus: 'LOBBY' | 'ACTIVE' | 'COMPLETED';
+  roomId: string;
   onSelectTicket: (ticket: Ticket) => void;
   onAction: (ticket: Ticket, action: TransitionAction) => void;
   onReassignTicket: (ticketId: string, assigneeId: string | null) => Promise<void>;
   onRemoveStudent: (member: RoomMember) => void;
   onOpenCreateTicket: () => void;
+  onAddStudent: (userId: string, role?: EngineeringRole) => Promise<{ ok: boolean; userId: string; role: string | null }>;
 }
 
 export function OversightView({
@@ -21,13 +23,36 @@ export function OversightView({
   members,
   auditLogs,
   roomStatus,
+  roomId,
   onSelectTicket,
   onAction,
   onReassignTicket,
   onRemoveStudent,
   onOpenCreateTicket,
+  onAddStudent,
 }: OversightViewProps) {
   const [eventFilter, setEventFilter] = useState<'ALL' | 'REJECTIONS' | 'ROTATIONS' | 'OVERRIDES'>('ALL');
+  const [addStudentOpen, setAddStudentOpen] = useState(false);
+  const [addStudentUserId, setAddStudentUserId] = useState('');
+  const [addStudentRole, setAddStudentRole] = useState<EngineeringRole | ''>('');
+  const [addStudentBusy, setAddStudentBusy] = useState(false);
+  const [addStudentError, setAddStudentError] = useState<string | null>(null);
+
+  async function handleAddStudent() {
+    if (!addStudentUserId) return;
+    setAddStudentBusy(true);
+    setAddStudentError(null);
+    try {
+      await onAddStudent(addStudentUserId, addStudentRole || undefined);
+      setAddStudentOpen(false);
+      setAddStudentUserId('');
+      setAddStudentRole('');
+    } catch (err) {
+      setAddStudentError(err instanceof Error ? err.message : 'Failed to add student.');
+    } finally {
+      setAddStudentBusy(false);
+    }
+  }
 
   const stuckTickets = tickets.filter((t) => t.isStuck);
   const reassignTickets = tickets.filter((t) => t.needsReassignment && !t.isLocked);
@@ -58,14 +83,26 @@ export function OversightView({
           </p>
         </div>
         {roomStatus !== 'COMPLETED' && (
-          <button
-            type="button"
-            onClick={onOpenCreateTicket}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#0F172A] text-white text-xs font-medium hover:bg-[#1E293B]"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            New Ticket / Change Request
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={onOpenCreateTicket}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#0F172A] text-white text-xs font-medium hover:bg-[#1E293B]"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              New Ticket / Change Request
+            </button>
+            {roomStatus === 'ACTIVE' && (
+              <button
+                type="button"
+                onClick={() => setAddStudentOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#E2E8F0] bg-white text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                Add Student
+              </button>
+            )}
+          </>
         )}
       </div>
 
@@ -305,6 +342,77 @@ export function OversightView({
           )}
         </div>
       </div>
+
+      {/* Add Student Modal */}
+      {addStudentOpen && (
+        <div className="fixed inset-0 z-50 bg-[#0F172A]/40 flex items-center justify-center p-4">
+          <div className="bg-white border border-[#E2E8F0] rounded-lg shadow-lg max-w-md w-full p-6">
+            <div className="flex items-start justify-between gap-3 mb-4">
+              <div>
+                <h3 className="text-base font-semibold text-[#0F172A]">Add Student to Room</h3>
+                <p className="text-xs text-[#64748B] mt-0.5">Enter the user ID of an existing student account and optionally assign a role.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddStudentOpen(false)}
+                className="p-1 text-[#64748B] hover:text-[#0F172A] rounded"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {addStudentError && (
+              <div className="mb-4 px-3 py-2 rounded bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B91C1C]">
+                {addStudentError}
+              </div>
+            )}
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-[#334155] mb-1.5">Student User ID (required)</label>
+                <input
+                  type="text"
+                  value={addStudentUserId}
+                  onChange={(e) => setAddStudentUserId(e.target.value)}
+                  placeholder="e.g., usr_student_new"
+                  className="w-full px-3 py-2 text-sm border border-[#E2E8F0] rounded-md"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#334155] mb-1.5">Initial Role (optional)</label>
+                <select
+                  value={addStudentRole}
+                  onChange={(e) => setAddStudentRole(e.target.value as EngineeringRole | '')}
+                  className="w-full px-3 py-2 text-sm border border-[#E2E8F0] rounded-md"
+                >
+                  <option value="">— No role —</option>
+                  {ROLES.map((r) => (
+                    <option key={r} value={r}>{ROLE_META[r].label}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 mt-6 pt-4 border-t border-[#F1F5F9]">
+              <button
+                type="button"
+                onClick={() => setAddStudentOpen(false)}
+                className="px-3.5 py-2 rounded-md border border-[#E2E8F0] text-xs font-medium text-[#475569] hover:bg-[#F8FAFC]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={addStudentBusy || !addStudentUserId}
+                onClick={handleAddStudent}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#0F172A] text-white text-xs font-medium hover:bg-[#1E293B] disabled:opacity-50"
+              >
+                {addStudentBusy ? 'Adding...' : 'Add Student'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
