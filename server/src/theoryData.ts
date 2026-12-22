@@ -38,81 +38,129 @@ export const DAY_THEORY_LESSONS: DayTheoryLesson[] = [
     title: 'Corporate Basics & SDLC Foundations',
     connectedTicketKey: 'GUIDELINES.md',
     summary:
-      'Foundations of how corporate software teams organize sprints, track tickets through gated stages, and peer-review code safely before any work reaches production.',
+      'Foundations of how corporate software teams organize sprints, track tickets through gated stages, peer-review code safely, and ship work that passes certification — everything an intern needs before touching the CivicFlow AI codebase.',
     whyItMatters:
-      'In a real company, nobody edits production files blindly. Tickets move through strict stages so bugs are caught early, ownership is clear, and new teammates can ship safely on Day 1.',
+      'In a real company, nobody edits production files blindly. Tickets move through strict stages so bugs are caught early, ownership is clear, and new teammates can ship safely on Day 1. Skipping these basics is why most first PRs get rejected.',
     basicsFromScratch: [
       {
         heading: '1. SDLC — Waterfall vs. Agile',
         explanation:
-          'Waterfall is a linear, phase-gated process (Requirements → Design → Build → Test → Deploy) where changes later are expensive. Agile breaks work into short, repeating cycles (sprints) that deliver working increments and absorb feedback continuously.',
-        example: 'Waterfall: a city bridge is designed fully before construction. Agile: a minimal grievance-triage feature ships in 2 weeks, then reporting and AI classification are added in later sprints.',
+          'Waterfall is a linear, phase-gated process: Requirements → Design → Build → Test → Deploy → Maintenance. Each phase must finish before the next starts, so late changes are expensive. Agile breaks work into short, repeating cycles (sprints) that deliver a working increment every cycle and absorb feedback continuously.',
+        example: 'Waterfall: a city bridge is fully designed before construction begins. Agile: a minimal grievance-triage feature ships in Week 1, then reporting and AI classification are added in later sprints based on citizen feedback.',
       },
       {
         heading: '2. Scrum vs. Kanban',
         explanation:
-          'Scrum uses fixed-length sprints (typically 2 weeks) with defined roles (Product Owner, Scrum Master, Developers) and ceremonies. Kanban uses a continuous flow board with explicit work-in-progress limits per column and no fixed timeboxes.',
-        example: 'Scrum: the room plans a 2-week sprint on Monday, stands up daily, and reviews at the end. Kanban: tickets flow To Do → In Progress → Code Review → QA → Done with a WIP limit of 2 in Code Review.',
+          'Scrum uses fixed-length sprints (usually 2 weeks) with defined roles (Product Owner, Scrum Master, Developers) and ceremonies (Sprint Planning, Daily Stand-up, Sprint Review, Retrospective). Kanban uses a continuous flow board with explicit work-in-progress (WIP) limits per column and no fixed timeboxes.',
+        example: 'Scrum: the room plans a 2-week sprint on Monday, stands up daily, reviews on Friday. Kanban: tickets flow To Do → In Progress → Code Review → QA → Done with a WIP limit of 2 in Code Review, so no stage gets clogged.',
       },
       {
-        heading: '3. Team Roles & Responsibilities',
+        heading: '3. SprintSim Engineering Roles',
         explanation:
-          'The Product Owner decides what to build and prioritizes the backlog. The Scrum Master removes blockers and keeps ceremonies on time. Developers write and test code. QA Engineers validate acceptance criteria and file bugs.',
-        example: 'PO: "I need a dashboard showing grievance volume by ward." Scrum Master: keeps the daily stand-up under 15 minutes. Developer: builds the API endpoint. QA: runs end-to-end tests on staging.',
+          'SprintSim assigns one of five engineering roles per student: Backend Dev, Frontend Dev, Tech Lead, QA Engineer, DevOps Engineer. Each role owns specific stage gates — for example, only Tech Lead can approve Code Review, only QA can pass QA Testing, only DevOps can deploy to Done.',
+        example: 'Backend Dev builds /api/v2/grievances and opens a PR. Tech Lead reviews it. QA tests against acceptance criteria. DevOps verifies deploy/release.yml and clicks Deploy & Close.',
       },
       {
-        heading: '4. User Stories — Format & INVEST',
+        heading: '4. Team Roles vs. Platform Roles',
         explanation:
-          'A user story follows: "As a <role>, I want <goal>, so that <benefit>." Every story should be INVEST: Independent, Negotiable, Valuable, Estimable, Small, and Testable.',
-        example: 'As a city resident, I want to submit a pothole complaint via a web form, so that the municipal works team can prioritize repairs. Estimable: 3 story points; Small enough for one sprint.',
+          'Corporate Scrum also has a Product Owner (decides what to build, prioritizes backlog) and Scrum Master (removes blockers, keeps ceremonies on time). SprintSim\'s Mentor plays the Scrum Master/Owner hybrid role: sets the Active Wave banner, assigns rooms, and signs off certificates.',
+        example: 'PO: "I need a dashboard showing grievance volume by ward." Mentor: sets Wave 1 banner, opens the room, and tracks who completes the 15 certification tasks.',
       },
       {
-        heading: '5. Acceptance Criteria (AC)',
+        heading: '5. User Stories — Format & INVEST',
         explanation:
-          'Acceptance criteria are a concrete, testable checklist that must be true for a story to be done. They are often written as bullets or Given-When-Then tables.',
-        example: 'AC: The form validates required fields client-side; submitting POSTs to /api/grievances returns a ticketId; on validation failure an inline error appears and nothing is submitted.',
+          'A user story follows: "As a <role>, I want <goal>, so that <benefit>." Every story should be INVEST: Independent, Negotiable, Valuable, Estimable, Small, and Testable. In SprintSim, this maps to the ticket\'s userStory field.',
+        example: 'As a city resident, I want to submit a pothole complaint via a web form, so that the municipal works team can prioritize repairs. Estimable: 3 story points. Small enough to finish in one sprint.',
       },
       {
-        heading: '6. Daily Stand-up Format',
+        heading: '6. Acceptance Criteria (AC)',
         explanation:
-          'A 15-minute time-boxed meeting where each person answers: What did I complete yesterday? What will I do today? Do I have any blockers? Blockers are noted for resolution after the meeting.',
+          'Acceptance criteria are a concrete, testable checklist that must be true for a story to be done. Write them as bullets or Given-When-Then tables. QA verifies every AC before a ticket leaves QA Testing.',
+        example: 'AC: The form validates required fields client-side. Submitting POSTs to /api/grievances returns a ticketId. On validation failure an inline error appears and nothing is submitted.',
+      },
+      {
+        heading: '7. Daily Stand-up Format',
+        explanation:
+          'A 15-minute time-boxed meeting. Each person answers three questions: What did I complete yesterday? What will I do today? Do I have any blockers? Blockers are noted for resolution after the meeting, not solved during it.',
         example: 'S1: "Yesterday I finished form validation. Today I write API unit tests. No blockers." S2: "Yesterday I designed the DB schema. Today I write migrations. Blocker: database password expired."',
       },
       {
-        heading: '7. Code Review vs. QA Testing',
+        heading: '8. Code Review vs. QA Testing',
         explanation:
-          'Code Review happens before merging to main and focuses on code quality, security, and style by a non-author peer. QA Testing happens after merge and verifies functional behavior, edge cases, and acceptance criteria against a build.',
+          'Code Review happens before merging to main and focuses on code quality, security, and style by a non-author peer. QA Testing happens after merge and verifies functional behavior, edge cases, and acceptance criteria against a build. Both gates are enforced in SprintSim\'s Kanban.',
         example: 'Code Review: a teammate comments "add a unit test for the TF-IDF vectorizer" on a PR. QA: runs 20 sample grievances through the classifier, records F1-score, and files a ticket if below 0.80.',
       },
       {
-        heading: '8. Definition of Done (DoD)',
+        heading: '9. Definition of Done (DoD)',
         explanation:
-          'A shared checklist that every ticket must satisfy before reaching Done: code reviewed (LGTM), unit tests passing, integration tests passing, docs updated, security checklist passed, acceptance criteria met, and QA verified on staging.',
+          'A shared checklist every ticket must satisfy before reaching Done: code reviewed (LGTM), unit tests passing, integration tests passing, docs updated, security checklist passed, acceptance criteria met, QA verified on staging. A ticket cannot be marked Done unless every item is checked.',
         example: 'DoD for "Submit grievance": front-end form is WCAG AA accessible, backend endpoint validates input, unit test covers required-field validation, QA executed all cases on staging, API documented in README.',
       },
       {
-        heading: '9. SprintSim Ticket Lifecycle',
+        heading: '10. SprintSim Ticket Lifecycle',
         explanation:
-          'Tickets move strictly left-to-right through six gated stages: To Do → In Progress → Code Review → QA Testing → Ready for Release → Done. The Mentor controls the Active Wave banner so all five rooms progress together day by day.',
-        example: 'A developer claims a To Do ticket, starts work, submits a PR link to enter Code Review, a peer approves or requests changes, QA tests the build, then DevOps deploys and closes it.',
+          'Tickets move strictly left-to-right through six gated stages: To Do → In Progress → Code Review → QA Testing → Ready for Release → Done. The Mentor controls the Active Wave banner so all five rooms progress together day by day. You cannot skip a stage.',
+        example: 'A developer claims a To Do ticket, starts work, submits a PR link to enter Code Review, a peer approves or requests changes, QA tests the build, DevOps deploys and closes it.',
       },
       {
-        heading: '10. Peer Review Ring & Anti-Self-Approval',
+        heading: '11. Peer Review Ring & Anti-Self-Approval',
         explanation:
-          'Reviews follow a closed loop inside each room: in a 6-person room S1→S2→S3→S4→S5→S6→S1; in a 5-person room S1→S2→S3→S4→S5→S1. The original author can never approve their own PR, and every rejection requires a non-empty note.',
+          'Reviews follow a closed loop inside each room: 6-person rooms S1→S2→S3→S4→S5→S6→S1; 5-person rooms S1→S2→S3→S4→S5→S1. The original author can never approve their own PR. Every rejection requires a non-empty note explaining why.',
         example: 'S1 submits a PR; S2 reviews it, leaves "missing type hints", then approves. S2 submits; S3 reviews and approves. No one reviews their own ticket.',
       },
       {
-        heading: '11. Embedded AI Assistant Modes & Cooldown',
+        heading: '12. Embedded AI Assistant Modes & Cooldown',
         explanation:
-          'The assistant auto-switches modes based on the Active Wave: Socratic Mentor (asks guiding questions), Simulated Tech Lead (gives high-level direction), and Chaos QA User (reports edge-case failures). There is a 10-second cooldown per student between questions.',
+          'The assistant auto-switches modes based on the Active Wave: Socratic Mentor (asks guiding questions), Simulated Tech Lead (gives high-level direction), and Chaos QA User (reports edge-case failures). There is a 10-second cooldown per student between questions. It is read-only/advisory — it cannot approve PRs or move tickets to Done.',
         example: 'You ask the Socratic Mentor "What causes TF-IDF sparsity?" and get a probing question back. After the 10-second cooldown, you can ask again or let a teammate use the assistant.',
       },
       {
-        heading: '12. Git & Command-Line Basics',
+        heading: '13. Git & Command-Line Basics',
         explanation:
-          'Git tracks source history: init, clone, add, commit, push, pull, branch, and merge. The command line lets you navigate folders, create files, run scripts, and inspect errors without a GUI.',
+          'Git tracks source history: init, clone, add, commit, push, pull, branch, merge. The command line lets you navigate folders, create files, run scripts, and inspect errors without a GUI. SprintSim tracks PR links per ticket, so you must push to GitHub/GitLab to advance.',
         example: 'git init; git add app/routes.py; git commit -m "feat: add ward_id validation"; git push origin feature/grievance-validation',
+      },
+      {
+        heading: '14. Python Virtual Environment (.venv)',
+        explanation:
+          'A virtual environment isolates project packages (Flask, pandas, scikit-learn, pytest) so one project never breaks another on your machine. Always activate .venv before installing or running anything for SprintSim.',
+        example: 'python -m venv .venv  # creates isolated folder; activate .venv before installing or running anything for SprintSim',
+      },
+      {
+        heading: '15. Reading GUIDELINES.md & Read-Only Files',
+        explanation:
+          'GUIDELINES.md and data/sample_grievances.csv are read-only reference specs. Never modify them. Read GUIDELINES.md first in any ticket workspace to note verification flags, PR summary rules, and read-only source files before committing code.',
+        example: 'Open GUIDELINES.md inside the ticket workspace and note which files are editable versus read-only.',
+      },
+      {
+        heading: '16. Debugging Fundamentals',
+        explanation:
+          'Read error messages top-to-bottom. Use print statements or a debugger to inspect variable values. Step over (next line) vs step into (inside function) vs continue (to next breakpoint). Reproduce the bug before trying to fix it.',
+        example: 'If pytest fails with "ModuleNotFoundError: No module named pandas", check that .venv is activated and pandas is installed.',
+      },
+      {
+        heading: '17. Bug Report Writing',
+        explanation:
+          'A high-signal bug report includes: exact Steps to Reproduce (payload + endpoint), Expected Behavior, Actual Behavior, Environment, and Screenshots/Logs. Vague reports like "it doesn\'t work" are rejected by QA and Tech Lead.',
+        example: 'Expected: HTTP 400 when ward_id=0 | Actual: Returned HTTP 201 and stored GRV-1001 | Payload: {"text":"Streetlight","severity":"LOW","ward_id":0}',
+      },
+      {
+        heading: '18. Pull Request Anatomy & Change Summary',
+        explanation:
+          'A PR needs a valid link, a 2-line change summary (what changed + why), and linked ticket. One-word summaries like "fixed" are rejected. Reviewers read every changed file in the diff before approving.',
+        example: 'Summary: "Add ward_id > 0 validation to POST /api/v2/grievances. Prevents negative and zero ward IDs from entering the grievance store."',
+      },
+      {
+        heading: '19. Timeboxing & WIP Limits',
+        explanation:
+          'Timeboxing means fixing a maximum time for a task (e.g., stand-up is 15 minutes). WIP limits cap how many tickets can sit in a stage at once (e.g., max 2 in Code Review). They prevent bottlenecks and keep flow moving.',
+        example: 'If Code Review already has 2 tickets, you cannot start reviewing a third until one moves to QA Testing.',
+      },
+      {
+        heading: '20. Certification Quotas Overview',
+        explanation:
+          'To become a Verified Intern you need 15/15 tasks across quotas: 3 Python/Backend, 2 Code Review, 3 Data Science/DA, 2 ML, 2 QA Testing, 2 AI Integration, 1 DevOps — plus at least 1 documented peer rejection handled (rejectionsHandled >= 1).',
+        example: 'Track progress in the Certification Progress tab. Self-merged unreviewed work counts as 0 toward the 15/15 quota.',
       },
     ],
     codeExample: {
@@ -131,6 +179,9 @@ pytest -v tests/test_grievances.py`,
       'Submitting a PR with a 1-word summary ("fixed") instead of the mandatory 2-line change summary.',
       'Trying to approve your own Pull Request instead of routing it to your assigned peer reviewer.',
       'Skipping Acceptance Criteria and marking a ticket Done based on "it works on my machine."',
+      'Running QA only on the happy path and missing blank text, negative ward_id, or emoji inputs.',
+      'Leaving deprecated /api/v1/legacy-tickets active while deploying to production.',
+      'Forgetting to push the PR link to SprintSim, so Code Review can never start.',
     ],
     actionChecklist: [
       'Open GUIDELINES.md inside any ticket workspace and note the verification flags.',
@@ -138,6 +189,8 @@ pytest -v tests/test_grievances.py`,
       'Review the 6 Kanban stages so you know who acts at each gate.',
       'Write one user story with INVEST criteria and its Acceptance Checklist for your first ticket.',
       'Run the daily stand-up format with your room: yesterday, today, blockers.',
+      'Activate .venv and run pytest -v tests/test_grievances.py before your first commit.',
+      'Open the Certification Progress tab and confirm which of the 7 quota categories you still need.',
     ],
     quickCheck: {
       question: 'Why does SprintSim block original authors from approving their own Pull Request in a team room?',
