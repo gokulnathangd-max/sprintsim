@@ -683,7 +683,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                 }}>
                   {DAY1_LAB.title}
                 </h2>
-                <p style={{ fontSize: 13, color: TEXT_SECONDARY, margin: 4, 0, 0 }}>
+                <p style={{ fontSize: 13, color: TEXT_SECONDARY, marginTop: 4 }}>
                   {DAY1_LAB.description}
                 </p>
               </div>
