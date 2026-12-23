@@ -270,6 +270,12 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
   useEffect(() => {
     loadLabContent();
     loadProgress();
+    
+    // Check for lab=workspace URL parameter to auto-launch
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('lab') === 'workspace') {
+      setLaunchStep('terms');
+    }
   }, [roomId]);
 
   useEffect(() => {
