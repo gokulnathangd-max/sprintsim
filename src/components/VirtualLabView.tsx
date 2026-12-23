@@ -8,7 +8,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Circle,
   Code2,
   Copy,
   ExternalLink,
@@ -65,8 +64,10 @@ const PAGE_BG = '#f5f7fa';
 const CARD_BG = '#ffffff';
 const BORDER = '#e2e8f0';
 const BRAND_TEAL = '#084c58';
+const BRAND_TEAL_LIGHT = '#12697a';
 const PRIMARY_BLUE = '#2563eb';
 const TINT_BLUE = '#eef3ff';
+const TINT_BLUE_STRONG = '#f1f5f9';
 const TEXT_PRIMARY = '#0f172a';
 const TEXT_SECONDARY = '#475569';
 const TEXT_MUTED = '#94a3b8';
@@ -120,7 +121,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
   const [terminalHistory, setTerminalHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [showFileExplorer, setShowFileExplorer] = useState(true);
-  const [editorHeight, setEditorHeight] = useState(400);
+  const [editorHeight, setEditorHeight] = useState(420);
   const [searchQuery, setSearchQuery] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [showReadmeModal, setShowReadmeModal] = useState(false);
@@ -300,9 +301,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
     setTerminalInput('');
     
     setTimeout(() => {
-      if (terminalRef.current) {
-        terminalRef.current.scrollTop = terminalRef.current.scrollHeight;
-      }
+      terminalRef.current?.scrollTop = terminalRef.current?.scrollHeight || 0;
     }, 0);
   }
 
@@ -474,10 +473,10 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
           body { margin: 0; }
         `}</style>
 
-        {/* ROW 1: Top Banner — 68px, #084c58 */}
+        {/* ROW 1: Top Banner — 68px, deep teal */}
         <div style={{
           height: '68px',
-          backgroundColor: BRAND_TEAL,
+          background: `linear-gradient(90deg, ${BRAND_TEAL} 0%, ${BRAND_TEAL_LIGHT} 100%)`,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -542,7 +541,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
           </div>
         </div>
 
-        {/* ROW 2: Metrics Strip — 5 equal white pills, -10px overlap */}
+        {/* ROW 2: Metrics Strip — 5 equal white KPI cards, -10px overlap */}
         <div style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(5, 1fr)',
@@ -559,10 +558,10 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
           <MetricPill icon={Flag} label="Labs Completed" value={`${labsCompleted} / 1`} />
         </div>
 
-        {/* ROW 3: Split Workspace — 290px sidebar, 1fr main, 16px gap */}
+        {/* ROW 3: Split Workspace — 280px sidebar, 1fr main, 16px gap */}
         <div style={{
           display: 'grid',
-          gridTemplateColumns: '290px 1fr',
+          gridTemplateColumns: '280px 1fr',
           gap: 16,
           padding: '0 24px 24px',
           alignItems: 'start',
@@ -614,37 +613,26 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                 </button>
               </div>
 
-              {/* Inline Progress Ring — 28px */}
+              {/* Inline Progress Pill — compact, no giant ring */}
               <div style={{
-                display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, marginBottom: 16,
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                padding: '8px 12px', borderRadius: 9999,
+                backgroundColor: isCleared ? GREEN_TINT : isInProgress ? TINT_BLUE : '#f1f5f9',
+                border: `1px solid ${isCleared ? '#a7f3d0' : isInProgress ? '#bfdbfe' : BORDER}`,
+                marginBottom: 16,
               }}>
-                <div style={{ position: 'relative', width: 28, height: 28 }}>
-                  <svg style={{ width: 28, height: 28, transform: 'rotate(-90deg)' }}>
-                    <circle cx="14" cy="14" r="11" fill="none" stroke={BORDER} strokeWidth="3" />
-                    <circle
-                      cx="14" cy="14" r="11" fill="none"
-                      stroke={isCleared ? GREEN_TEXT : isInProgress ? PRIMARY_BLUE : TEXT_MUTED}
-                      strokeWidth="3" strokeDasharray={69.1} strokeDashoffset={69.1 * (1 - progressPercent / 100)}
-                      strokeLinecap="round" style={{ transition: 'stroke-dashoffset 0.5s ease' }}
-                    />
-                  </svg>
-                  <div style={{
-                    position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  }}>
-                    <span style={{
-                      fontSize: 9, fontWeight: 700, color: TEXT_PRIMARY,
-                      fontVariantNumeric: 'tabular-nums',
-                    }}>
-                      {progressPercent}%
-                    </span>
-                  </div>
-                </div>
+                <span style={{
+                  fontSize: 11, fontWeight: 600, color: isCleared ? GREEN_TEXT : isInProgress ? PRIMARY_BLUE : TEXT_MUTED,
+                  fontVariantNumeric: 'tabular-nums', fontFamily: 'Inter, system-ui',
+                }}>
+                  {progressPercent}%
+                </span>
                 <span style={{ fontSize: 10, color: TEXT_MUTED, textTransform: 'uppercase', letterSpacing: '0.3px' }}>
                   Day 01
                 </span>
               </div>
 
-              {/* Single Module Row — compact single-line */}
+              {/* Single Module Row — compact single-line, clickable */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 <ModuleRow
                   lab={DAY1_LAB}
@@ -665,158 +653,164 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
             </div>
           </aside>
 
-          {/* RIGHT PANEL */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
-            {/* Tinted Header Bar — #eef3ff */}
-            <div style={{
-              ...cardStyle,
-              backgroundColor: TINT_BLUE,
-              borderColor: '#dbeafe',
-              padding: '16px 20px',
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16,
-            }}>
-              <div style={{ minWidth: 0 }}>
-                <span style={{
-                  fontSize: 10, fontWeight: 600, color: TEXT_MUTED,
-                  textTransform: 'uppercase', letterSpacing: '0.5px', display: 'block', marginBottom: 4,
-                }}>
-                  Module 1 of 1
-                </span>
-                <h2 style={{
-                  fontSize: 18, fontWeight: 600, color: TEXT_PRIMARY,
-                  margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-                }}>
-                  {DAY1_LAB.title}
-                </h2>
-                <p style={{ fontSize: 13, color: TEXT_SECONDARY, marginTop: 4 }}>
-                  {DAY1_LAB.description}
-                </p>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                <button
-                  type="button"
-                  onClick={() => setShowReadmeModal(true)}
-                  style={{
-                    padding: '10px 16px',
-                    border: `1px solid ${BORDER}`, borderRadius: 6,
-                    backgroundColor: CARD_BG, color: TEXT_PRIMARY,
-                    fontSize: 12, fontWeight: 500, cursor: 'pointer',
-                    display: 'flex', alignItems: 'center', gap: 6,
-                    transition: 'all 0.15s ease',
-                  }}
-                  onMouseEnter={(e) => { e.currentTarget.style.borderColor = PRIMARY_BLUE; e.currentTarget.style.color = PRIMARY_BLUE; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.borderColor = BORDER; e.currentTarget.style.color = TEXT_PRIMARY; }}
-                >
-                  <BookOpen style={{ width: 14, height: 14 }} />
-                  View Instructions
-                </button>
-                <button
-                  type="button"
-                  onClick={goToWorkspace}
-                  style={{
-                    padding: '10px 20px',
-                    border: 'none', borderRadius: 6,
-                    backgroundColor: PRIMARY_BLUE, color: '#fff',
-                    fontSize: 12, fontWeight: 600, cursor: 'pointer',
-                    display: 'flex', alignItems: 'center', gap: 6,
-                    boxShadow: '0 1px 2px rgba(37,99,235,0.2)',
-                    transition: 'background-color 0.15s ease',
-                  }}
-                  onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#1d4ed8'; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = PRIMARY_BLUE; }}
-                >
-                  <Play style={{ width: 14, height: 14 }} />
-                  Start Lab
-                </button>
-              </div>
-            </div>
-
-            {/* Single Overview Tab Row */}
-            <div style={{ ...cardStyle, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                style={{
-                  padding: '6px 12px', border: 'none', borderRadius: 6,
-                  backgroundColor: PRIMARY_BLUE, color: '#fff',
-                  fontSize: 11, fontWeight: 600, cursor: 'default',
-                }}
-                disabled
-              >
-                Overview
-              </button>
-              <span style={{
-                padding: '4px 10px', borderRadius: 9999,
-                backgroundColor: GREEN_TINT, color: GREEN_TEXT,
-                fontSize: 11, fontWeight: 600,
-              }}>
-                Unlocked
-              </span>
-              <span style={{
-                fontSize: 12, color: TEXT_SECONDARY,
-                fontVariantNumeric: 'tabular-nums', fontFamily: 'Inter, system-ui',
-              }}>
-                Attempts: {String(attempts).padStart(2, '0')} / 03
-              </span>
-            </div>
-
-            {/* Thin Deadline Line */}
-            <div style={{
-              height: 1, backgroundColor: '#fef3c7',
-              border: 'none', margin: '0 -1px',
-            }} />
-
-            {/* Summary Table */}
-            <div style={{ ...cardStyle, overflow: 'hidden' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-                <thead>
-                  <tr style={{ backgroundColor: PAGE_BG, borderBottom: `1px solid ${BORDER}` }}>
-                    <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 600, color: TEXT_MUTED, fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.5px' }}>SNo</th>
-                    <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 600, color: TEXT_MUTED, fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Name</th>
-                    <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 600, color: TEXT_MUTED, fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Tasks</th>
-                    <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 600, color: TEXT_MUTED, fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Duration (Min)</th>
-                    <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 600, color: TEXT_MUTED, fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Marks</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr style={{ borderBottom: `1px solid ${BORDER}` }}>
-                    <td style={{ padding: '12px 16px', color: TEXT_PRIMARY, fontVariantNumeric: 'tabular-nums', fontFamily: 'Inter, system-ui' }}>1</td>
-                    <td style={{ padding: '12px 16px', color: TEXT_PRIMARY, fontWeight: 500 }}>{DAY1_LAB.taskName}</td>
-                    <td style={{ padding: '12px 16px', color: TEXT_SECONDARY, fontVariantNumeric: 'tabular-nums', fontFamily: 'Inter, system-ui' }}>{DAY1_LAB.tasks}</td>
-                    <td style={{ padding: '12px 16px', color: TEXT_SECONDARY, fontVariantNumeric: 'tabular-nums', fontFamily: 'Inter, system-ui' }}>{DAY1_LAB.duration}</td>
-                    <td style={{ padding: '12px 16px', color: TEXT_PRIMARY, fontWeight: 600, fontVariantNumeric: 'tabular-nums', fontFamily: 'Inter, system-ui' }}>{DAY1_LAB.marks}</td>
-                  </tr>
-                  <tr style={{ backgroundColor: PAGE_BG }}>
-                    <td style={{ padding: '12px 16px', color: TEXT_MUTED }} colSpan={2}>Total</td>
-                    <td style={{ padding: '12px 16px', color: TEXT_PRIMARY, fontWeight: 600, fontVariantNumeric: 'tabular-nums', fontFamily: 'Inter, system-ui' }}>{DAY1_LAB.tasks}</td>
-                    <td style={{ padding: '12px 16px', color: TEXT_PRIMARY, fontWeight: 600, fontVariantNumeric: 'tabular-nums', fontFamily: 'Inter, system-ui' }}>{DAY1_LAB.duration}</td>
-                    <td style={{ padding: '12px 16px', color: TEXT_PRIMARY, fontWeight: 700, fontVariantNumeric: 'tabular-nums', fontFamily: 'Inter, system-ui' }}>{DAY1_LAB.marks}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            {/* Badge Earned — only if cleared */}
-            {isCleared && (
+          {/* RIGHT PANEL — Single unified card */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
+            <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column' }}>
+              {/* Tinted header strip — #f1f5f9 */}
               <div style={{
-                ...cardStyle,
-                backgroundColor: GREEN_TINT,
-                borderColor: '#a7f3d0',
-                padding: '16px',
-                display: 'flex', alignItems: 'center', gap: 12,
+                padding: '16px 20px',
+                backgroundColor: TINT_BLUE_STRONG,
+                borderBottom: `1px solid ${BORDER}`,
+                borderRadius: '8px 8px 0 0',
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16,
               }}>
-                <div style={{
-                  width: 40, height: 40, borderRadius: 10,
-                  backgroundColor: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  boxShadow: SHADOW,
-                }}>
-                  <BadgeCheck style={{ width: 20, height: 20, color: GREEN_TEXT }} />
+                <div style={{ minWidth: 0 }}>
+                  <span style={{
+                    fontSize: 10, fontWeight: 600, color: TEXT_MUTED,
+                    textTransform: 'uppercase', letterSpacing: '0.5px', display: 'block', marginBottom: 4,
+                  }}>
+                    Module 1 of 1
+                  </span>
+                  <h2 style={{
+                    fontSize: 18, fontWeight: 600, color: TEXT_PRIMARY,
+                    margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                  }}>
+                    {DAY1_LAB.title}
+                  </h2>
+                  <p style={{ fontSize: 13, color: TEXT_SECONDARY, margin: '4px 0 0' }}>
+                    {DAY1_LAB.description}
+                  </p>
                 </div>
-                <div>
-                  <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: GREEN_TEXT }}>Badge Earned!</p>
-                  <p style={{ margin: '2px 0 0', fontSize: 11, color: '#065f46' }}>{DAY1_LAB.badge} — Project Initializer</p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowReadmeModal(true)}
+                    style={{
+                      padding: '10px 16px',
+                      border: `1px solid ${BORDER}`, borderRadius: 6,
+                      backgroundColor: CARD_BG, color: TEXT_PRIMARY,
+                      fontSize: 12, fontWeight: 500, cursor: 'pointer',
+                      display: 'flex', alignItems: 'center', gap: 6,
+                      transition: 'all 0.15s ease',
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.borderColor = PRIMARY_BLUE; e.currentTarget.style.color = PRIMARY_BLUE; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.borderColor = BORDER; e.currentTarget.style.color = TEXT_PRIMARY; }}
+                  >
+                    <BookOpen style={{ width: 14, height: 14 }} />
+                    View Instructions
+                  </button>
+                  <button
+                    type="button"
+                    onClick={goToWorkspace}
+                    style={{
+                      padding: '10px 20px',
+                      border: 'none', borderRadius: 6,
+                      backgroundColor: PRIMARY_BLUE, color: '#fff',
+                      fontSize: 12, fontWeight: 600, cursor: 'pointer',
+                      display: 'flex', alignItems: 'center', gap: 6,
+                      boxShadow: '0 1px 2px rgba(37,99,235,0.2)',
+                      transition: 'background-color 0.15s ease',
+                    }}
+                    onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#1d4ed8'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = PRIMARY_BLUE; }}
+                  >
+                    <Play style={{ width: 14, height: 14 }} />
+                    Start Lab
+                  </button>
                 </div>
               </div>
-            )}
+
+              {/* Card body */}
+              <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+                {/* Overview tab only — no Submission/Discussion */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', paddingBottom: 12, borderBottom: `1px solid ${BORDER}` }}>
+                  <button
+                    type="button"
+                    style={{
+                      padding: '6px 12px', border: 'none', borderRadius: 6,
+                      backgroundColor: PRIMARY_BLUE, color: '#fff',
+                      fontSize: 11, fontWeight: 600, cursor: 'default',
+                    }}
+                    disabled
+                  >
+                    Overview
+                  </button>
+                  <span style={{
+                    padding: '4px 10px', borderRadius: 9999,
+                    backgroundColor: GREEN_TINT, color: GREEN_TEXT,
+                    fontSize: 11, fontWeight: 600,
+                  }}>
+                    Unlocked
+                  </span>
+                  <span style={{
+                    fontSize: 12, color: TEXT_SECONDARY,
+                    fontVariantNumeric: 'tabular-nums', fontFamily: 'Inter, system-ui',
+                  }}>
+                    Attempts: {String(attempts).padStart(2, '0')} / 03
+                  </span>
+                </div>
+
+                {/* Thin deadline line */}
+                <div style={{
+                  height: 1, backgroundColor: '#fef3c7',
+                  border: 'none', margin: '0 -4px',
+                }} />
+
+                {/* Summary Table */}
+                <div style={{ overflowX: 'auto' }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                    <thead>
+                      <tr style={{ backgroundColor: PAGE_BG, borderBottom: `1px solid ${BORDER}` }}>
+                        <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 600, color: TEXT_MUTED, fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.5px' }}>SNo</th>
+                        <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 600, color: TEXT_MUTED, fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Name</th>
+                        <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 600, color: TEXT_MUTED, fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Tasks</th>
+                        <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 600, color: TEXT_MUTED, fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Duration (Min)</th>
+                        <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 600, color: TEXT_MUTED, fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Marks</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr style={{ borderBottom: `1px solid ${BORDER}` }}>
+                        <td style={{ padding: '12px 16px', color: TEXT_PRIMARY, fontVariantNumeric: 'tabular-nums', fontFamily: 'Inter, system-ui' }}>1</td>
+                        <td style={{ padding: '12px 16px', color: TEXT_PRIMARY, fontWeight: 500 }}>{DAY1_LAB.taskName}</td>
+                        <td style={{ padding: '12px 16px', color: TEXT_SECONDARY, fontVariantNumeric: 'tabular-nums', fontFamily: 'Inter, system-ui' }}>{DAY1_LAB.tasks}</td>
+                        <td style={{ padding: '12px 16px', color: TEXT_SECONDARY, fontVariantNumeric: 'tabular-nums', fontFamily: 'Inter, system-ui' }}>{DAY1_LAB.duration}</td>
+                        <td style={{ padding: '12px 16px', color: TEXT_PRIMARY, fontWeight: 600, fontVariantNumeric: 'tabular-nums', fontFamily: 'Inter, system-ui' }}>{DAY1_LAB.marks}</td>
+                      </tr>
+                      <tr style={{ backgroundColor: PAGE_BG }}>
+                        <td style={{ padding: '12px 16px', color: TEXT_MUTED }} colSpan={2}>Total</td>
+                        <td style={{ padding: '12px 16px', color: TEXT_PRIMARY, fontWeight: 600, fontVariantNumeric: 'tabular-nums', fontFamily: 'Inter, system-ui' }}>{DAY1_LAB.tasks}</td>
+                        <td style={{ padding: '12px 16px', color: TEXT_PRIMARY, fontWeight: 600, fontVariantNumeric: 'tabular-nums', fontFamily: 'Inter, system-ui' }}>{DAY1_LAB.duration}</td>
+                        <td style={{ padding: '12px 16px', color: TEXT_PRIMARY, fontWeight: 700, fontVariantNumeric: 'tabular-nums', fontFamily: 'Inter, system-ui' }}>{DAY1_LAB.marks}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Badge Earned — only if cleared */}
+                {isCleared && (
+                  <div style={{
+                    backgroundColor: GREEN_TINT,
+                    borderColor: '#a7f3d0',
+                    border: `1px solid #a7f3d0`,
+                    padding: '16px',
+                    borderRadius: 8,
+                    display: 'flex', alignItems: 'center', gap: 12,
+                  }}>
+                    <div style={{
+                      width: 40, height: 40, borderRadius: 10,
+                      backgroundColor: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      boxShadow: SHADOW,
+                    }}>
+                      <BadgeCheck style={{ width: 20, height: 20, color: GREEN_TEXT }} />
+                    </div>
+                    <div>
+                      <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: GREEN_TEXT }}>Badge Earned!</p>
+                      <p style={{ margin: '2px 0 0', fontSize: 11, color: '#065f46' }}>{DAY1_LAB.badge} — Project Initializer</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
 
@@ -853,14 +847,14 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
   // WORKSPACE VIEW
   return (
     <div style={{ ...baseStyle, display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
-      {/* Workspace Header */}
+      {/* Workspace Header — "Back to Overview", Save, Run Gate Check */}
       <div style={{
         height: 56, backgroundColor: '#fff', borderBottom: `1px solid ${BORDER}`,
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         padding: '0 24px', flexShrink: 0, zIndex: 50,
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <button type="button" onClick={goToLanding} style={{ padding: 8, color: TEXT_MUTED, background: 'none', border: 'none', borderRadius: 6, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onMouseEnter={(e) => e.currentTarget.style.color = TEXT_PRIMARY}>
+          <button type="button" onClick={goToLanding} style={{ padding: 8, color: TEXT_MUTED, background: 'none', border: 'none', borderRadius: 6, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onMouseEnter={(e) => e.currentTarget.style.color = TEXT_PRIMARY} title="Back to Overview">
             <ChevronLeft style={{ width: 20, height: 20 }} />
           </button>
           <div style={{ width: 36, height: 36, borderRadius: 8, backgroundColor: TINT_BLUE, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -876,7 +870,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
             {showFileExplorer ? <ChevronRight style={{ width: 14, height: 14 }} /> : <ChevronDown style={{ width: 14, height: 14 }} />}
             Files
           </button>
-          <button type="button" onClick={saveFile} disabled={!activeFile || !labFiles.find(f => f.path === activeFile)?.isEditable} style={{ padding: '8px 12px', border: `1px solid ${BORDER}`, borderRadius: 6, backgroundColor: PAGE_BG, color: TEXT_PRIMARY, fontSize: 11, fontWeight: 500, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, opacity: (!activeFile || !labFiles.find(f => f.path === activeFile)?.isEditable) ? 0.5 : 1 }}>
+          <button type="button" onClick={saveFile} style={{ padding: '8px 12px', border: `1px solid ${BORDER}`, borderRadius: 6, backgroundColor: PAGE_BG, color: TEXT_PRIMARY, fontSize: 11, fontWeight: 500, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
             <Save style={{ width: 14, height: 14 }} />
             Save
           </button>
@@ -888,9 +882,9 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
       </div>
 
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden', minHeight: 0 }}>
-        {/* File Explorer Sidebar */}
+        {/* File Rail Sidebar */}
         {showFileExplorer && (
-          <aside style={{ width: 260, borderRight: `1px solid ${BORDER}`, backgroundColor: '#fff', display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
+          <aside style={{ width: 240, borderRight: `1px solid ${BORDER}`, backgroundColor: '#fff', display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
             <div style={{ padding: '12px 16px', borderBottom: `1px solid ${BORDER}`, fontSize: 10, fontWeight: 600, color: TEXT_MUTED, textTransform: 'uppercase', letterSpacing: '0.5px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <span>Lab Files</span>
               <FolderOpen style={{ width: 14, height: 14, color: TEXT_MUTED }} />
@@ -928,10 +922,10 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
           </aside>
         )}
 
-        {/* Editor + Terminal */}
+        {/* Editor + Console */}
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, backgroundColor: PAGE_BG, overflow: 'hidden' }}>
-          {/* Editor Pane */}
-          <div style={{ flex: 1, borderBottom: `1px solid ${BORDER}`, display: 'flex', flexDirection: 'column', minHeight: 200, maxHeight: '60%' }}>
+          {/* Editor Pane — generous height */}
+          <div style={{ flex: 1, borderBottom: `1px solid ${BORDER}`, display: 'flex', flexDirection: 'column', minHeight: 280, maxHeight: '60%' }}>
             <div style={{ padding: '10px 16px', borderBottom: `1px solid ${BORDER}`, backgroundColor: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 {activeFile && labFiles.find(f => f.path === activeFile) && (
@@ -947,14 +941,6 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                   </>
                 )}
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                {activeFile && labFiles.find(f => f.path === activeFile)?.isEditable && (
-                  <button type="button" onClick={saveFile} style={{ padding: '6px 10px', border: `1px solid ${BORDER}`, borderRadius: 6, backgroundColor: '#fff', color: TEXT_PRIMARY, fontSize: 10, fontWeight: 500, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <Save style={{ width: 12, height: 12 }} />
-                    Save
-                  </button>
-                )}
-              </div>
             </div>
             <div style={{ flex: 1, padding: 12, overflow: 'auto', minHeight: 0 }}>
               {activeFile ? (
@@ -963,7 +949,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                   onChange={handleFileContentChange}
                   style={{
                     width: '100%', height: '100%', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-                    fontSize: 12, lineHeight: 1.6, backgroundColor: '#fff', color: TEXT_PRIMARY,
+                    fontSize: 13, lineHeight: 1.6, backgroundColor: '#fff', color: TEXT_PRIMARY,
                     border: `1px solid ${BORDER}`, borderRadius: 6, resize: 'none', outline: 'none',
                     padding: 12, boxSizing: 'border-box',
                   }}
@@ -973,7 +959,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                   onKeyDown={(e) => { if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveFile(); } }}
                 />
               ) : (
-                <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: TEXT_MUTED, fontSize: 13 }}>Select a file from the explorer</div>
+                <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: TEXT_MUTED, fontSize: 13 }}>Select a file from the rail</div>
               )}
             </div>
             <div style={{ height: 4, cursor: 'row-resize', backgroundColor: 'transparent', position: 'relative', flexShrink: 0 }} onMouseDown={(e) => {
@@ -982,7 +968,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
               const startHeight = editorHeight;
               const onMouseMove = (moveEvent: MouseEvent) => {
                 const delta = startY - moveEvent.clientY;
-                setEditorHeight(Math.max(150, Math.min(600, startHeight + delta)));
+                setEditorHeight(Math.max(200, Math.min(700, startHeight + delta)));
               };
               const onMouseUp = () => { document.removeEventListener('mousemove', onMouseMove); document.removeEventListener('mouseup', onMouseUp); };
               document.addEventListener('mousemove', onMouseMove);
@@ -990,25 +976,25 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
             }} />
           </div>
 
-          {/* Terminal Pane */}
-          <div style={{ flex: 1, minHeight: 200, maxHeight: '50%', backgroundColor: '#0d1117', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+          {/* Dark Gate Console — real check-by-check output */}
+          <div style={{ flex: 1, minHeight: 220, maxHeight: '50%', backgroundColor: '#0d1117', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
             <div style={{ padding: '8px 12px', borderBottom: '1px solid #30363d', backgroundColor: '#161b22', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#ff5f57' }} />
                 <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#ffbd2e' }} />
                 <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#28ca42' }} />
-                <span style={{ fontSize: 10, fontFamily: 'ui-monospace, monospace', color: '#8b949e', marginLeft: 8 }}>terminal — Day 01 Lab</span>
+                <span style={{ fontSize: 10, fontFamily: 'ui-monospace, monospace', color: '#8b949e', marginLeft: 8 }}>gate console — Day 01</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ fontSize: 9, padding: '2px 8px', borderRadius: 9999, backgroundColor: runningGate ? '#fffbeb' : '#f0fdf4', color: runningGate ? '#d97706' : '#047857' }}>
                   {runningGate ? <Zap style={{ width: 10, height: 10, display: 'inline-block', animation: 'pulse 1s infinite' }} /> : '●'} {runningGate ? 'Running...' : 'Ready'}
                 </span>
-                <button type="button" onClick={clearTerminal} style={{ padding: 6, color: '#8b949e', background: 'none', border: '1px solid #30363d', borderRadius: 6, cursor: 'pointer' }} onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#21262d'}>
+                <button type="button" onClick={clearTerminal} style={{ padding: 6, color: '#8b949e', background: 'none', border: '1px solid #30363d', borderRadius: 6, cursor: 'pointer' }} onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#21262d'} title="Clear console">
                   <X style={{ width: 14, height: 14 }} />
                 </button>
               </div>
             </div>
-            <div ref={terminalRef} style={{ flex: 1, overflowY: 'auto', padding: 12, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11, lineHeight: 1.6, color: '#e6edf3', minHeight: 0 }} onClick={() => terminalInputRef.current?.focus()}>
+            <div ref={terminalRef} style={{ flex: 1, overflowY: 'auto', padding: 12, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 12, lineHeight: 1.6, color: '#e6edf3', minHeight: 0 }} onClick={() => terminalInputRef.current?.focus()}>
               {terminalLines.map((line, i) => (
                 <div key={i} style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.6 }}>
                   <span style={{
@@ -1033,7 +1019,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                 onChange={(e) => setTerminalInput(e.target.value)}
                 onKeyDown={handleTerminalKeyDown}
                 style={{ flex: 1, backgroundColor: 'transparent', border: 'none', color: '#e6edf3', fontFamily: 'ui-monospace, monospace', fontSize: 11, outline: 'none' }}
-                placeholder="Type 'help' for commands..."
+                placeholder="Type 'help' for commands, 'run' to execute gate..."
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -1070,12 +1056,15 @@ function ModuleRow({ lab, status, collapsed }: { lab: typeof DAY1_LAB; status: '
   const isCurrent = status === 'IN_PROGRESS';
   
   return (
-    <div style={{
-      padding: '10px 12px', borderRadius: 6,
-      backgroundColor: isCurrent ? TINT_BLUE : isDone ? GREEN_TINT : 'transparent',
-      border: isCurrent ? `1px solid #bfdbfe` : isDone ? `1px solid #a7f3d0` : 'none',
-      display: 'flex', alignItems: 'center', gap: 10,
-    }}>
+    <button
+      type="button"
+      style={{
+        width: '100%', padding: '10px 12px', borderRadius: 6,
+        backgroundColor: isCurrent ? TINT_BLUE : isDone ? GREEN_TINT : 'transparent',
+        border: isCurrent ? `1px solid #bfdbfe` : isDone ? `1px solid #a7f3d0` : 'none',
+        display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer',
+      }}
+    >
       <div style={{
         width: 28, height: 28, borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center',
         backgroundColor: isDone ? GREEN_TEXT : isCurrent ? PRIMARY_BLUE : BORDER,
@@ -1100,6 +1089,6 @@ function ModuleRow({ lab, status, collapsed }: { lab: typeof DAY1_LAB; status: '
         </div>
       )}
       {isDone && <CheckCircle2 style={{ width: 16, height: 16, color: GREEN_TEXT }} />}
-    </div>
+    </button>
   );
 }

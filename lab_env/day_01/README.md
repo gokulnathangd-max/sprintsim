@@ -14,7 +14,7 @@ Create a project specification dictionary that defines the structure for a new c
 | File | Type | Description |
 |------|------|-------------|
 | `README.md` | Read-Only | This instruction file |
-| `sample_grievances.csv` | Read-Only | Sample grievance data (5 records) in `fixtures/` |
+| `fixtures/sample_grievances.csv` | Read-Only | Sample grievance data (5 records) |
 | `starter.py` | **Editable** | Implement `init_project_spec()` here |
 | `test_gate.py` | Read-Only | Auto-check gate — run to verify your implementation |
 
@@ -52,7 +52,7 @@ Your `init_project_spec()` function must return a dictionary with exactly these 
 5. Fix any failures and re-run until all 6 checks pass
 
 ## AI Helper (Socratic Mode)
-- Click "Ask AI" for hints only
+- Click "Ask Socratic AI" for hints only
 - AI will NOT write code for you
 - AI will NOT bypass gate checks
 - Use hints to understand *why* a check fails
@@ -69,6 +69,6 @@ text,severity,ward_id
 
 ---
 
-**Start Date:** 2026-01-15  
-**End Date:** 2026-01-22  
+**Start Date:** 23 Dec, 26  
+**End Date:** 05 Jan, 27  
 **Badges:** Project Initializer (earned on CLEARED)

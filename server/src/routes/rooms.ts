@@ -1739,12 +1739,14 @@ router.post('/:roomId/lab-gate/:dayNumber', async (req: AuthedRequest, res) => {
   const os = await import('node:os');
 
   try {
-    // Write the student's starter.py to a temporary location
-    const tempDir = fs.mkdtempSync(pathMod.join(os.tmpdir(), `lab_gate_${dayNumber}_`));
+    // Create isolated workspace per intern per run
+    const runId = crypto.randomUUID().slice(0, 8);
+    const tempDir = fs.mkdtempSync(pathMod.join(os.tmpdir(), `lab_${dayNumber}_${user.id}_${runId}_`));
     const tempStarter = pathMod.join(tempDir, 'starter.py');
     const tempFixtures = pathMod.join(tempDir, 'fixtures');
     fs.mkdirSync(tempFixtures, { recursive: true });
 
+    // Write student's starter.py
     fs.writeFileSync(tempStarter, starterCode);
 
     // Copy fixtures
@@ -1755,38 +1757,60 @@ router.post('/:roomId/lab-gate/:dayNumber', async (req: AuthedRequest, res) => {
       }
     }
 
-    // Copy test_gate.py and modify it to use the temp paths
+    // Copy test_gate.py as-is (it uses __file__ relative paths which work in the temp dir)
     const gatePath = pathMod.join(labPath, 'test_gate.py');
     if (!fs.existsSync(gatePath)) {
       res.status(500).json({ error: 'test_gate.py not found for this day.' });
       return;
     }
-    let gateCode = fs.readFileSync(gatePath, 'utf-8');
-    // Replace the paths to point to temp directory
-    gateCode = gateCode.replace(
-      /os\.path\.join\(os\.path\.dirname\(__file__\),\s*["']fixtures["'],\s*["']sample_grievances\.json["']\)/g,
-      `os.path.join("${tempFixtures.replace(/\\/g, '\\\\')}", "sample_grievances.json")`
-    );
-    gateCode = gateCode.replace(
-      /os\.path\.join\(os\.path\.dirname\(__file__\),\s*["']starter\.py["']\)/g,
-      `os.path.join("${tempDir.replace(/\\/g, '\\\\')}", "starter.py")`
-    );
+    const gateCode = fs.readFileSync(gatePath, 'utf-8');
     const tempGate = pathMod.join(tempDir, 'test_gate.py');
     fs.writeFileSync(tempGate, gateCode);
 
-    // Run the gate
-    const result = spawnSync('python', [tempGate], {
+    // Run the gate using pytest for proper isolation and scoring
+    // pytest returns exit code 0 on pass, 1 on fail, and we can parse JSON output
+    const result = spawnSync('python', ['-m', 'pytest', tempGate, '-v', '--tb=short', '-q'], {
       cwd: tempDir,
       encoding: 'utf-8',
-      timeout: 15000,
+      timeout: 30000,
+      env: { ...process.env, PYTHONPATH: tempDir },
     });
 
     const output = result.stdout || result.stderr || 'No output';
     const passed = result.status === 0;
 
-    // Calculate score from output
-    const match = output.match(/=== Gate Result: (\d+)\/(\d+) checks passed ===/);
-    const score = match ? Math.round((Number(match[1]) / Number(match[2])) * 100) : (passed ? 100 : 0);
+    // Parse pytest output for detailed check results
+    // Fall back to parsing the test_gate.py output if pytest fails
+    let score = 0;
+    let checkOutput = output;
+    
+    if (passed) {
+      score = 100;
+    } else {
+      // Try to extract score from test_gate.py output
+      const match = output.match(/=== Gate Result: (\d+)\/(\d+) checks passed ===/);
+      if (match) {
+        score = Math.round((Number(match[1]) / Number(match[2])) * 100);
+      } else {
+        // Count PASS/FAIL lines from pytest output
+        const passCount = (output.match(/PASSED/g) || []).length;
+        const failCount = (output.match(/FAILED/g) || []).length;
+        const total = passCount + failCount;
+        score = total > 0 ? Math.round((passCount / total) * 100) : 0;
+      }
+    }
+
+    // Clean up temp directory
+    try {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    } catch {}
+
+    res.json({ passed, output: checkOutput, score });
+  } catch (err) {
+    console.error('Lab gate execution failed:', err);
+    res.status(500).json({ error: 'Gate execution failed.', output: String(err), score: 0 });
+  }
+});
 
     res.json({ passed, output, score });
   } catch (err) {
