@@ -1648,7 +1648,7 @@ function getLabEnvPath(dayNumber: number): string {
   return labPath;
 }
 
-router.get('/:roomId/lab-content/:dayNumber', (req: AuthedRequest, res) => {
+router.get('/:roomId/lab-content/:dayNumber', async (req: AuthedRequest, res) => {
   const user = req.user!;
   const roomId = String(req.params.roomId);
   const dayNumber = Number(req.params.dayNumber);
@@ -1691,7 +1691,7 @@ router.get('/:roomId/lab-content/:dayNumber', (req: AuthedRequest, res) => {
     }
 
     // Convert README markdown to HTML for rendering
-    const marked = require('marked');
+    const { marked } = await import('marked');
     const readmeHtml = marked.parse(readme);
 
     res.json({
