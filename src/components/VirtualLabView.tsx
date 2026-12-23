@@ -586,18 +586,18 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
 
   useEffect(() => {
     if (launchStep === 'provisioning') {
-      const steps = [
-        { name: 'Creating sandbox workspace', delay: 800 },
-        { name: 'Getting your workspace ready', delay: 1000 },
-        { name: 'Loading your workspace', delay: 800 },
-      ];
-      let total = 0;
-      for (const step of steps) {
-        total += step.delay;
-        await new Promise(r => setTimeout(r, step.delay));
-      }
-      setLaunchStep('workspace');
-      setTimeout(() => terminalInputRef.current?.focus(), 100);
+      (async () => {
+        const steps = [
+          { name: 'Creating sandbox workspace', delay: 800 },
+          { name: 'Getting your workspace ready', delay: 1000 },
+          { name: 'Loading your workspace', delay: 800 },
+        ];
+        for (const step of steps) {
+          await new Promise(r => setTimeout(r, step.delay));
+        }
+        setLaunchStep('workspace');
+        setTimeout(() => terminalInputRef.current?.focus(), 100);
+      })();
     }
   }, [launchStep]);
 
