@@ -476,7 +476,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
   }
 
   function openWorkspaceInNewTab() {
-    const labUrl = `${window.location.origin}/room/${roomId}?lab=workspace`;
+    const labUrl = `${window.location.origin}/rooms/${roomId}?lab=workspace`;
     const newWindow = window.open(labUrl, '_blank', 'noopener,noreferrer');
     if (newWindow) {
       newWindow.onload = () => {
@@ -801,7 +801,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
   }
 
   function openWorkspaceInNewTab() {
-    const labUrl = `${window.location.origin}/room/${roomId}?lab=workspace`;
+    const labUrl = `${window.location.origin}/rooms/${roomId}?lab=workspace`;
     const newWindow = window.open(labUrl, '_blank', 'noopener,noreferrer');
     if (newWindow) {
       newWindow.onload = () => {
@@ -1067,7 +1067,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
   }
 
   function openWorkspaceInNewTab() {
-    const labUrl = `${window.location.origin}/room/${roomId}?lab=workspace`;
+    const labUrl = `${window.location.origin}/rooms/${roomId}?lab=workspace`;
     const newWindow = window.open(labUrl, '_blank', 'noopener,noreferrer');
     if (newWindow) {
       newWindow.onload = () => {
