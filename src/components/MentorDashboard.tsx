@@ -4,13 +4,21 @@ import { Plus, Users, AlertTriangle, Calendar, ArrowRight, X, CheckCircle2, Laye
 import { api } from '../api';
 import { COHORT_WAVES } from '../constants';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
-import type { CohortSummary, ProjectBlueprint, RoomSummary, User } from '../types';
+import type {
+  CohortSummary,
+  ProjectBlueprint,
+  RoomSummary,
+  User,
+  LabProgressEntry,
+} from '../types';
 
 export function MentorDashboard({ user }: { user: User }) {
   const navigate = useNavigate();
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
   const [cohorts, setCohorts] = useState<CohortSummary[]>([]);
   const [blueprints, setBlueprints] = useState<ProjectBlueprint[]>([]);
+  const [labProgress, setLabProgress] = useState<LabProgressEntry[]>([]);
+  const [selectedRoomForLab, setSelectedRoomForLab] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
 
@@ -43,6 +51,17 @@ export function MentorDashboard({ user }: { user: User }) {
           bpRes.blueprints.some((b) => b.id === prev) ? prev : bpRes.blueprints[0].id
         );
       }
+      if (!selectedRoomForLab && roomRes.rooms.length > 0) {
+        setSelectedRoomForLab(roomRes.rooms[0].id);
+      }
+      if (selectedRoomForLab) {
+        try {
+          const lp = await api.rooms.labProgress(selectedRoomForLab);
+          setLabProgress(lp.labProgress);
+        } catch {
+          // lab progress endpoint may not exist on older deployments; ignore
+        }
+      }
     } finally {
       setLoading(false);
     }
@@ -51,6 +70,15 @@ export function MentorDashboard({ user }: { user: User }) {
   useEffect(() => {
     loadRooms();
   }, []);
+
+  useEffect(() => {
+    if (selectedRoomForLab) {
+      api.rooms
+        .labProgress(selectedRoomForLab)
+        .then((lp) => setLabProgress(lp.labProgress))
+        .catch(() => {});
+    }
+  }, [selectedRoomForLab]);
 
   async function handleCreateRoom(e: FormEvent) {
     e.preventDefault();
@@ -354,6 +382,94 @@ export function MentorDashboard({ user }: { user: User }) {
                 </div>
               </Link>
             ))}
+          </div>
+        </section>
+      )}
+
+      {/* Virtual Lab Progress */}
+      {activeRooms.length > 0 && (
+        <section className="space-y-4">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+            Virtual Lab Progress
+          </h2>
+          <div className="bg-surface border border-hairline rounded-xl p-5">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+              <label className="text-xs font-medium text-ink-muted">Room</label>
+              <select
+                value={selectedRoomForLab}
+                onChange={(e) => setSelectedRoomForLab(e.target.value)}
+                className="px-3 py-2 text-xs font-medium border rounded-lg bg-surface"
+              >
+                {activeRooms.map((room) => (
+                  <option key={room.id} value={room.id}>
+                    {room.name} ({room.inviteCode})
+                  </option>
+                ))}
+              </select>
+              <span className="text-xs text-ink-muted">
+                Day 1: Concept → Stub → Gate → Review
+              </span>
+            </div>
+
+            {labProgress.length === 0 ? (
+              <div className="text-sm text-ink-muted text-center py-8">
+                No lab progress recorded yet. Students complete Day 1 modules in the
+                Virtual Lab to appear here.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm border-collapse">
+                  <thead>
+                    <tr className="border-b border-hairline text-[10px] uppercase text-ink-muted">
+                      <th className="text-left pb-2 pr-4">Student</th>
+                      {['concept_block', 'guided_stub', 'auto_check_gate', 'quick_review'].map((m) => (
+                        <th key={m} className="text-left pb-2 pr-4 w-16">
+                          {m.replace(/_/g, ' ')}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Array.from(
+                      new Set(labProgress.map((l) => `${l.userId}|${l.name}|${l.email}`))
+                    ).map((key) => {
+                      const [userId, name, email] = key.split('|');
+                      const studentRows = labProgress.filter((l) => l.userId === userId);
+                      const getStatus = (moduleKey: string) => {
+                        const row = studentRows.find((l) => l.moduleKey === moduleKey);
+                        return row ? row.status : 'LOCKED';
+                      };
+                      return (
+                        <tr key={userId} className="border-b border-hairline hover:bg-subtle">
+                          <td className="py-3 pr-4 text-xs text-ink">
+                            <div className="font-medium">{name}</div>
+                            <div className="text-[10px] text-ink-muted">{email}</div>
+                          </td>
+                          {['concept_block', 'guided_stub', 'auto_check_gate', 'quick_review'].map(
+                            (m) => {
+                              const status = getStatus(m);
+                              const color =
+                                status === 'CLEARED'
+                                  ? 'bg-[#ECFDF5] text-[#047857]'
+                                : status === 'IN_PROGRESS'
+                                  ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                                  : 'bg-[#F3F4F6] text-[#6B7280]';
+                              return (
+                                <td key={m} className="py-3 pr-4">
+                                  <span className={`px-2 py-1 rounded text-[10px] font-medium ${color}`}>
+                                    {status === 'CLEARED' ? '✓ Cleared' : status === 'IN_PROGRESS' ? 'In Progress' : 'Locked'}
+                                  </span>
+                                </td>
+                              );
+                            }
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </section>
       )}

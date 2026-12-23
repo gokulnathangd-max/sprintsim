@@ -1,0 +1,33 @@
+{
+  "intern_id": "REPLACE_WITH_STUDENT_ID",
+  "room": "REPLACE_WITH_ROOM_NAME",
+  "day": 1,
+  "lab": "day_01",
+  "modules": {
+    "concept_block": {
+      "status": "Locked",
+      "attempts": 0,
+      "cleared_at": null
+    },
+    "guided_stub": {
+      "status": "Locked",
+      "attempts": 0,
+      "cleared_at": null
+    },
+    "auto_check_gate": {
+      "status": "Locked",
+      "attempts": 0,
+      "best_score": 0,
+      "cleared_at": null
+    },
+    "quick_review": {
+      "status": "Locked",
+      "attempts": 0,
+      "cleared_at": null
+    }
+  },
+  "stuck_flags": [],
+  "last_updated": null,
+  "socratic_mode": true,
+  "ai_helper_restriction": "hints_only_no_full_files"
+}

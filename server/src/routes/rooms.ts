@@ -1489,4 +1489,153 @@ router.delete('/:roomId', requireMentor, (req: AuthedRequest, res) => {
   res.json({ ok: true, deletedRoomId: roomId, deletedStudentCount });
 });
 
+/* ── Virtual Lab Progress Routes ── */
+
+router.get('/:roomId/lab-progress', (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const db = getDb();
+
+  const access = verifyRoomAccess(db, roomId, user.id, user.accountType);
+  if ('errorStatus' in access) {
+    res.status(access.errorStatus!).json({ error: access.error });
+    return;
+  }
+
+  const rows = db
+    .prepare(
+      `SELECT rlp.*, u.name, u.email FROM room_lab_progress rlp
+       JOIN users u ON u.id = rlp.user_id
+       WHERE rlp.room_id = ?
+       ORDER BY rlp.day_number, rlp.module_key, u.name`
+    )
+    .all(roomId) as {
+      id: string;
+      room_id: string;
+      user_id: string;
+      name: string;
+      email: string;
+      day_number: number;
+      module_key: string;
+      status: string;
+      attempts: number;
+      best_score: number;
+      cleared_at: string | null;
+      updated_at: string;
+    }[];
+
+  res.json({ labProgress: rows });
+});
+
+router.get('/:roomId/lab-progress/my', (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const db = getDb();
+
+  const access = verifyRoomAccess(db, roomId, user.id, user.accountType);
+  if ('errorStatus' in access) {
+    res.status(access.errorStatus!).json({ error: access.error });
+    return;
+  }
+
+  const rows = db
+    .prepare(
+      `SELECT * FROM room_lab_progress WHERE room_id = ? AND user_id = ?
+       ORDER BY day_number, module_key`
+    )
+    .all(roomId, user.id) as {
+      id: string;
+      room_id: string;
+      user_id: string;
+      day_number: number;
+      module_key: string;
+      status: string;
+      attempts: number;
+      best_score: number;
+      cleared_at: string | null;
+      updated_at: string;
+    }[];
+
+  res.json({ labProgress: rows });
+});
+
+router.post('/:roomId/lab-progress/:dayNumber/:moduleKey', (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const dayNumber = Number(req.params.dayNumber);
+  const moduleKey = String(req.params.moduleKey);
+  const db = getDb();
+
+  const access = verifyRoomAccess(db, roomId, user.id, user.accountType);
+  if ('errorStatus' in access) {
+    res.status(access.errorStatus!).json({ error: access.error });
+    return;
+  }
+
+  if (!Number.isInteger(dayNumber) || dayNumber < 1) {
+    res.status(400).json({ error: 'Invalid dayNumber.' });
+    return;
+  }
+
+  const { status, attempts, bestScore } = req.body || {};
+  const now = new Date().toISOString();
+
+  const existing = db
+    .prepare(
+      `SELECT * FROM room_lab_progress WHERE room_id = ? AND user_id = ? AND day_number = ? AND module_key = ?`
+    )
+    .get(roomId, user.id, dayNumber, moduleKey) as {
+      id: string;
+      status: string;
+      attempts: number;
+      best_score: number;
+      cleared_at: string | null;
+    } | undefined;
+
+  if (existing) {
+    const nextStatus = typeof status === 'string' ? status : existing.status;
+    const nextAttempts = typeof attempts === 'number' ? attempts : existing.attempts;
+    const nextBestScore = typeof bestScore === 'number' ? bestScore : existing.best_score;
+    const clearedAt = nextStatus === 'CLEARED' && existing.status !== 'CLEARED' ? now : existing.cleared_at;
+
+    db.prepare(
+      `UPDATE room_lab_progress
+       SET status = ?, attempts = ?, best_score = ?, cleared_at = ?, updated_at = ?
+       WHERE id = ?`
+    ).run(nextStatus, nextAttempts, nextBestScore, clearedAt, now, existing.id);
+
+    res.json({
+      ok: true,
+      dayNumber,
+      moduleKey,
+      status: nextStatus,
+      attempts: nextAttempts,
+      bestScore: nextBestScore,
+      cleared: nextStatus === 'CLEARED',
+    });
+  } else {
+    const nextStatus = typeof status === 'string' ? status : 'IN_PROGRESS';
+    const nextAttempts = typeof attempts === 'number' ? attempts : 1;
+    const nextBestScore = typeof bestScore === 'number' ? bestScore : 0;
+    const clearedAt = nextStatus === 'CLEARED' ? now : null;
+    const id = `rlp_${crypto.randomUUID().slice(0, 12)}`;
+
+    db.prepare(
+      `INSERT INTO room_lab_progress
+       (id, room_id, user_id, day_number, module_key, status, attempts, best_score, cleared_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(id, roomId, user.id, dayNumber, moduleKey, nextStatus, nextAttempts, nextBestScore, clearedAt, now);
+
+    res.json({
+      ok: true,
+      dayNumber,
+      moduleKey,
+      status: nextStatus,
+      attempts: nextAttempts,
+      bestScore: nextBestScore,
+      cleared: nextStatus === 'CLEARED',
+    });
+  }
+});
+
 export default router;

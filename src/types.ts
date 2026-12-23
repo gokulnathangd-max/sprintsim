@@ -546,6 +546,21 @@ export interface CivicFlowPreviewState {
 
 export type ReactiveStepStatus = 'LOCKED' | 'ACTIVE' | 'PASSED' | 'NEEDS_FIX';
 
+export interface LabProgressEntry {
+  id: string;
+  roomId: string;
+  userId: string;
+  name: string;
+  email: string;
+  dayNumber: number;
+  moduleKey: string;
+  status: 'LOCKED' | 'IN_PROGRESS' | 'CLEARED';
+  attempts: number;
+  bestScore: number;
+  clearedAt: string | null;
+  updatedAt: string;
+}
+
 export interface ReactiveWorkflowState {
   stepStatuses: Record<string, ReactiveStepStatus>;
   canSubmitForReview: boolean;

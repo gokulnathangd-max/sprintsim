@@ -401,6 +401,23 @@ export function initSchema(db: DatabaseSync): void {
       applied_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS room_lab_progress (
+      id TEXT PRIMARY KEY,
+      room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      day_number INTEGER NOT NULL,
+      module_key TEXT NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('LOCKED', 'IN_PROGRESS', 'CLEARED')) DEFAULT 'LOCKED',
+      attempts INTEGER NOT NULL DEFAULT 0,
+      best_score INTEGER NOT NULL DEFAULT 0,
+      cleared_at TEXT,
+      updated_at TEXT NOT NULL,
+      UNIQUE(room_id, user_id, day_number, module_key)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_room_lab_progress_room_user ON room_lab_progress(room_id, user_id);
+    CREATE INDEX IF NOT EXISTS idx_room_lab_progress_user_day ON room_lab_progress(user_id, day_number);
+
     CREATE INDEX IF NOT EXISTS idx_room_members_room ON room_members(room_id);
     CREATE INDEX IF NOT EXISTS idx_room_members_user ON room_members(user_id);
     CREATE INDEX IF NOT EXISTS idx_tickets_room ON tickets(room_id);

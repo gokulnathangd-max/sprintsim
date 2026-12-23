@@ -1,0 +1,36 @@
+[
+  {
+    "text": "Pothole on Main Street near Ward 3",
+    "severity": "HIGH",
+    "ward_id": 3,
+    "expected_valid": true
+  },
+  {
+    "text": "",
+    "severity": "LOW",
+    "ward_id": 1,
+    "expected_valid": false,
+    "reason": "empty text"
+  },
+  {
+    "text": "Streetlight flickering",
+    "severity": "URGENT",
+    "ward_id": 2,
+    "expected_valid": false,
+    "reason": "invalid severity"
+  },
+  {
+    "text": "Trash not collected",
+    "severity": "MEDIUM",
+    "ward_id": 0,
+    "expected_valid": false,
+    "reason": "zero ward_id"
+  },
+  {
+    "text": "Graffiti on park wall",
+    "severity": "LOW",
+    "ward_id": -1,
+    "expected_valid": false,
+    "reason": "negative ward_id"
+  }
+]

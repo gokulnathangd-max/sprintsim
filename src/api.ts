@@ -18,6 +18,7 @@ import type {
   TicketWorkspaceData,
   TransitionAction,
   User,
+  LabProgressEntry,
 } from './types';
 import type { SkillCategory, WaveDefinition } from './constants';
 
@@ -156,6 +157,28 @@ export const api = {
     ) =>
       request<{ ok: boolean; waveNumber: number }>(`/api/rooms/${roomId}/theory/${waveNumber}`, {
         method: 'PUT',
+        body: JSON.stringify(payload),
+      }),
+    labProgress: (roomId: string) =>
+      request<{ labProgress: LabProgressEntry[] }>(`/api/rooms/${roomId}/lab-progress`),
+    labProgressMy: (roomId: string) =>
+      request<{ labProgress: LabProgressEntry[] }>(`/api/rooms/${roomId}/lab-progress/my`),
+    labProgressUpdate: (
+      roomId: string,
+      dayNumber: number,
+      moduleKey: string,
+      payload: { status?: 'LOCKED' | 'IN_PROGRESS' | 'CLEARED'; attempts?: number; bestScore?: number }
+    ) =>
+      request<{
+        ok: boolean;
+        dayNumber: number;
+        moduleKey: string;
+        status: string;
+        attempts: number;
+        bestScore: number;
+        cleared: boolean;
+      }>(`/api/rooms/${roomId}/lab-progress/${dayNumber}/${moduleKey}`, {
+        method: 'POST',
         body: JSON.stringify(payload),
       }),
   },

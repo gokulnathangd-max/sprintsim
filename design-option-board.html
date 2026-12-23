@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SprintSim — Design Option Board</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&family=Source+Sans+3:wght@300;400;500;600&family=Source+Code+Pro:wght@400;500;700&family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #fafafa;
+      --fg: #171717;
+      --muted: #666;
+      --border: #e5e5e5;
+      --card: #fff;
+      --accent: #0a72ef;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Geist', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    .container { max-width: 1400px; margin: 0 auto; padding: 40px 24px; }
+    header { margin-bottom: 48px; text-align: center; }
+    h1 { font-size: 48px; font-weight: 600; letter-spacing: -2.4px; line-height: 1.05; margin-bottom: 12px; }
+    .subtitle { color: var(--muted); font-size: 18px; max-width: 600px; margin: 0 auto; }
+    
+    /* Theme Switcher */
+    .theme-switcher { display: flex; gap: 8px; justify-content: center; margin-bottom: 48px; flex-wrap: wrap; }
+    .theme-btn {
+      padding: 8px 16px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--card); color: var(--fg); font-size: 14px; font-weight: 500;
+      cursor: pointer; transition: all 0.15s;
+    }
+    .theme-btn:hover { background: #f5f5f5; }
+    .theme-btn.active { background: var(--fg); color: #fff; border-color: var(--fg); }
+    
+    /* Option Cards */
+    .options-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 24px; }
+    .option-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .option-card:hover { transform: translateY(-2px); box-shadow: 0 12px 40px rgba(0,0,0,0.08); }
+    .option-header {
+      padding: 20px 24px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .option-title { font-size: 20px; font-weight: 600; letter-spacing: -0.6px; }
+    .option-badge {
+      font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;
+      padding: 3px 8px; border-radius: 9999px;
+    }
+    .badge-linear { background: #191a1b; color: #7170ff; }
+    .badge-stripe { background: #ebf5ff; color: #533afd; }
+    .badge-vercel { background: #ebebeb; color: #171717; }
+    .badge-current { background: #e8f5e9; color: #2e7d32; }
+    .badge-concept { background: #fff3e0; color: #e65100; }
+    
+    .option-content { padding: 24px; }
+    .concept-row { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .concept-row:last-child { margin-bottom: 0; }
+    .concept-icon { width: 40px; height: 40px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+    .concept-info { flex: 1; }
+    .concept-name { font-weight: 500; font-size: 14px; }
+    .concept-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    
+    /* Theme-specific previews */
+    .preview-section { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--border); }
+    .preview-title { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 16px; }
+    .preview-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .preview-card { padding: 16px; border-radius: 8px; border: 1px solid var(--border); }
+    
+    /* Linear Dark Preview */
+    .linear-dark { background: #08090a; border-color: rgba(255,255,255,0.08); color: #f7f8f8; }
+    .linear-dark .preview-label { color: #8a8f98; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+    .linear-dark .preview-value { font-family: 'Inter', system-ui; font-size: 16px; font-weight: 510; }
+    .linear-dark .preview-btn { background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.08); color: #e2e4e7; padding: 8px 16px; border-radius: 6px; font-weight: 510; font-size: 14px; }
+    .linear-dark .preview-btn.primary { background: #5e6ad2; border-color: #5e6ad2; color: #fff; }
+    .linear-dark .preview-input { background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.08); color: #d0d6e0; padding: 10px 12px; border-radius: 6px; font-size: 14px; }
+    .linear-dark .preview-badge { background: transparent; border: 1px solid #23252a; color: #d0d6e0; padding: 2px 10px; border-radius: 9999px; font-size: 12px; font-weight: 510; }
+    .linear-dark .preview-card { background: #191a1b; border-color: rgba(255,255,255,0.08); }
+    
+    /* Stripe Light Preview */
+    .stripe-light { background: #fff; border-color: #e5edf5; color: #061b31; }
+    .stripe-light .preview-label { color: #64748d; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+    .stripe-light .preview-value { font-family: 'Source Sans 3', system-ui; font-size: 16px; font-weight: 300; }
+    .stripe-light .preview-btn { background: #533afd; border: none; color: #fff; padding: 8px 16px; border-radius: 4px; font-weight: 400; font-size: 14px; }
+    .stripe-light .preview-btn.ghost { background: transparent; border: 1px solid #b9b9f9; color: #533afd; }
+    .stripe-light .preview-input { border: 1px solid #e5edf5; color: #061b31; padding: 10px 12px; border-radius: 4px; font-size: 14px; }
+    .stripe-light .preview-badge { background: rgba(21,190,83,0.2); border: 1px solid rgba(21,190,83,0.4); color: #108c3d; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 300; }
+    .stripe-light .preview-card { background: #fff; border-color: #e5edf5; box-shadow: rgba(50,50,93,0.15) 0px 10px 20px -10px, rgba(0,0,0,0.05) 0px 6px 12px -6px; }
+    
+    /* Vercel Light Preview */
+    .vercel-light { background: #fff; border-color: #ebebeb; color: #171717; }
+    .vercel-light .preview-label { color: #666; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+    .vercel-light .preview-value { font-family: 'Geist', system-ui; font-size: 16px; font-weight: 500; }
+    .vercel-light .preview-btn { background: #fff; border: none; color: #171717; padding: 8px 16px; border-radius: 6px; font-weight: 500; font-size: 14px; box-shadow: 0 0 0 1px rgba(0,0,0,0.08); }
+    .vercel-light .preview-btn.primary { background: #171717; color: #fff; }
+    .vercel-light .preview-input { background: #fff; border: none; color: #171717; padding: 10px 12px; border-radius: 6px; font-size: 14px; box-shadow: 0 0 0 1px rgba(0,0,0,0.08); }
+    .vercel-light .preview-badge { background: #ebf5ff; border: none; color: #0068d6; padding: 2px 10px; border-radius: 9999px; font-size: 12px; font-weight: 500; }
+    .vercel-light .preview-card { background: #fff; box-shadow: rgba(0,0,0,0.08) 0 0 0 1px, rgba(0,0,0,0.04) 0 2px 2px, #fafafa 0 0 0 1px; border-radius: 8px; }
+    
+    /* Current SprintSim Preview */
+    .current-preview { background: #f8fafc; border-color: #e2e8f0; color: #0f172a; }
+    .current-preview .preview-value { font-family: 'Inter', system-ui; font-size: 14px; font-weight: 500; }
+    .current-preview .preview-btn { background: #0f172a; border: 1px solid #0f172a; color: #fff; padding: 8px 16px; border-radius: 6px; font-weight: 500; font-size: 13px; }
+    .current-preview .preview-btn.secondary { background: #fff; border-color: #e2e8f0; color: #0f172a; }
+    .current-preview .preview-input { background: #fff; border: 1px solid #e2e8f0; color: #0f172a; padding: 8px 12px; border-radius: 6px; font-size: 13px; }
+    .current-preview .preview-badge { background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 500; }
+    .current-preview .preview-card { background: #fff; border-color: #e2e8f0; border-radius: 8px; box-shadow: 0 1px 2px rgba(15,23,42,0.04); }
+    
+    /* Code snippets */
+    .code-block { background: #1e1e1e; color: #d4d4d4; padding: 16px; border-radius: 8px; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.5; overflow-x: auto; margin-top: 12px; }
+    .code-block .comment { color: #6a9955; }
+    .code-block .keyword { color: #569cd6; }
+    .code-block .string { color: #ce9178; }
+    .code-block .function { color: #dcdcaa; }
+    
+    /* Layout helpers */
+    .flex { display: flex; gap: 8px; flex-wrap: wrap; }
+    .flex-col { flex-direction: column; }
+    .items-center { align-items: center; }
+    .gap-8 { gap: 8px; }
+    .gap-12 { gap: 12px; }
+    
+    @media (max-width: 900px) {
+      .options-grid { grid-template-columns: 1fr; }
+      .preview-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>SprintSim Design Option Board</h1>
+      <p class="subtitle">Visual comparison of design directions for the SprintSim UI — no code changes, just exploration</p>
+    </header>
+    
+    <div class="theme-switcher" id="themeSwitcher">
+      <button class="theme-btn active" data-theme="all">All Directions</button>
+      <button class="theme-btn" data-theme="current">Current SprintSim</button>
+      <button class="theme-btn" data-theme="linear">Linear (Dark)</button>
+      <button class="theme-btn" data-theme="stripe">Stripe (Light)</button>
+      <button class="theme-btn" data-theme="vercel">Vercel (Light)</button>
+      <button class="theme-btn" data-theme="concepts">Enhancement Concepts</button>
+    </div>
+
+    <div class="options-grid" id="optionsGrid">
+      <!-- Current SprintSim -->
+      <article class="option-card" data-category="current">
+        <div class="option-header">
+          <span class="option-title">Current SprintSim</span>
+          <span class="option-badge badge-current">Production</span>
+        </div>
+        <div class="option-content">
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #dbeafe; color: #1d4ed8;">◢</span>
+            <div class="concept-info">
+              <div class="concept-name">Tailwind v4 + Custom CSS Variables</div>
+              <div class="concept-desc">Light mode primary, dark mode via .dark class, Inter font, utility-first</div>
+            </div>
+          </div>
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #fef3c7; color: #f59e0b;">◆</span>
+            <div class="concept-info">
+              <div class="concept-name">Semantic Color Tokens</div>
+              <div class="concept-desc">--bg-canvas, --ink-primary, --accent-bg, etc. with dark overrides</div>
+            </div>
+          </div>
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #dcfce7; color: #16a34a;">▲</span>
+            <div class="concept-info">
+              <div class="concept-name">Component Library</div>
+              <div class="concept-desc">StatusPill, RolePill, TooltipButton, TransitionModals, KanbanBoard, CodeMirror workspace</div>
+            </div>
+          </div>
+          
+          <div class="preview-section">
+            <div class="preview-title">Live Component Preview</div>
+            <div class="preview-grid">
+              <div class="preview-card current-preview">
+                <div class="preview-label">Primary Button</div>
+                <button class="preview-btn">Create Ticket</button>
+              </div>
+              <div class="preview-card current-preview">
+                <div class="preview-label">Secondary Button</div>
+                <button class="preview-btn secondary">Cancel</button>
+              </div>
+              <div class="preview-card current-preview">
+                <div class="preview-label">Input Field</div>
+                <input class="preview-input" placeholder="you@company.com" type="email">
+              </div>
+              <div class="preview-card current-preview">
+                <div class="preview-label">Status Badge</div>
+                <span class="preview-badge">IN_PROGRESS</span>
+              </div>
+              <div class="preview-card current-preview">
+                <div class="preview-label">Role Pill</div>
+                <span class="preview-badge" style="background: #eff6ff; color: #1d4ed8;">BACKEND_DEV</span>
+              </div>
+              <div class="preview-card current-preview">
+                <div class="preview-label">Crimson Pill</div>
+                <span class="preview-badge" style="background: #fef2f2; color: #b91c1c;">NEEDS_REASSIGNMENT</span>
+              </div>
+            </div>
+            
+            <div class="code-block"><span class="comment">/* Current CSS Variables (src/index.css) */</span>
+<span class="keyword">:root</span> {
+  <span class="comment">--bg-canvas: #f8fafc;</span>
+  <span class="comment">--bg-surface: #ffffff;</span>
+  <span class="comment">--ink-primary: #0f172a;</span>
+  <span class="comment">--accent-bg: #0f172a;</span>
+  <span class="comment">--border-hairline: #e2e8f0;</span>
+}
+<span class="keyword">html.dark</span> {
+  <span class="comment">--bg-canvas: #090d16;</span>
+  <span class="comment">--ink-primary: #f8fafc;</span>
+  <span class="comment">--accent-bg: #2563eb;</span>
+}</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Linear Direction -->
+      <article class="option-card" data-category="linear">
+        <div class="option-header">
+          <span class="option-title">Linear — Dark Mode Native</span>
+          <span class="option-badge badge-linear">Design System</span>
+        </div>
+        <div class="option-content">
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #191a1b; color: #7170ff;">◢</span>
+            <div class="concept-info">
+              <div class="concept-name">Dark-Mode Native</div>
+              <div class="concept-desc">#08090a canvas, #0f1011 panels, #191a1b elevated — darkness as medium</div>
+            </div>
+          </div>
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #191a1b; color: #7170ff;">◆</span>
+            <div class="concept-info">
+              <div class="concept-name">Inter Variable + OpenType</div>
+              <div class="concept-desc">Weight 510 signature, cv01/ss03 alternates, aggressive negative tracking</div>
+            </div>
+          </div>
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #191a1b; color: #7170ff;">▲</span>
+            <div class="concept-info">
+              <div class="concept-name">Semi-Transparent Borders</div>
+              <div class="concept-desc">rgba(255,255,255,0.05-0.08) instead of solid borders — wireframes in moonlight</div>
+            </div>
+          </div>
+          
+          <div class="preview-section">
+            <div class="preview-title">Linear Component Preview</div>
+            <div class="preview-grid">
+              <div class="preview-card linear-dark">
+                <div class="preview-label">Ghost Button</div>
+                <button class="preview-btn">Add Task</button>
+              </div>
+              <div class="preview-card linear-dark">
+                <div class="preview-label">Primary Brand Button</div>
+                <button class="preview-btn primary">Start Sprint</button>
+              </div>
+              <div class="preview-card linear-dark">
+                <div class="preview-label">Input Field</div>
+                <input class="preview-input" placeholder="Search tickets..." type="text">
+              </div>
+              <div class="preview-card linear-dark">
+                <div class="preview-label">Neutral Pill</div>
+                <span class="preview-badge">BACKEND_DEV</span>
+              </div>
+              <div class="preview-card linear-dark">
+                <div class="preview-label">Success Pill</div>
+                <span class="preview-badge" style="background: #10b981; color: #f7f8f8; border-radius: 50%; width: 8px; height: 8px; display: inline-block;"></span>
+                <span style="margin-left: 8px; font-size: 12px; color: #d0d6e0;">COMPLETED</span>
+              </div>
+              <div class="preview-card linear-dark">
+                <div class="preview-label">Subtle Badge</div>
+                <span class="preview-badge">v2.4.1</span>
+              </div>
+            </div>
+            
+            <div class="code-block"><span class="comment">/* Linear CSS Variables */</span>
+<span class="keyword">:root</span> {
+  <span class="comment">--bg-marketing: #08090a;</span>
+  <span class="comment">--bg-panel: #0f1011;</span>
+  <span class="comment">--bg-surface: #191a1b;</span>
+  <span class="comment">--text-primary: #f7f8f8;</span>
+  <span class="comment">--text-secondary: #d0d6e0;</span>
+  <span class="comment">--text-muted: #8a8f98;</span>
+  <span class="comment">--brand-indigo: #5e6ad2;</span>
+  <span class="comment">--accent-violet: #7170ff;</span>
+  <span class="comment">--border-subtle: rgba(255,255,255,0.05);</span>
+  <span class="comment">--border-standard: rgba(255,255,255,0.08);</span>
+}
+<span class="keyword">@font-face</span> { <span class="comment">/* Inter Variable with cv01, ss03 */</span> }</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Stripe Direction -->
+      <article class="option-card" data-category="stripe">
+        <div class="option-header">
+          <span class="option-title">Stripe — Editorial Precision</span>
+          <span class="option-badge badge-stripe">Design System</span>
+        </div>
+        <div class="option-content">
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #eef2ff; color: #533afd;">◢</span>
+            <div class="concept-info">
+              <div class="concept-name">Lightweight Headlines</div>
+              <div class="concept-desc">Weight 300 at display sizes — whisper authority, -1.4px tracking at 56px</div>
+            </div>
+          </div>
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #eef2ff; color: #533afd;">◆</span>
+            <div class="concept-info">
+              <div class="concept-name">Blue-Tinted Shadows</div>
+              <div class="concept-desc">rgba(50,50,93,0.25) multi-layer — brand-colored depth, not neutral gray</div>
+            </div>
+          </div>
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #eef2ff; color: #533afd;">▲</span>
+            <div class="concept-info">
+              <div class="concept-name">Deep Navy Headings</div>
+              <div class="concept-desc">#061b31 instead of black — warmth and financial-grade precision</div>
+            </div>
+          </div>
+          
+          <div class="preview-section">
+            <div class="preview-title">Stripe Component Preview</div>
+            <div class="preview-grid">
+              <div class="preview-card stripe-light">
+                <div class="preview-label">Primary Button</div>
+                <button class="preview-btn">Start Now</button>
+              </div>
+              <div class="preview-card stripe-light">
+                <div class="preview-label">Ghost Button</div>
+                <button class="preview-btn ghost">Contact Sales</button>
+              </div>
+              <div class="preview-card stripe-light">
+                <div class="preview-label">Input Field</div>
+                <input class="preview-input" placeholder="team@company.com" type="email">
+              </div>
+              <div class="preview-card stripe-light">
+                <div class="preview-label">Success Badge</div>
+                <span class="preview-badge">VERIFIED</span>
+              </div>
+              <div class="preview-card stripe-light">
+                <div class="preview-label">Feature Card</div>
+                <div style="font-weight: 300; font-size: 16px; color: #061b31; margin-bottom: 8px;">Payments Regression Audit</div>
+                <div style="font-size: 14px; color: #64748d;">Verifying acceptance criteria for multi-currency CSV export</div>
+              </div>
+              <div class="preview-card stripe-light">
+                <div class="preview-label">Neutral Pill</div>
+                <span class="preview-badge" style="background: #fff; color: #000; border: 1px solid #f6f9fc; padding: 2px 8px; border-radius: 4px; font-size: 11px;">BACKEND</span>
+              </div>
+            </div>
+            
+            <div class="code-block"><span class="comment">/* Stripe CSS Variables */</span>
+<span class="keyword">:root</span> {
+  <span class="comment">--bg: #ffffff;</span>
+  <span class="comment">--heading: #061b31;</span>
+  <span class="comment">--body: #64748d;</span>
+  <span class="comment">--purple: #533afd;</span>
+  <span class="comment">--purple-hover: #4434d4;</span>
+  <span class="comment">--border: #e5edf5;</span>
+  <span class="comment">--shadow-brand: rgba(50,50,93,0.25);</span>
+  <span class="comment">--shadow-stack: var(--shadow-brand) 0 30px 45px -30px,</span>
+  <span class="comment">  rgba(0,0,0,0.1) 0 18px 36px -18px;</span>
+}
+<span class="keyword">@font-face</span> { <span class="comment">/* sohne-var with ss01 */</span> }</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Vercel Direction -->
+      <article class="option-card" data-category="vercel">
+        <div class="option-header">
+          <span class="option-title">Vercel — Minimalist Infrastructure</span>
+          <span class="option-badge badge-vercel">Design System</span>
+        </div>
+        <div class="option-content">
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #f5f5f5; color: #171717;">◢</span>
+            <div class="concept-info">
+              <div class="concept-name">Shadow-as-Border</div>
+              <div class="concept-desc">box-shadow 0 0 0 1px rgba(0,0,0,0.08) replaces CSS borders everywhere</div>
+            </div>
+          </div>
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #f5f5f5; color: #171717;">◆</span>
+            <div class="concept-info">
+              <div class="concept-name">Geist Compressed Typography</div>
+              <div class="concept-desc">-2.4px tracking at 48px, weight 600 — text as minified code</div>
+            </div>
+          </div>
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #f5f5f5; color: #171717;">▲</span>
+            <div class="concept-info">
+              <div class="concept-name">Workflow Color System</div>
+              <div class="concept-desc">Develop Blue #0a72ef → Preview Pink #de1d8d → Ship Red #ff5b4f</div>
+            </div>
+          </div>
+          
+          <div class="preview-section">
+            <div class="preview-title">Vercel Component Preview</div>
+            <div class="preview-grid">
+              <div class="preview-card vercel-light">
+                <div class="preview-label">Ghost Button (Shadow Border)</div>
+                <button class="preview-btn">Add Task</button>
+              </div>
+              <div class="preview-card vercel-light">
+                <div class="preview-label">Primary Dark Button</div>
+                <button class="preview-btn primary">Start Deploying</button>
+              </div>
+              <div class="preview-card vercel-light">
+                <div class="preview-label">Input Field</div>
+                <input class="preview-input" placeholder="Search..." type="text">
+              </div>
+              <div class="preview-card vercel-light">
+                <div class="preview-label">Status Pill</div>
+                <span class="preview-badge">READY</span>
+              </div>
+              <div class="preview-card vercel-light">
+                <div class="preview-label">Workflow Pipeline</div>
+                <div style="display: flex; gap: 12px; align-items: flex-start;">
+                  <div style="flex:1;">
+                    <div style="font-family: 'Geist Mono', monospace; font-size: 10px; font-weight: 700; color: #0a72ef; text-transform: uppercase; margin-bottom: 4px;">Develop</div>
+                    <div style="font-weight: 600; font-size: 14px; color: #171717;">Local Dev</div>
+                    <div style="font-size: 12px; color: #666; margin-top: 4px;">Code & test locally</div>
+                  </div>
+                  <div style="flex:1; border-left: 1px solid #ebebeb; padding-left: 12px;">
+                    <div style="font-family: 'Geist Mono', monospace; font-size: 10px; font-weight: 700; color: #de1d8d; text-transform: uppercase; margin-bottom: 4px;">Preview</div>
+                    <div style="font-weight: 600; font-size: 14px; color: #171717;">Deploy Preview</div>
+                    <div style="font-size: 12px; color: #666; margin-top: 4px;">Auto deploy on push</div>
+                  </div>
+                  <div style="flex:1; border-left: 1px solid #ebebeb; padding-left: 12px;">
+                    <div style="font-family: 'Geist Mono', monospace; font-size: 10px; font-weight: 700; color: #ff5b4f; text-transform: uppercase; margin-bottom: 4px;">Ship</div>
+                    <div style="font-weight: 600; font-size: 14px; color: #171717;">Production</div>
+                    <div style="font-size: 12px; color: #666; margin-top: 4px;">Promote to prod</div>
+                  </div>
+                </div>
+              </div>
+              <div class="preview-card vercel-light">
+                <div class="preview-label">Metric Card</div>
+                <div style="font-weight: 600; font-size: 32px; color: #171717; line-height: 1;">10x</div>
+                <div style="font-size: 14px; color: #666;">Faster deploys</div>
+              </div>
+            </div>
+            
+            <div class="code-block"><span class="comment">/* Vercel CSS Variables */</span>
+<span class="keyword">:root</span> {
+  <span class="comment">--bg: #ffffff;</span>
+  <span class="comment">--fg: #171717;</span>
+  <span class="comment">--muted: #4d4d4d;</span>
+  <span class="comment">--border-shadow: rgba(0,0,0,0.08) 0 0 0 1px;</span>
+  <span class="comment">--card-stack: rgba(0,0,0,0.08) 0 0 0 1px,</span>
+  <span class="comment">  rgba(0,0,0,0.04) 0 2px 2px,</span>
+  <span class="comment">  #fafafa 0 0 0 1px;</span>
+  <span class="comment">--develop: #0a72ef;</span>
+  <span class="comment">--preview: #de1d8d;</span>
+  <span class="comment">--ship: #ff5b4f;</span>
+  <span class="comment">--focus: hsla(212,100%,48%,1);</span>
+}
+<span class="keyword">@font-face</span> { <span class="comment">/* Geist + Geist Mono with liga */</span> }</div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Enhancement Concepts -->
+      <article class="option-card" data-category="concepts">
+        <div class="option-header">
+          <span class="option-title">Enhancement Concepts</span>
+          <span class="option-badge badge-concept">Ideas</span>
+        </div>
+        <div class="option-content">
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #e0e7ff; color: #4338ca;">◈</span>
+            <div class="concept-info">
+              <div class="concept-name">Sprint Pulse Ring</div>
+              <div class="concept-desc">Animated progress ring around room avatar — Day 3/15 = 20% fill, pulses on activity</div>
+            </div>
+          </div>
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #fce7f3; color: #be185d;">◆</span>
+            <div class="concept-info">
+              <div class="concept-name">Role Avatar Badges</div>
+              <div class="concept-desc">Hover avatar → expand tooltip with role permissions, current task, XP, streak</div>
+            </div>
+          </div>
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #dcfce7; color: #16a34a;">▲</span>
+            <div class="concept-info">
+              <div class="concept-name">Ticket Drag Preview</div>
+              <div class="concept-desc">Ghost card follows cursor during Kanban drag, target column highlights</div>
+            </div>
+          </div>
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #fef3c7; color: #f59e0b;">◆</span>
+            <div class="concept-info">
+              <div class="concept-name">XP Pop Animation</div>
+              <div class="concept-desc">Floating +40 XP toast with particle burst on task submit, rank bar fills</div>
+            </div>
+          </div>
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #e0e7ff; color: #4338ca;">⌘</span>
+            <div class="concept-info">
+              <div class="concept-name">Command Palette</div>
+              <div class="concept-desc">Ctrl+K → search rooms, tickets, students, actions — keyboard-first navigation</div>
+            </div>
+          </div>
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #fce7f3; color: #be185d;">●</span>
+            <div class="concept-info">
+              <div class="concept-name">Toast Stack</div>
+              <div class="concept-desc">Top-right non-blocking notifications: ticket assigned, role rotated, wave synced</div>
+            </div>
+          </div>
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #dcfce7; color: #16a34a;">◇</span>
+            <div class="concept-info">
+              <div class="concept-name">Sprint Health Radar</div>
+              <div class="concept-desc">Radar chart: Review speed, QA pass rate, Deploy freq, Stuck tickets, Scope creep</div>
+            </div>
+          </div>
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #fef3c7; color: #f59e0b;">◐</span>
+            <div class="concept-info">
+              <div class="concept-name">Custom Scrollbar</div>
+              <div class="concept-desc">Thin, accent-colored, appears on hover — polished detail</div>
+            </div>
+          </div>
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #e0e7ff; color: #4338ca;">⟳</span>
+            <div class="concept-info">
+              <div class="concept-name">Page Transitions</div>
+              <div class="concept-desc">150ms fade + slide between routes — Framer Motion or CSS View Transitions</div>
+            </div>
+          </div>
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #fce7f3; color: #be185d;">◑</span>
+            <div class="concept-info">
+              <div class="concept-name">Loading Skeletons</div>
+              <div class="concept-desc">Shimmer placeholders matching card shapes — not spinners</div>
+            </div>
+          </div>
+          <div class="concept-row">
+            <span class="concept-icon" style="background: #dcfce7; color: #16a34a;">☾</span>
+            <div class="concept-info">
+              <div class="concept-name">Dark Mode First</div>
+              <div class="concept-desc">Design FOR dark mode (Linear/Vercel style) — semantic tokens, not just inversion</div>
+            </div>
+          </div>
+          
+          <div class="preview-section">
+            <div class="preview-title">Concept Code Patterns</div>
+            <div class="code-block"><span class="comment">/* Sprint Pulse Ring */</span>
+<span class="keyword">.pulse-ring</span> {
+  <span class="keyword">position</span>: <span class="keyword">relative</span>;
+  <span class="keyword">width</span>: <span class="number">48px</span>; <span class="keyword">height</span>: <span class="number">48px</span>;
+  <span class="keyword">border-radius</span>: <span class="number">50%</span>;
+  <span class="keyword">background</span>: <span class="keyword">conic-gradient</span>(<span class="keyword">var</span>(--accent) <span class="keyword">calc</span>(<span class="number">360deg</span> * <span class="keyword">var</span>(--progress)), <span class="keyword">transparent</span> <span class="number">0</span>);
+  <span class="keyword">animation</span>: <span class="keyword">pulse</span> <span class="number">2s</span> <span class="keyword">ease-in-out</span> <span class="keyword">infinite</span>;
+}
+<span class="keyword">@keyframes</span> <span class="function">pulse</span> {
+  <span class="number">0%</span>, <span class="number">100%</span> { <span class="keyword">transform</span>: <span class="keyword">scale</span>(<span class="number">1</span>); }
+  <span class="number">50%</span> { <span class="keyword">transform</span>: <span class="keyword">scale</span>(<span class="number">1.05</span>); <span class="keyword">box-shadow</span>: <span class="number">0</span> <span class="number">0</span> <span class="number">20px</span> <span class="keyword">var</span>(--accent); }
+}
+
+<span class="comment">/* Command Palette Trigger */</span>
+<span class="keyword">document</span>.<span class="function">addEventListener</span>(<span class="string">'keydown'</span>, <span class="keyword">e</span> => {
+  <span class="keyword">if</span> ((<span class="keyword">e</span>.<span class="keyword">metaKey</span> || <span class="keyword">e</span>.<span class="keyword">ctrlKey</span>) && <span class="keyword">e</span>.<span class="keyword">key</span> === <span class="string">'k'</span>) {
+    <span class="keyword">e</span>.<span class="function">preventDefault</span>();
+    <span class="function">openCommandPalette</span>();
+  }
+});
+
+<span class="comment">/* View Transition API */</span>
+<span class="keyword">@view-transition</span> {
+  <span class="keyword">navigation</span>: <span class="keyword">auto</span>;
+}
+<span class="keyword">::view-transition-old</span>(<span class="keyword">root</span>),
+<span class="keyword">::view-transition-new</span>(<span class="keyword">root</span>) {
+  <span class="keyword">animation-duration</span>: <span class="number">150ms</span>;
+  <span class="keyword">animation-timing-function</span>: <span class="keyword">ease</span>;
+}</div>
+          </div>
+        </div>
+      </article>
+    </div>
+  </div>
+
+  <script>
+    // Theme switcher
+    const buttons = document.querySelectorAll('.theme-btn');
+    const cards = document.querySelectorAll('.option-card');
+    
+    buttons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        buttons.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        
+        const theme = btn.dataset.theme;
+        cards.forEach(card => {
+          if (theme === 'all' || card.dataset.category === theme) {
+            card.style.display = 'block';
+          } else {
+            card.style.display = 'none';
+          }
+        });
+      });
+    });
+    
+    // Keyboard shortcut for theme switcher
+    document.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === '1') { filterTheme('current'); }
+      if ((e.metaKey || e.ctrlKey) && e.key === '2') { filterTheme('linear'); }
+      if ((e.metaKey || e.ctrlKey) && e.key === '3') { filterTheme('stripe'); }
+      if ((e.metaKey || e.ctrlKey) && e.key === '4') { filterTheme('vercel'); }
+      if ((e.metaKey || e.ctrlKey) && e.key === '5') { filterTheme('concepts'); }
+      if ((e.metaKey || e.ctrlKey) && e.key === '0') { filterTheme('all'); }
+    });
+    
+    function filterTheme(theme) {
+      buttons.forEach(b => b.classList.toggle('active', b.dataset.theme === theme));
+      cards.forEach(card => {
+        card.style.display = (theme === 'all' || card.dataset.category === theme) ? 'block' : 'none';
+      });
+    }
+  </script>
+</body>
+</html>
