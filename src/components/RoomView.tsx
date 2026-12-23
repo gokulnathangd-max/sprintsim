@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useLocation } from 'react-router-dom';
 import {
   Activity,
   ArrowLeft,
@@ -49,7 +49,7 @@ const MODAL_ACTIONS: TransitionAction[] = [
 export function RoomView({ user }: { user: User }) {
   const { roomId } = useParams<{ roomId: string }>();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const location = useLocation();
   const [detail, setDetail] = useState<RoomDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -65,12 +65,14 @@ export function RoomView({ user }: { user: User }) {
 
   // Check for lab=workspace URL parameter to open Virtual Lab directly
   useEffect(() => {
+    const searchParams = new URLSearchParams(location.search);
+    console.log('[RoomView] location.search:', location.search);
     console.log('[RoomView] searchParams:', searchParams.toString());
     if (searchParams.get('lab') === 'workspace') {
       console.log('[RoomView] Setting activeTab to lab');
       setActiveTab('lab');
     }
-  }, [searchParams]);
+  }, [location.search]);
 
   const loadRoom = useCallback(async () => {
     if (!roomId) return;
