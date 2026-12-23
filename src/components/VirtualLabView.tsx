@@ -1103,38 +1103,38 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                   <div key={n} style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: i === 0 ? PRIMARY_BLUE : BORDER }} />
                 ))}
               </div>
-              <span style={{ fontSize: 13, fontWeight: 600, color: TEXT_PRIMARY }}>Step 1 of 5 — Terms & Instructions</span>
+              <span style={{ fontSize: 13, fontWeight: 600, color: TEXT_PRIMARY }}>Step 1 of 5 — Terms and Instructions</span>
             </div>
             <button type="button" onClick={() => setLaunchStep('landing')} style={{ padding: 6, color: TEXT_MUTED, background: 'none', border: 'none', cursor: 'pointer' }}><X style={{ width: 20, height: 20 }} /></button>
           </div>
           <div style={{ padding: '24px', overflow: 'auto', flex: 1 }}>
-            <h3 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 600, color: TEXT_PRIMARY }}>Lab Rules & Guidelines</h3>
+            <h3 style={{ margin: '0 0 16px', fontSize: 16, fontWeight: 600, color: TEXT_PRIMARY }}>Laboratory Guidelines</h3>
             <div style={{ fontSize: 13, lineHeight: 1.7, color: TEXT_SECONDARY, display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'flex', gap: 10, padding: '12px', backgroundColor: TINT_BLUE, borderRadius: 8, border: `1px solid #bfdbfe` }}>
                 <Info style={{ width: 20, height: 20, color: PRIMARY_BLUE, flexShrink: 0, marginTop: 1 }} />
-                <div><strong style={{ color: TEXT_PRIMARY }}>Desktop browser required.</strong> Chrome/Edge/Firefox latest. Mobile/tablet not supported.</div>
+                <div><strong style={{ color: TEXT_PRIMARY }}>Supported Platform.</strong> Desktop browser required — Chrome, Edge, or Firefox latest versions. Mobile and tablet devices are not supported.</div>
               </div>
               <div style={{ display: 'flex', gap: 10, padding: '12px', backgroundColor: '#fef3c7', borderRadius: 8, border: `1px solid #fde68a` }}>
                 <AlertTriangle style={{ width: 20, height: 20, color: AMBER_TEXT, flexShrink: 0, marginTop: 1 }} />
-                <div><strong style={{ color: TEXT_PRIMARY }}>Read-only enforcement.</strong> README.md, sample_grievances.csv, and test_gate.py are locked. Only starter.py is editable.</div>
+                <div><strong style={{ color: TEXT_PRIMARY }}>Read-Only File Protection.</strong> README.md, sample_grievances.csv, and test_gate.py are locked. Only starter.py is editable.</div>
               </div>
               <div style={{ display: 'flex', gap: 10, padding: '12px', backgroundColor: '#fef2f2', borderRadius: 8, border: `1px solid #fecaca` }}>
                 <AlertCircle style={{ width: 20, height: 20, color: RED_TEXT, flexShrink: 0, marginTop: 1 }} />
-                <div><strong style={{ color: TEXT_PRIMARY }}>No tab-switch abuse.</strong> Do not open dev tools console, other tabs, or external resources during the lab. Violations are logged.</div>
+                <div><strong style={{ color: TEXT_PRIMARY }}>Browser Session Integrity.</strong> Do not open developer tools console, additional tabs, or external resources during the laboratory session. Violations are logged.</div>
               </div>
               <div style={{ display: 'flex', gap: 10, padding: '12px', backgroundColor: GREEN_TINT, borderRadius: 8, border: `1px solid #a7f3d0` }}>
                 <Clock style={{ width: 20, height: 20, color: GREEN_TEXT, flexShrink: 0, marginTop: 1 }} />
-                <div><strong style={{ color: TEXT_PRIMARY }}>Cohort clock alignment.</strong> Lab window: 23 Dec, 26 – 05 Jan, 27. All interns share the same deadline: 05 Jan, 27 | 11:59 PM (GMT +05:30).</div>
+                <div><strong style={{ color: TEXT_PRIMARY }}>Cohort Schedule Alignment.</strong> Laboratory window: 23 Dec, 26 – 05 Jan, 27. All interns share the same deadline: 05 Jan, 27 | 11:59 PM (GMT +05:30).</div>
               </div>
               <div style={{ display: 'flex', gap: 10, padding: '12px', backgroundColor: '#f1f5f9', borderRadius: 8, border: `1px solid ${BORDER}` }}>
                 <Shield style={{ width: 20, height: 20, color: TEXT_MUTED, flexShrink: 0, marginTop: 1 }} />
-                <div><strong style={{ color: TEXT_PRIMARY }}>Attempts.</strong> Maximum 3 attempts per gate. Each failed run counts. Clear the gate within 3 tries to earn the badge.</div>
+                <div><strong style={{ color: TEXT_PRIMARY }}>Attempt Policy.</strong> Maximum 3 attempts per gate. Each failed execution counts toward the limit. Clear the gate within 3 attempts to earn the certification badge.</div>
               </div>
             </div>
           </div>
           <div style={{ padding: '16px 24px', borderTop: `1px solid ${BORDER}`, display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
             <button type="button" onClick={() => setLaunchStep('landing')} style={{ padding: '10px 20px', border: `1px solid ${BORDER}`, borderRadius: 6, backgroundColor: CARD_BG, color: TEXT_PRIMARY, fontSize: 12, fontWeight: 500, cursor: 'pointer' }}>Close</button>
-            <button type="button" onClick={startPreflight} style={{ padding: '10px 20px', border: 'none', borderRadius: 6, backgroundColor: PRIMARY_BLUE, color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Agree & Proceed</button>
+            <button type="button" onClick={startPreflight} style={{ padding: '10px 20px', border: 'none', borderRadius: 6, backgroundColor: PRIMARY_BLUE, color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Accept and Continue</button>
           </div>
         </div>
       </div>
@@ -1152,7 +1152,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                   <div key={n} style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: i <= 1 ? PRIMARY_BLUE : BORDER }} />
                 ))}
               </div>
-              <span style={{ fontSize: 13, fontWeight: 600, color: TEXT_PRIMARY }}>Step 2 of 5 — Validity & Network Pre-Flight</span>
+              <span style={{ fontSize: 13, fontWeight: 600, color: TEXT_PRIMARY }}>Step 2 of 5 — Validity and Network Pre-Flight</span>
             </div>
           </div>
           <div style={{ padding: '24px', overflow: 'auto', flex: 1 }}>
@@ -1243,19 +1243,19 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                 <div key={n} style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: i <= 3 ? PRIMARY_BLUE : BORDER }} />
               ))}
             </div>
-            <span style={{ fontSize: 13, fontWeight: 600, color: TEXT_PRIMARY }}>Step 4 of 5 — Sandbox Provisioning</span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: TEXT_PRIMARY }}>Step 4 of 5 — Workspace Provisioning</span>
           </div>
           <div style={{ textAlign: 'center', marginBottom: 32 }}>
             <div style={{ width: 64, height: 64, borderRadius: '50%', border: `4px solid ${BORDER}`, borderTopColor: PRIMARY_BLUE, animation: 'spin 1s linear infinite', margin: '0 auto 24px' }} />
-            <h3 style={{ fontSize: 18, fontWeight: 600, color: TEXT_PRIMARY, margin: '0 0 8px' }}>Provisioning Your Workspace</h3>
+            <h3 style={{ fontSize: 18, fontWeight: 600, color: TEXT_PRIMARY, margin: '0 0 8px' }}>Initializing Workspace</h3>
             <p style={{ fontSize: 13, color: TEXT_MUTED, margin: 0 }}>Creating isolated CivicFlow AI environment for Day 01...</p>
             <style jsx>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {[
               { name: 'Creating sandbox workspace', icon: Server },
-              { name: 'Getting your workspace ready', icon: Database },
-              { name: 'Loading your workspace', icon: Monitor },
+              { name: 'Preparing workspace environment', icon: Database },
+              { name: 'Loading workspace resources', icon: Monitor },
             ].map((step, i) => (
               <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', borderRadius: 8, backgroundColor: '#f1f5f9', border: `1px solid ${BORDER}` }}>
                 <div style={{ width: 36, height: 36, borderRadius: 8, backgroundColor: CARD_BG, border: `1px solid ${BORDER}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -1311,15 +1311,15 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
             {/* Dirty/Saved Pill */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 10px', backgroundColor: unsavedChanges ? 'rgba(245,158,11,0.15)' : 'rgba(16,185,129,0.15)', border: `1px solid ${unsavedChanges ? AMBER : GREEN}`, borderRadius: 6 }}>
               <span style={{ width: 7, height: 7, borderRadius: '50%', backgroundColor: unsavedChanges ? AMBER : GREEN }} />
-              <span style={{ fontSize: 10, fontWeight: 600, color: unsavedChanges ? AMBER : GREEN }}>{unsavedChanges ? '● UNSAVED' : lastSaved ? `✓ Saved ${lastSaved.toLocaleTimeString()}` : 'Saved'}</span>
+              <span style={{ fontSize: 10, fontWeight: 600, color: unsavedChanges ? AMBER : GREEN }}>{unsavedChanges ? 'Unsaved Changes' : lastSaved ? `Saved ${lastSaved.toLocaleTimeString()}` : 'Saved'}</span>
             </div>
             <div style={{ width: 1, height: 24, backgroundColor: IDE_BORDER }} />
-            <button type="button" onClick={jumpToNextTodo} style={{ padding: '6px 10px', border: `1px solid ${IDE_BORDER}`, borderRadius: 6, backgroundColor: IDE_BG, color: IDE_TEXT_MUTED, fontSize: 10, fontWeight: 500, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }} title="Jump to next TODO"><SkipForward style={{ width: 12, height: 12 }} /> Next TODO</button>
+            <button type="button" onClick={jumpToNextTodo} style={{ padding: '6px 10px', border: `1px solid ${IDE_BORDER}`, borderRadius: 6, backgroundColor: IDE_BG, color: IDE_TEXT_MUTED, fontSize: 10, fontWeight: 500, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }} title="Navigate to Next Task"><SkipForward style={{ width: 12, height: 12 }} /> Next Task</button>
             <button type="button" onClick={() => { setLaunchStep('landing'); exitFullscreen(); }} style={{ padding: 6, color: IDE_TEXT_MUTED, background: 'none', border: 'none', borderRadius: 6, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onMouseEnter={(e) => e.currentTarget.style.color = IDE_TEXT} title="Back to Overview"><ChevronLeft style={{ width: 18, height: 18 }} /></button>
             <div style={{ width: 1, height: 24, backgroundColor: IDE_BORDER }} />
-            <button type="button" onClick={saveFile} disabled={!unsavedChanges} style={{ padding: '6px 10px', border: `1px solid ${unsavedChanges ? BLUE : IDE_BORDER}`, borderRadius: 6, backgroundColor: unsavedChanges ? 'rgba(59,130,246,0.15)' : IDE_BG, color: unsavedChanges ? BLUE : IDE_TEXT_MUTED, fontSize: 10, fontWeight: 500, cursor: unsavedChanges ? 'pointer' : 'not-allowed', display: 'flex', alignItems: 'center', gap: 4, opacity: unsavedChanges ? 1 : 0.6 }}><Save style={{ width: 12, height: 12 }} /> Save Code</button>
-            <button type="button" onClick={runGateFromTerminal} disabled={runningGate} style={{ padding: '6px 12px', border: 'none', borderRadius: 6, backgroundColor: GREEN, color: '#fff', fontSize: 10, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, opacity: runningGate ? 0.6 : 1 }}><Zap style={{ width: 12, height: 12 }} /> Run Test Case</button>
-            <button type="button" style={{ padding: '6px 12px', border: 'none', borderRadius: 6, backgroundColor: BLUE, color: '#fff', fontSize: 10, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}><Flag style={{ width: 12, height: 12 }} /> Submit Project</button>
+            <button type="button" onClick={saveFile} disabled={!unsavedChanges} style={{ padding: '6px 10px', border: `1px solid ${unsavedChanges ? BLUE : IDE_BORDER}`, borderRadius: 6, backgroundColor: unsavedChanges ? 'rgba(59,130,246,0.15)' : IDE_BG, color: unsavedChanges ? BLUE : IDE_TEXT_MUTED, fontSize: 10, fontWeight: 500, cursor: unsavedChanges ? 'pointer' : 'not-allowed', display: 'flex', alignItems: 'center', gap: 4, opacity: unsavedChanges ? 1 : 0.6 }}><Save style={{ width: 12, height: 12 }} /> Save Changes</button>
+            <button type="button" onClick={runGateFromTerminal} disabled={runningGate} style={{ padding: '6px 12px', border: 'none', borderRadius: 6, backgroundColor: GREEN, color: '#fff', fontSize: 10, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, opacity: runningGate ? 0.6 : 1 }}><Zap style={{ width: 12, height: 12 }} /> Execute Gate Check</button>
+            <button type="button" style={{ padding: '6px 12px', border: 'none', borderRadius: 6, backgroundColor: BLUE, color: '#fff', fontSize: 10, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}><Flag style={{ width: 12, height: 12 }} /> Submit for Review</button>
           </div>
         </div>
 
@@ -1368,7 +1368,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                   }}>
                     {file.isEditable ? <FileCode style={{ width: 12, height: 12 }} /> : <FolderOpen style={{ width: 12, height: 12 }} />}
                     <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{file.name}</span>
-                    {file.isReadOnly && <span style={{ fontSize: 7, padding: '1px 5px', borderRadius: 3, backgroundColor: '#374151', color: IDE_TEXT_MUTED, fontWeight: 600 }}>RO</span>}
+                    {file.isReadOnly && <span style={{ fontSize: 7, padding: '1px 5px', borderRadius: 3, backgroundColor: '#374151', color: IDE_TEXT_MUTED, fontWeight: 600 }}>Read-Only</span>}
                   </button>
                 ))}
               </div>
@@ -1377,7 +1377,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
             {/* AI Helper Footer */}
             <div style={{ padding: '10px 12px', borderTop: `1px solid ${IDE_BORDER}` }}>
               <div style={{ fontSize: 9, fontWeight: 600, color: IDE_TEXT_MUTED, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 6 }}>AI Helper</div>
-              <button type="button" onClick={askSocraticHint} style={{ width: '100%', padding: '8px 10px', border: `1px solid ${IDE_BORDER}`, borderRadius: 6, backgroundColor: IDE_BG, color: IDE_TEXT, fontSize: 11, fontWeight: 500, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}><Sparkles style={{ width: 12, height: 12, color: BLUE }} /><span>Ask Socratic AI</span></button>
+              <button type="button" onClick={askSocraticHint} style={{ width: '100%', padding: '8px 10px', border: `1px solid ${IDE_BORDER}`, borderRadius: 6, backgroundColor: IDE_BG, color: IDE_TEXT, fontSize: 11, fontWeight: 500, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}><Sparkles style={{ width: 12, height: 12, color: BLUE }} /><span>Request AI Assistance</span></button>
               <p style={{ margin: '6px 0 0', fontSize: 9, color: IDE_TEXT_MUTED }}>Hints only · No solutions · Cannot bypass gates</p>
             </div>
           </div>
@@ -1515,7 +1515,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <div style={{ width: 140, height: 6, backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 3, overflow: 'hidden' }}><div style={{ height: '100%', width: `${progressPercent}%`, backgroundColor: '#fff', borderRadius: 3, transition: 'width 0.5s ease' }} /></div>
           <span style={{ fontSize: 12, fontWeight: 600, color: '#fff', fontVariantNumeric: 'tabular-nums', fontFamily: 'Inter, system-ui', minWidth: '40px', textAlign: 'right' }}>{progressPercent}%</span>
-          <button type="button" onClick={() => setShowReadmeModal(true)} style={{ padding: '8px 16px', border: '1px solid rgba(255,255,255,0.4)', borderRadius: 6, backgroundColor: 'transparent', color: '#fff', fontSize: 12, fontWeight: 500, cursor: 'pointer', transition: 'all 0.15s ease' }} onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.1)'} onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}>Lab Guide</button>
+          <button type="button" onClick={() => setShowReadmeModal(true)} style={{ padding: '8px 16px', border: '1px solid rgba(255,255,255,0.4)', borderRadius: 6, backgroundColor: 'transparent', color: '#fff', fontSize: 12, fontWeight: 500, cursor: 'pointer', transition: 'all 0.15s ease' }} onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.1)'} onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}>Lab Documentation</button>
         </div>
       </div>
 
