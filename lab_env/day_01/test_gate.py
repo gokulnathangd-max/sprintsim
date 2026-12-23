@@ -1,12 +1,14 @@
-# Day 1 Auto-Check Gate — test_gate.py
-# Run: python test_gate.py
-# Prints plain-English pass/fail messages. Never writes files or bypasses gates.
+#!/usr/bin/env python3
+"""
+DAY 01 — PROJECT INIT Auto-Check Gate
+Run: python test_gate.py
+Prints plain-English PASS/FAIL messages. Never writes files or bypasses gates.
+"""
 
-import json
 import os
 import sys
+import importlib.util
 
-FIXTURES_PATH = os.path.join(os.path.dirname(__file__), "fixtures", "sample_grievances.json")
 STARTER_PATH = os.path.join(os.path.dirname(__file__), "starter.py")
 
 results = []  # list of (passed: bool, message: str)
@@ -23,7 +25,6 @@ def starter_has_real_code():
     with open(STARTER_PATH, "r", encoding="utf-8") as f:
         content = f.read()
 
-    # If the only non-comment lines are 'pass' or empty, the student hasn't coded yet.
     lines = []
     for line in content.splitlines():
         stripped = line.strip()
@@ -38,8 +39,6 @@ def starter_has_real_code():
 
 def load_starter_module():
     """Dynamically import starter.py so we can call its functions."""
-    import importlib.util
-
     spec = importlib.util.spec_from_file_location("day01_starter", STARTER_PATH)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -47,18 +46,18 @@ def load_starter_module():
 
 
 def main():
-    print("=== Day 1 Auto-Check Gate ===\n")
+    print("=== DAY 01 PROJECT INIT — Auto-Check Gate ===\n")
 
-    # Gate 1: Has the student replaced the TODO stubs?
+    # Gate 0: Has the student replaced the TODO stubs?
     check(
         starter_has_real_code(),
-        "starter.py contains real code (not just TODO placeholders).",
+        "starter.py contains real code (not just TODO placeholders)."
     )
     if not starter_has_real_code():
-        print("\nReplace the # TODO lines in starter.py with real code, then run this gate again.")
+        print("\nReplace the TODO lines in starter.py with real code, then run this gate again.")
         sys.exit(1)
 
-    # Gate 2: Can we import the module without crashing?
+    # Gate 1: Can we import the module without crashing?
     try:
         mod = load_starter_module()
         check(True, "starter.py imports without errors.")
@@ -67,74 +66,102 @@ def main():
         print("\nFix the import error in starter.py, then run this gate again.")
         sys.exit(1)
 
-    # Gate 3: Does validate_grievance exist and behave correctly?
-    if not hasattr(mod, "validate_grievance"):
-        check(False, "validate_grievance function is missing from starter.py.")
-    else:
-        fn = mod.validate_grievance
+    # Gate 2: Does init_project_spec exist and return a dict?
+    if not hasattr(mod, "init_project_spec"):
+        check(False, "init_project_spec function is missing from starter.py.")
+        print("\n=== Gate Result: 0/6 checks passed ===")
+        print("NOT CLEARED — Fix the FAILED checks above, then run this gate again.")
+        sys.exit(1)
 
-        # Test 1: valid grievance
-        try:
-            r = fn("Pothole on Main Street", "HIGH", 3)
-            check(
-                isinstance(r, dict) and r.get("valid") is True,
-                "Valid grievance (text + HIGH severity + ward 3) is accepted.",
-            )
-        except Exception as exc:
-            check(False, f"Valid grievance test crashed: {exc}")
+    try:
+        spec = mod.init_project_spec()
+        check(isinstance(spec, dict), "init_project_spec() returns a dictionary.")
+    except Exception as exc:
+        check(False, f"init_project_spec() crashed: {exc}")
+        print("\n=== Gate Result: 0/6 checks passed ===")
+        print("NOT CLEARED — Fix the FAILED checks above, then run this gate again.")
+        sys.exit(1)
 
-        # Test 2: empty text
-        try:
-            r = fn("", "LOW", 1)
-            check(
-                isinstance(r, dict) and r.get("valid") is False and "empty" in r.get("message", "").lower(),
-                "Empty grievance text is rejected with a clear message.",
-            )
-        except Exception as exc:
-            check(False, f"Empty text test crashed: {exc}")
+    # Now run the 6 specific validation checks
+    if not isinstance(spec, dict):
+        print("\n=== Gate Result: 0/6 checks passed ===")
+        print("NOT CLEARED — Fix the FAILED checks above, then run this gate again.")
+        sys.exit(1)
 
-        # Test 3: invalid severity
-        try:
-            r = fn("Streetlight flickering", "URGENT", 2)
-            check(
-                isinstance(r, dict) and r.get("valid") is False and "severity" in r.get("message", "").lower(),
-                "Invalid severity (URGENT) is rejected with a clear message.",
-            )
-        except Exception as exc:
-            check(False, f"Invalid severity test crashed: {exc}")
+    # Check 1: Required dict keys
+    required_keys = {"name", "version", "folders", "read_only"}
+    missing_keys = required_keys - set(spec.keys())
+    check(
+        len(missing_keys) == 0,
+        f"Required keys present: {', '.join(sorted(required_keys))}"
+        + (f" (missing: {', '.join(sorted(missing_keys))})" if missing_keys else "")
+    )
 
-        # Test 4: zero ward_id
-        try:
-            r = fn("Trash not collected", "MEDIUM", 0)
-            check(
-                isinstance(r, dict) and r.get("valid") is False and "ward" in r.get("message", "").lower(),
-                "Ward ID 0 is rejected with a clear message.",
-            )
-        except Exception as exc:
-            check(False, f"Zero ward_id test crashed: {exc}")
+    # Check 2: Slug format on name
+    name = spec.get("name", "")
+    is_valid_slug = (
+        isinstance(name, str)
+        and len(name) >= 3
+        and name.islower()
+        and all(c.islower() or c == "-" or c.isdigit() for c in name)
+        and " " not in name
+        and not name.startswith("-")
+        and not name.endswith("-")
+    )
+    check(
+        is_valid_slug,
+        f'Project name is a valid slug: "{name}" (lowercase, hyphens only, no spaces, >= 3 chars)'
+    )
 
-        # Test 5: negative ward_id
-        try:
-            r = fn("Graffiti on park wall", "LOW", -1)
-            check(
-                isinstance(r, dict) and r.get("valid") is False and "ward" in r.get("message", "").lower(),
-                "Negative ward ID is rejected with a clear message.",
-            )
-        except Exception as exc:
-            check(False, f"Negative ward_id test crashed: {exc}")
+    # Check 3: Version exactly "0.1.0"
+    version = spec.get("version", "")
+    check(
+        version == "0.1.0",
+        f'Version is exactly "0.1.0" (got: "{version}")'
+    )
 
-    # Gate 4: Does load_fixtures exist and return the fixture list?
-    if not hasattr(mod, "load_fixtures"):
-        check(False, "load_fixtures function is missing from starter.py.")
-    else:
-        try:
-            fixtures = mod.load_fixtures()
-            check(
-                isinstance(fixtures, list) and len(fixtures) == 5,
-                "load_fixtures() returns the 5 sample grievances from fixtures/.",
-            )
-        except Exception as exc:
-            check(False, f"load_fixtures() crashed: {exc}")
+    # Check 4: Folders contains src, data, tests
+    folders = spec.get("folders", [])
+    required_folders = {"src", "data", "tests"}
+    has_required_folders = (
+        isinstance(folders, list)
+        and required_folders.issubset(set(folders))
+        and all(isinstance(f, str) and f.islower() and " " not in f for f in folders)
+    )
+    missing_folders = required_folders - set(folders) if isinstance(folders, list) else required_folders
+    check(
+        has_required_folders,
+        f'Folders include required: {", ".join(sorted(required_folders))}'
+        + (f" (missing: {', '.join(sorted(missing_folders))})" if missing_folders else "")
+    )
+
+    # Check 5: Read-only includes README.md and sample_grievances.csv
+    read_only = spec.get("read_only", [])
+    required_readonly = {"README.md", "sample_grievances.csv"}
+    has_required_readonly = (
+        isinstance(read_only, list)
+        and required_readonly.issubset(set(read_only))
+    )
+    missing_readonly = required_readonly - set(read_only) if isinstance(read_only, list) else required_readonly
+    check(
+        has_required_readonly,
+        f'Read-only files include required: {", ".join(sorted(required_readonly))}'
+        + (f" (missing: {', '.join(sorted(missing_readonly))})" if missing_readonly else "")
+    )
+
+    # Check 6: No forbidden names
+    forbidden = {"passwords.txt", "temp.tmp", ".env"}
+    all_names = set()
+    if isinstance(folders, list):
+        all_names.update(folders)
+    if isinstance(read_only, list):
+        all_names.update(read_only)
+    found_forbidden = forbidden & all_names
+    check(
+        len(found_forbidden) == 0,
+        f'No forbidden names in folders or read_only'
+        + (f" (found: {', '.join(sorted(found_forbidden))})" if found_forbidden else "")
+    )
 
     # Summary
     passed = sum(1 for ok, _ in results if ok)
@@ -142,7 +169,7 @@ def main():
     print(f"\n=== Gate Result: {passed}/{total} checks passed ===")
 
     if passed == total:
-        print("CLEARED — You may move to the next module.")
+        print("CLEARED — Day 01 Project Init complete. You may proceed.")
         sys.exit(0)
     else:
         print("NOT CLEARED — Fix the FAILED checks above, then run this gate again.")

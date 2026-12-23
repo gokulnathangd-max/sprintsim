@@ -1,5 +1,37 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { AlertTriangle, CheckCircle2, Code2, HelpCircle, Lightbulb, Play, RefreshCw, Sparkles, Terminal, X, FolderOpen, FileCode, ChevronRight, ChevronDown, Maximize2, Minimize2, Copy, Save, Zap } from 'lucide-react';
+import {
+  AlertTriangle,
+  Award,
+  BookOpen,
+  Calendar,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  ChevronLeft,
+  Code2,
+  Copy,
+  ExternalLink,
+  FolderOpen,
+  Hash,
+  HelpCircle,
+  Loader2,
+  Maximize2,
+  Minimize2,
+  Play,
+  Save,
+  Search,
+  Settings,
+  Sparkles,
+  Terminal,
+  TrendingUp,
+  X,
+  Zap,
+  Clock,
+  Target,
+  Flag,
+  BadgeCheck,
+  Users,
+} from 'lucide-react';
 import { api } from '../api';
 import type { LabProgressEntry, User } from '../types';
 
@@ -17,19 +49,6 @@ const MODULE_LABELS: Record<string, string> = {
   auto_check_gate: 'Auto-Check Gate',
   quick_review: 'Quick Review',
 };
-const MODULE_ICONS: Record<string, React.ReactNode> = {
-  concept_block: <Lightbulb className="w-3.5 h-3.5" />,
-  guided_stub: <Code2 className="w-3.5 h-3.5" />,
-  auto_check_gate: <Terminal className="w-3.5 h-3.5" />,
-  quick_review: <HelpCircle className="w-3.5 h-3.5" />,
-};
-
-const MODULE_DESCRIPTIONS: Record<string, string> = {
-  concept_block: 'Read the zero-jargon analogy. Understand the mental model before coding.',
-  guided_stub: 'Open starter.py. Replace every # TODO with real code. Save the file.',
-  auto_check_gate: 'Run the gate. Read plain-English pass/fail. Fix failures, re-run.',
-  quick_review: 'Confirm you understand why it works. Mark complete to unlock next module.',
-};
 
 interface LabFile {
   name: string;
@@ -37,15 +56,30 @@ interface LabFile {
   content: string;
   isEditable: boolean;
   language: string;
+  isReadOnly: boolean;
 }
 
 interface TerminalLine {
-  type: 'command' | 'output' | 'error' | 'system';
+  type: 'command' | 'output' | 'error' | 'system' | 'success';
   text: string;
 }
 
+const DAY1_LAB = {
+  id: 'day_01',
+  title: 'DAY_01_PROJECT_INIT',
+  description: 'Implement init_project_spec() to define the project scaffold specification.',
+  duration: 30,
+  marks: 20,
+  tasks: 1,
+  startDate: '2026-01-15',
+  endDate: '2026-01-22',
+  badge: 'Project Initializer',
+  unlocked: true,
+  taskName: 'Project Init (init_project_spec)',
+};
+
 export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQuestion }: VirtualLabViewProps) {
-  const [dayNumber, setDayNumber] = useState(activeWaveNumber);
+  const [view, setView] = useState<'landing' | 'workspace'>('landing');
   const [labContent, setLabContent] = useState<{
     readme: string;
     starterCode: string;
@@ -56,9 +90,8 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
   const [loading, setLoading] = useState(true);
   const [runningGate, setRunningGate] = useState(false);
   const [gateResult, setGateResult] = useState<{ passed: boolean; output: string; score: number } | null>(null);
-  const [activeModule, setActiveModule] = useState<'concept_block' | 'guided_stub' | 'auto_check_gate' | 'quick_review'>('concept_block');
   
-  // Virtual Lab Environment State
+  // Workspace state
   const [labFiles, setLabFiles] = useState<LabFile[]>([]);
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [fileContent, setFileContent] = useState('');
@@ -67,32 +100,43 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
   const [terminalHistory, setTerminalHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [isTerminalFocused, setIsTerminalFocused] = useState(false);
-  const [terminalHeight, setTerminalHeight] = useState(200);
   const [showFileExplorer, setShowFileExplorer] = useState(true);
   const [editorHeight, setEditorHeight] = useState(400);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [showReadmeModal, setShowReadmeModal] = useState(false);
   const terminalRef = useRef<HTMLDivElement>(null);
   const terminalInputRef = useRef<HTMLInputElement>(null);
 
   async function loadLabContent() {
     setLoading(true);
     try {
-      const res = await api.rooms.getLabContent(roomId, dayNumber);
+      const res = await api.rooms.getLabContent(roomId, 1);
       setLabContent(res);
       
-      // Build virtual file system
       const files: LabFile[] = [
         {
           name: 'README.md',
           path: '/README.md',
           content: res.readme,
           isEditable: false,
+          isReadOnly: true,
           language: 'markdown',
+        },
+        {
+          name: 'sample_grievances.csv',
+          path: '/sample_grievances.csv',
+          content: res.fixtures['sample_grievances.csv'] || '',
+          isEditable: false,
+          isReadOnly: true,
+          language: 'csv',
         },
         {
           name: 'starter.py',
           path: '/starter.py',
           content: res.starterCode,
           isEditable: true,
+          isReadOnly: false,
           language: 'python',
         },
         {
@@ -100,35 +144,24 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
           path: '/test_gate.py',
           content: res.testGateOutput || '# Auto-check gate script (read-only)',
           isEditable: false,
+          isReadOnly: true,
           language: 'python',
         },
       ];
-      
-      // Add fixture files
-      Object.entries(res.fixtures).forEach(([name, content]) => {
-        files.push({
-          name,
-          path: `/fixtures/${name}`,
-          content,
-          isEditable: false,
-          language: name.endsWith('.json') ? 'json' : 'text',
-        });
-      });
       
       setLabFiles(files);
       setActiveFile('/starter.py');
       setFileContent(res.starterCode);
       
-      // Initialize terminal with welcome message
       setTerminalLines([
-        { type: 'system', text: `╔══════════════════════════════════════════════════════════════╗` },
-        { type: 'system', text: `║         SprintSim Virtual Lab — Day ${dayNumber} Environment         ║` },
-        { type: 'system', text: `╠══════════════════════════════════════════════════════════════╣` },
-        { type: 'system', text: `║  Welcome to your isolated lab environment.                    ║` },
-        { type: 'system', text: `║  Type 'help' for available commands.                          ║` },
-        { type: 'system', text: `╚══════════════════════════════════════════════════════════════╝` },
+        { type: 'system', text: '╔══════════════════════════════════════════════════════════════╗' },
+        { type: 'system', text: '║       INTERNSHIP SYNOVERS 2026 — Virtual Lab Terminal        ║' },
+        { type: 'system', text: '╠══════════════════════════════════════════════════════════════╣' },
+        { type: 'system', text: '║  Day 01: Project Init                                        ║' },
+        { type: 'system', text: '║  Type "help" for commands. "run" executes the gate check.    ║' },
+        { type: 'system', text: '╚══════════════════════════════════════════════════════════════╝' },
         { type: 'system', text: '' },
-        { type: 'system', text: `$ ` },
+        { type: 'system', text: '$ ' },
       ]);
     } catch (err) {
       console.error('Failed to load lab content:', err);
@@ -151,26 +184,10 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
   useEffect(() => {
     loadLabContent();
     loadProgress();
-  }, [roomId, dayNumber]);
+  }, [roomId]);
 
   function getModuleStatus(moduleKey: string): 'LOCKED' | 'IN_PROGRESS' | 'CLEARED' {
     return progress[moduleKey]?.status ?? 'LOCKED';
-  }
-
-  function canAccessModule(moduleKey: string): boolean {
-    const idx = MODULE_KEYS.indexOf(moduleKey as any);
-    if (idx === 0) return true;
-    const prevKey = MODULE_KEYS[idx - 1];
-    return getModuleStatus(prevKey) === 'CLEARED';
-  }
-
-  async function startModule(moduleKey: string) {
-    if (!canAccessModule(moduleKey)) return;
-    setActiveModule(moduleKey as any);
-    if (getModuleStatus(moduleKey) === 'LOCKED') {
-      await api.rooms.updateLabProgress(roomId, dayNumber, moduleKey, { status: 'IN_PROGRESS', attempts: 1 });
-      loadProgress();
-    }
   }
 
   function addTerminalLine(line: TerminalLine) {
@@ -179,13 +196,13 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
 
   function clearTerminal() {
     setTerminalLines([
-      { type: 'system', text: `╔══════════════════════════════════════════════════════════════╗` },
-      { type: 'system', text: `║         SprintSim Virtual Lab — Day ${dayNumber} Environment         ║` },
-      { type: 'system', text: `╠══════════════════════════════════════════════════════════════╣` },
-      { type: 'system', text: `║  Terminal cleared. Type 'help' for commands.                  ║` },
-      { type: 'system', text: `╚══════════════════════════════════════════════════════════════╝` },
+      { type: 'system', text: '╔══════════════════════════════════════════════════════════════╗' },
+      { type: 'system', text: '║       INTERNSHIP SYNOVERS 2026 — Virtual Lab Terminal        ║' },
+      { type: 'system', text: '╠══════════════════════════════════════════════════════════════╣' },
+      { type: 'system', text: '║  Terminal cleared. Type "help" for commands.                 ║' },
+      { type: 'system', text: '╚══════════════════════════════════════════════════════════════╝' },
       { type: 'system', text: '' },
-      { type: 'system', text: `$ ` },
+      { type: 'system', text: '$ ' },
     ]);
   }
 
@@ -205,26 +222,19 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
       case 'help':
         addTerminalLine({ type: 'output', text: `Available commands:` });
         addTerminalLine({ type: 'output', text: `  help              - Show this help` });
-        addTerminalLine({ type: 'output', text: `  ls [path]         - List files (default: /)` });
+        addTerminalLine({ type: 'output', text: `  ls                - List lab files` });
         addTerminalLine({ type: 'output', text: `  cat <file>        - View file contents` });
         addTerminalLine({ type: 'output', text: `  run               - Run the auto-check gate (test_gate.py)` });
-        addTerminalLine({ type: 'output', text: `  python <file>     - Run a Python file` });
         addTerminalLine({ type: 'output', text: `  clear             - Clear terminal` });
         addTerminalLine({ type: 'output', text: `  status            - Show module progress` });
-        addTerminalLine({ type: 'output', text: `  hint              - Get Socratic AI hint for current module` });
-        addTerminalLine({ type: 'output', text: `  next              - Advance to next module (if cleared)` });
+        addTerminalLine({ type: 'output', text: `  hint              - Get Socratic AI hint` });
         break;
         
       case 'ls':
-        const targetPath = args[0] || '/';
-        const filesInPath = labFiles.filter(f => {
-          if (targetPath === '/') return !f.path.includes('/fixtures/');
-          return f.path.startsWith(targetPath.replace(/\/$/, '') + '/');
-        });
-        addTerminalLine({ type: 'output', text: filesInPath.map(f => {
+        addTerminalLine({ type: 'output', text: labFiles.map(f => {
           const icon = f.isEditable ? '📝' : '📄';
-          const size = `${f.content.length} bytes`;
-          return `  ${icon} ${f.name.padEnd(20)} ${size}`;
+          const ro = f.isReadOnly ? ' [RO]' : '';
+          return `  ${icon} ${f.name.padEnd(25)} ${ro}`;
         }).join('\n') });
         break;
         
@@ -244,16 +254,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
         break;
         
       case 'run':
-        await runAutoCheckGateFromTerminal();
-        break;
-        
-      case 'python':
-        if (!args[0]) {
-          addTerminalLine({ type: 'error', text: `Usage: python <file>` });
-          break;
-        }
-        addTerminalLine({ type: 'output', text: `[Simulated] Running python ${args[0]}...` });
-        addTerminalLine({ type: 'output', text: `Use 'run' command to execute the auto-check gate against your starter.py` });
+        await runGateFromTerminal();
         break;
         
       case 'clear':
@@ -262,27 +263,14 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
         
       case 'status':
         addTerminalLine({ type: 'output', text: `Module Status:` });
-        MODULE_KEYS.forEach((key, i) => {
-          const status = getModuleStatus(key);
-          const icon = status === 'CLEARED' ? '✓' : status === 'IN_PROGRESS' ? '▶' : '○';
-          const label = MODULE_LABELS[key];
-          addTerminalLine({ type: 'output', text: `  ${icon} ${i + 1}. ${label} — ${status}` });
-        });
+        const status = getModuleStatus('auto_check_gate');
+        const icon = status === 'CLEARED' ? '✓' : status === 'IN_PROGRESS' ? '▶' : '○';
+        addTerminalLine({ type: 'output', text: `  ${icon} Auto-Check Gate — ${status}` });
         break;
         
       case 'hint':
         askSocraticHint();
         addTerminalLine({ type: 'system', text: `💡 Socratic AI hint requested. Check the AI Assistant panel.` });
-        break;
-        
-      case 'next':
-        const currentIdx = MODULE_KEYS.indexOf(activeModule);
-        if (currentIdx < MODULE_KEYS.length - 1 && getModuleStatus(activeModule) === 'CLEARED') {
-          startModule(MODULE_KEYS[currentIdx + 1]);
-          addTerminalLine({ type: 'system', text: `➡️  Advanced to ${MODULE_LABELS[MODULE_KEYS[currentIdx + 1]]}` });
-        } else {
-          addTerminalLine({ type: 'error', text: `Cannot advance. Complete current module first.` });
-        }
         break;
         
       default:
@@ -292,15 +280,12 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
     addTerminalLine({ type: 'system', text: `$ ` });
     setTerminalInput('');
     
-    // Scroll to bottom
     setTimeout(() => {
-      if (terminalRef.current) {
-        terminalRef.current.scrollTop = terminalRef.current.scrollHeight;
-      }
+      terminalRef.current?.scrollTop = terminalRef.current?.scrollHeight || 0;
     }, 0);
   }
 
-  async function runAutoCheckGateFromTerminal() {
+  async function runGateFromTerminal() {
     if (!labContent || runningGate) return;
     setRunningGate(true);
     setGateResult(null);
@@ -310,37 +295,36 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
     addTerminalLine({ type: 'system', text: '' });
     
     try {
-      const res = await api.rooms.runLabGate(roomId, dayNumber, fileContent);
+      const res = await api.rooms.runLabGate(roomId, 1, fileContent);
       setGateResult({ passed: res.passed, output: res.output, score: res.score });
       
-      // Stream output line by line for effect
       const lines = res.output.split('\n');
       for (const line of lines) {
         if (line.trim()) {
-          const type = line.includes('FAIL') ? 'error' : line.includes('PASS') || line.includes('CLEARED') ? 'output' : 'output';
+          const type = line.includes('FAIL') ? 'error' : line.includes('PASS') || line.includes('CLEARED') ? 'success' : 'output';
           addTerminalLine({ type, text: `   ${line}` });
-          await new Promise(r => setTimeout(r, 50)); // Simulate streaming
+          await new Promise(r => setTimeout(r, 50));
         }
       }
       
       if (res.passed) {
-        addTerminalLine({ type: 'output', text: '' });
-        addTerminalLine({ type: 'output', text: `✅ GATE CLEARED — Score: ${res.score}%` });
-        addTerminalLine({ type: 'system', text: `   You may now proceed to Quick Review module.` });
+        addTerminalLine({ type: 'success', text: '' });
+        addTerminalLine({ type: 'success', text: `✅ GATE CLEARED — Score: ${res.score}%` });
+        addTerminalLine({ type: 'system', text: `   Day 01 Project Init complete!` });
         
-        await api.rooms.updateLabProgress(roomId, dayNumber, 'auto_check_gate', { 
+        await api.rooms.updateLabProgress(roomId, 1, 'auto_check_gate', { 
           status: 'CLEARED', 
           bestScore: res.score, 
           clearedAt: new Date().toISOString() 
         });
-        await api.rooms.updateLabProgress(roomId, dayNumber, 'quick_review', { status: 'IN_PROGRESS' });
+        await api.rooms.updateLabProgress(roomId, 1, 'quick_review', { status: 'IN_PROGRESS' });
         loadProgress();
       } else {
         addTerminalLine({ type: 'error', text: '' });
         addTerminalLine({ type: 'error', text: `❌ GATE NOT CLEARED — Score: ${res.score}%` });
         addTerminalLine({ type: 'system', text: `   Fix the failures above, edit starter.py, then run 'run' again.` });
         
-        await api.rooms.updateLabProgress(roomId, dayNumber, 'auto_check_gate', { 
+        await api.rooms.updateLabProgress(roomId, 1, 'auto_check_gate', { 
           status: 'IN_PROGRESS', 
           attempts: (progress.auto_check_gate?.attempts ?? 0) + 1, 
           bestScore: Math.max(progress.auto_check_gate?.bestScore ?? 0, res.score) 
@@ -357,14 +341,6 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
     }
   }
 
-  async function completeQuickReview() {
-    await api.rooms.updateLabProgress(roomId, dayNumber, 'quick_review', { status: 'CLEARED', clearedAt: new Date().toISOString() });
-    loadProgress();
-    if (dayNumber < 15) {
-      setDayNumber(d => d + 1);
-    }
-  }
-
   function handleFileContentChange(e: FormEvent<HTMLTextAreaElement>) {
     const newContent = e.currentTarget.value;
     setFileContent(newContent);
@@ -373,13 +349,14 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
 
   function askSocraticHint() {
     if (!onOpenAiWithQuestion) return;
-    const moduleHints: Record<string, string> = {
-      concept_block: `Explain the kitchen metaphor for Frontend/Backend/Data in simple terms. Why does the order ticket (API) matter?`,
-      guided_stub: `I'm stuck on the validate_grievance function in starter.py. What should I check first for empty text? For invalid severity? For ward_id? Give me a hint, not the answer.`,
-      auto_check_gate: `The auto-check gate failed. How do I read the plain-English output to know what to fix? What does a typical FAIL message look like?`,
-      quick_review: `How do I know I really understand this? What questions should I ask myself before marking Quick Review complete?`,
-    };
-    onOpenAiWithQuestion(moduleHints[activeModule] || 'Give me a Socratic hint for this module.');
+    onOpenAiWithQuestion(
+      `I'm working on DAY_01_PROJECT_INIT. The init_project_spec() function needs to return a dict with:
+      - name: lowercase, hyphens only, >= 3 chars (e.g., "civicflow-lab")
+      - version: exactly "0.1.0"
+      - folders: must include "src", "data", "tests"
+      - read_only: must include "README.md" and "sample_grievances.csv"
+      What should I check first? Give me a hint, not the answer.`
+    );
   }
 
   function handleTerminalKeyDown(e: KeyboardEvent<HTMLInputElement>) {
@@ -404,8 +381,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
       }
     } else if (e.key === 'Tab') {
       e.preventDefault();
-      // Simple tab completion for commands
-      const commands = ['help', 'ls', 'cat', 'run', 'python', 'clear', 'status', 'hint', 'next'];
+      const commands = ['help', 'ls', 'cat', 'run', 'clear', 'status', 'hint'];
       const matches = commands.filter(c => c.startsWith(terminalInput.toLowerCase()));
       if (matches.length === 1) {
         setTerminalInput(matches[0]);
@@ -414,15 +390,6 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
         addTerminalLine({ type: 'system', text: `$ ${terminalInput}` });
       }
     }
-  }
-
-  function handleTerminalBlur() {
-    setIsTerminalFocused(false);
-  }
-
-  function handleTerminalFocus() {
-    setIsTerminalFocused(true);
-    terminalInputRef.current?.focus();
   }
 
   function saveFile() {
@@ -434,13 +401,22 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
     }
   }
 
+  function goToWorkspace() {
+    setView('workspace');
+    setTimeout(() => terminalInputRef.current?.focus(), 100);
+  }
+
+  function goToLanding() {
+    setView('landing');
+  }
+
   if (loading) {
     return (
       <div className="h-full bg-surface border border-hairline rounded-xl flex items-center justify-center">
         <div className="text-center p-8">
-          <div className="w-8 h-8 border-4 border-[#2563EB] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-sm font-medium text-ink">Loading Virtual Lab Day {dayNumber}...</p>
-          <p className="text-xs text-ink-muted mt-1">Initializing isolated environment</p>
+          <Loader2 className="w-8 h-8 border-4 border-[#2563EB] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <p className="text-sm font-medium text-ink">Loading INTERNSHIP SYNOVERS Virtual Lab...</p>
+          <p className="text-xs text-ink-muted mt-1">Initializing Day 01 environment</p>
         </div>
       </div>
     );
@@ -449,32 +425,285 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
   if (!labContent) {
     return (
       <div className="h-full bg-surface border border-hairline rounded-xl flex flex-col items-center justify-center p-8 text-center">
-        <div className="w-16 h-16 rounded-full bg-[#FEF2F2] flex items-center justify-center mb-4">
-          <AlertTriangle className="w-8 h-8 text-[#B91C1C]" />
-        </div>
+        <AlertTriangle className="w-16 h-16 text-[#F85149]/50 mb-4" />
         <p className="text-sm font-medium text-ink">Lab Environment Not Available</p>
         <p className="text-xs text-ink-muted mt-1 max-w-xs">
-          Day {dayNumber} lab files not found. Contact your mentor to set up the virtual lab environment.
+          Day 01 lab files not found. Contact your mentor to set up the virtual lab.
         </p>
       </div>
     );
   }
 
-  const currentStatus = getModuleStatus(activeModule);
-  const isModuleCleared = currentStatus === 'CLEARED';
-  const isModuleActive = currentStatus === 'IN_PROGRESS';
+  // Calculate progress for landing page
+  const gateStatus = getModuleStatus('auto_check_gate');
+  const isCleared = gateStatus === 'CLEARED';
+  const isInProgress = gateStatus === 'IN_PROGRESS';
+  const progressPercent = isCleared ? 100 : isInProgress ? 50 : 0;
+  const attempts = progress.auto_check_gate?.attempts ?? 0;
+  const labsCompleted = isCleared ? 1 : 0;
 
+  // LANDING PAGE
+  if (view === 'landing') {
+    return (
+      <div className="h-full bg-surface border border-hairline rounded-xl flex flex-col overflow-hidden">
+        {/* Top Banner */}
+        <div className="px-5 py-4 bg-[#0D1117] border-b border-hairline flex flex-col gap-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-lg bg-[#2563EB]/10 flex items-center justify-center">
+                <Terminal className="w-5 h-5 text-[#2563EB]" />
+              </div>
+              <div>
+                <h1 className="text-lg font-semibold text-white tracking-wider">INTERNSHIP_SYNOVERS_2026_VIRTUAL_LAB</h1>
+                <p className="text-xs text-[#8B949E]">28 Interns · Individual Track · No Peer Queues</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowReadmeModal(true)}
+              className="px-4 py-2 rounded-lg border border-[#30363D] bg-[#161B22] hover:bg-[#21262D] text-xs font-medium text-white transition-colors flex items-center gap-2"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              Lab Guide
+            </button>
+          </div>
+
+          {/* Overall Progress Bar */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-[#8B949E]">Overall Progress — Day 01</span>
+              <span className="font-mono font-semibold text-white">{progressPercent}% / 100%</span>
+            </div>
+            <div className="h-2 bg-[#21262D] rounded-full overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-[#2563EB] to-[#3B82F6] rounded-full transition-all duration-500"
+                style={{ width: `${progressPercent}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Stats Strip */}
+          <div className="grid grid-cols-5 gap-3 pt-2">
+            <StatCard icon={Calendar} label="Start Date" value="2026-01-15" />
+            <StatCard icon={Calendar} label="End Date" value="2026-01-22" />
+            <StatCard icon={BadgeCheck} label="Badges" value={isCleared ? "1" : "0"} highlight={isCleared} />
+            <StatCard icon={TrendingUp} label="Attempts" value={attempts.toString()} />
+            <StatCard icon={Flag} label="Labs Completed" value={`${labsCompleted} / 1`} />
+          </div>
+        </div>
+
+        {/* Main Content Area */}
+        <div className="flex-1 flex overflow-hidden">
+          {/* Left Sidebar */}
+          <aside className={`w-72 border-r border-hairline bg-surface flex flex-col transition-all ${sidebarCollapsed ? 'w-16' : ''}`}>
+            {/* Search */}
+            <div className="px-3 py-3 border-b border-hairline">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-muted" />
+                <input
+                  type="text"
+                  placeholder={sidebarCollapsed ? '' : 'Search labs...'}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full px-9 py-2 rounded-lg bg-inset border border-hairline text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
+                />
+              </div>
+            </div>
+
+            {/* Daily Labs Group */}
+            <div className="flex-1 overflow-y-auto p-3">
+              <div className="mb-4">
+                <div className="flex items-center justify-between mb-3">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Daily Labs</span>
+                  <button
+                    type="button"
+                    onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+                    className="p-1 rounded text-ink-muted hover:text-ink"
+                  >
+                    {sidebarCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                  </button>
+                </div>
+                
+                {/* Circular Progress Ring */}
+                <div className="flex flex-col items-center gap-3">
+                  <div className="relative w-24 h-24">
+                    <svg className="w-full h-full transform -rotate-90">
+                      <circle
+                        cx="48"
+                        cy="48"
+                        r="40"
+                        fill="none"
+                        stroke="#374151"
+                        strokeWidth="6"
+                      />
+                      <circle
+                        cx="48"
+                        cy="48"
+                        r="40"
+                        fill="none"
+                        stroke={isCleared ? "#047857" : isInProgress ? "#1D4ED8" : "#6B7280"}
+                        strokeWidth="6"
+                        strokeDasharray={251.2}
+                        strokeDashoffset={251.2 * (1 - progressPercent / 100)}
+                        strokeLinecap="round"
+                        className="transition-all duration-500"
+                      />
+                    </svg>
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <span className="font-mono font-bold text-lg text-ink">{progressPercent}%</span>
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-medium text-ink-muted uppercase tracking-wider">Day 01</span>
+                </div>
+              </div>
+
+              {/* Module List - Only Day 01 */}
+              <div className="space-y-2">
+                <LabModuleCard
+                  lab={DAY1_LAB}
+                  status={gateStatus}
+                  isActive={true}
+                  onClick={() => {}}
+                  collapsed={sidebarCollapsed}
+                />
+                
+                {/* Placeholder for future days */}
+                <div className="mt-4 pt-4 border-t border-hairline">
+                  <p className="text-[10px] text-ink-muted text-center">
+                    Days 2–13 unlock incrementally
+                  </p>
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          {/* Right Main Panel */}
+          <div className="flex-1 flex flex-col overflow-hidden">
+            <div className="p-5 space-y-4">
+              {/* Title Bar */}
+              <div className="flex items-start justify-between">
+                <div>
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted mb-1 block">
+                    Module 1 of 1
+                  </span>
+                  <h2 className="text-2xl font-bold text-ink">{DAY1_LAB.title}</h2>
+                  <p className="text-sm text-ink-secondary mt-1">{DAY1_LAB.description}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <BadgeCheck className="w-5 h-5 text-[#047857]" />
+                  <span className="px-2.5 py-1 rounded-lg bg-[#ECFDF5] text-[#047857] text-[10px] font-semibold">
+                    Unlocked
+                  </span>
+                </div>
+              </div>
+
+              {/* Controls */}
+              <div className="flex items-center gap-3 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setShowReadmeModal(true)}
+                  className="px-4 py-2 rounded-lg border border-hairline bg-surface hover:bg-inset text-sm font-medium text-ink transition-colors flex items-center gap-2"
+                >
+                  <BookOpen className="w-4 h-4" />
+                  View Instructions
+                </button>
+                <button
+                  type="button"
+                  onClick={goToWorkspace}
+                  className="px-5 py-2.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold flex items-center gap-2 shadow-sm"
+                >
+                  <Play className="w-4 h-4" />
+                  Start Lab
+                </button>
+              </div>
+
+              {/* Meta Bar */}
+              <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-hairline">
+                <TabButton active>Overview</TabButton>
+                <TabButton>Submission</TabButton>
+                <TabButton>Discussion</TabButton>
+                <span className="ml-auto flex items-center gap-2 text-xs text-ink-muted">
+                  <span className="px-2 py-0.5 rounded bg-[#ECFDF5] text-[#047857] font-medium">Unlocked</span>
+                  <span className="flex items-center gap-1">
+                    <TrendingUp className="w-3 h-3" />
+                    Attempts: {attempts}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Clock className="w-3 h-3" />
+                    Deadline: {DAY1_LAB.endDate}
+                  </span>
+                </span>
+              </div>
+
+              {/* Summary Table */}
+              <div className="rounded-xl border border-hairline overflow-hidden">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-inset border-b border-hairline">
+                      <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase tracking-wider text-ink-muted">SNo</th>
+                      <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Name</th>
+                      <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Tasks</th>
+                      <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Duration (Min)</th>
+                      <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Marks</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr className="border-b border-hairline hover:bg-inset">
+                      <td className="px-4 py-3 text-ink font-mono">1</td>
+                      <td className="px-4 py-3 text-ink font-medium">{DAY1_LAB.taskName}</td>
+                      <td className="px-4 py-3 text-ink-secondary font-mono">{DAY1_LAB.tasks}</td>
+                      <td className="px-4 py-3 text-ink-secondary font-mono">{DAY1_LAB.duration}</td>
+                      <td className="px-4 py-3 text-ink font-semibold">{DAY1_LAB.marks}</td>
+                    </tr>
+                    <tr className="bg-inset/50">
+                      <td className="px-4 py-3 text-ink-muted" colSpan={2}>Total</td>
+                      <td className="px-4 py-3 text-ink font-mono font-semibold">{DAY1_LAB.tasks}</td>
+                      <td className="px-4 py-3 text-ink font-mono font-semibold">{DAY1_LAB.duration}</td>
+                      <td className="px-4 py-3 text-ink font-bold">{DAY1_LAB.marks}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Badge Preview */}
+              {isCleared && (
+                <div className="p-4 rounded-xl bg-gradient-to-r from-[#ECFDF5] to-[#D1FAE5] border border-[#A7F3D0] flex items-center gap-4">
+                  <div className="w-12 h-12 rounded-xl bg-white/50 flex items-center justify-center">
+                    <BadgeCheck className="w-6 h-6 text-[#047857]" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-[#047857]">Badge Earned!</p>
+                    <p className="text-xs text-[#065F46]">{DAY1_LAB.badge} — Project Initializer</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // WORKSPACE VIEW
   return (
-    <div className="h-full flex flex-col bg-surface border border-hairline rounded-xl overflow-hidden">
-      {/* Lab Header */}
-      <div className="px-4 py-3 border-b border-hairline bg-inset flex items-center justify-between gap-4">
+    <div className="h-full bg-surface border border-hairline rounded-xl flex flex-col overflow-hidden">
+      {/* Workspace Header */}
+      <div className="px-4 py-3 bg-[#0D1117] border-b border-hairline flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={goToLanding}
+            className="p-2 rounded-lg border border-[#30363D] bg-[#161B22] hover:bg-[#21262D] text-[#8B949E] transition-colors"
+            title="Back to Course Overview"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
           <div className="w-10 h-10 rounded-lg bg-[#2563EB]/10 flex items-center justify-center">
-            <Terminal className="w-5 h-5 text-[#2563EB]" />
+            <Code2 className="w-5 h-5 text-[#2563EB]" />
           </div>
           <div>
-            <h1 className="text-sm font-semibold text-ink">Virtual Lab — Day {dayNumber}</h1>
-            <p className="text-[11px] text-ink-muted">Isolated environment • {labFiles.length} files • Auto-check gate ready</p>
+            <h1 className="text-sm font-semibold text-white">{DAY1_LAB.title}</h1>
+            <p className="text-[11px] text-[#8B949E]">Isolated environment · 4 files · Auto-check gate ready</p>
           </div>
         </div>
         
@@ -482,18 +711,32 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
           <button
             type="button"
             onClick={() => setShowFileExplorer(!showFileExplorer)}
-            className="px-3 py-1.5 rounded-lg border border-hairline bg-surface hover:bg-inset text-xs font-medium text-ink transition-colors flex items-center gap-1.5"
-            title="Toggle file explorer"
+            className="px-3 py-1.5 rounded-lg border border-[#30363D] bg-[#161B22] hover:bg-[#21262D] text-xs font-medium text-white transition-colors flex items-center gap-1.5"
           >
             {showFileExplorer ? <ChevronRight /> : <ChevronDown />} Files
           </button>
-          <div className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold uppercase tracking-wider ${isModuleCleared ? 'bg-[#ECFDF5] text-[#047857]' : isModuleActive ? 'bg-[#EFF6FF] text-[#1D4ED8]' : 'bg-[#F3F4F6] text-[#6B7280]'}`}>
-            {currentStatus}
-          </div>
+          <button
+            type="button"
+            onClick={saveFile}
+            disabled={!activeFile || !labFiles.find(f => f.path === activeFile)?.isEditable}
+            className="px-3 py-1.5 rounded-lg border border-[#30363D] bg-[#161B22] hover:bg-[#21262D] text-xs font-medium text-white transition-colors flex items-center gap-1.5 disabled:opacity-50"
+          >
+            <Save className="w-3.5 h-3.5" />
+            Save
+          </button>
+          <button
+            type="button"
+            onClick={runGateFromTerminal}
+            disabled={runningGate}
+            className="px-4 py-1.5 rounded-lg bg-[#28CA42] hover:bg-[#23A63A] text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+          >
+            <Zap className="w-3.5 h-3.5" />
+            Run Gate Check
+          </button>
         </div>
       </div>
 
-      {/* Main Lab Area */}
+      {/* Main Workspace Area */}
       <div className="flex-1 flex overflow-hidden">
         {/* File Explorer Sidebar */}
         {showFileExplorer && (
@@ -520,46 +763,22 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                   >
                     {file.isEditable ? <FileCode className="w-3.5 h-3.5" /> : <FolderOpen className="w-3.5 h-3.5" />}
                     <span className="truncate flex-1">{file.name}</span>
-                    {!file.isEditable && <span className="text-[9px] px-1.5 py-0.5 rounded bg-surface border border-hairline text-ink-muted">RO</span>}
+                    {file.isReadOnly && <span className="text-[9px] px-1.5 py-0.5 rounded bg-surface border border-hairline text-ink-muted">RO</span>}
                   </button>
                 ))}
               </div>
             </div>
-            <div className="px-2 pb-2">
-              <div className="text-[10px] font-medium text-ink-muted uppercase tracking-wider mb-2">Module Tracker</div>
-              <div className="space-y-1.5">
-                {MODULE_KEYS.map((moduleKey) => {
-                  const status = getModuleStatus(moduleKey);
-                  const accessible = canAccessModule(moduleKey);
-                  const isDone = status === 'CLEARED';
-                  return (
-                    <button
-                      key={moduleKey}
-                      type="button"
-                      onClick={() => accessible && startModule(moduleKey)}
-                      disabled={!accessible}
-                      className={`w-full px-2.5 py-2 rounded-lg text-left text-[11px] transition-all ${
-                        activeModule === moduleKey
-                          ? 'bg-[#2563EB]/10 text-[#2563EB] border border-[#2563EB]/20'
-                          : isDone
-                          ? 'bg-[#ECFDF5] text-[#047857]'
-                          : status === 'IN_PROGRESS'
-                          ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                          : accessible
-                          ? 'text-ink-secondary hover:bg-inset'
-                          : 'opacity-40 text-ink-muted cursor-not-allowed'
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-medium ${isDone ? 'bg-[#047857] text-white' : status === 'IN_PROGRESS' ? 'bg-[#1D4ED8] text-white' : 'bg-surface border border-hairline text-ink-muted'}`}>
-                          {isDone ? <CheckCircle2 className="w-3 h-3" /> : MODULE_KEYS.indexOf(moduleKey) + 1}
-                        </span>
-                        <span className="truncate">{MODULE_LABELS[moduleKey]}</span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+            <div className="px-2 pb-2 border-t border-hairline">
+              <div className="text-[10px] font-medium text-ink-muted uppercase tracking-wider mb-2">AI Helper</div>
+              <button
+                type="button"
+                onClick={askSocraticHint}
+                className="w-full px-3 py-2 rounded-lg border border-hairline bg-inset hover:bg-subtle text-xs font-medium text-ink transition-colors flex items-center gap-2"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#2563EB]" />
+                <span>Ask Socratic AI</span>
+              </button>
+              <p className="text-[10px] text-ink-muted mt-2">Hints only • No solutions • Cannot bypass gates</p>
             </div>
           </aside>
         )}
@@ -579,6 +798,9 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                     <span className="text-[9px] px-1.5 py-0.5 rounded bg-inset border border-hairline text-ink-muted font-mono uppercase">
                       {labFiles.find(f => f.path === activeFile)!.language}
                     </span>
+                    {labFiles.find(f => f.path === activeFile)!.isReadOnly && (
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C]">Read-Only</span>
+                    )}
                   </>
                 )}
               </div>
@@ -588,7 +810,6 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                     type="button"
                     onClick={saveFile}
                     className="px-2.5 py-1 rounded-lg border border-hairline bg-surface hover:bg-inset text-[10px] font-medium text-ink transition-colors flex items-center gap-1"
-                    title="Save (Ctrl+S)"
                   >
                     <Save className="w-3 h-3" />
                     Save
@@ -598,7 +819,6 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                   type="button"
                   onClick={() => setEditorHeight(h => Math.min(h + 100, 600))}
                   className="p-1.5 rounded-lg border border-hairline bg-surface hover:bg-inset text-ink-muted transition-colors"
-                  title="Increase editor height"
                 >
                   <Maximize2 className="w-3.5 h-3.5" />
                 </button>
@@ -606,7 +826,6 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                   type="button"
                   onClick={() => setEditorHeight(h => Math.max(h - 100, 150))}
                   className="p-1.5 rounded-lg border border-hairline bg-surface hover:bg-inset text-ink-muted transition-colors"
-                  title="Decrease editor height"
                 >
                   <Minimize2 className="w-3.5 h-3.5" />
                 </button>
@@ -621,8 +840,8 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                   className="w-full h-full font-mono text-xs bg-surface text-ink border border-hairline rounded-lg resize-none focus:outline-none focus:ring-1 focus:ring-[#2563EB] p-3"
                   spellCheck={false}
                   placeholder={labFiles.find(f => f.path === activeFile)?.isEditable 
-                    ? '# Replace every # TODO with real code...' 
-                    : '# Read-only file — use terminal to view other files'}
+                    ? '# TODO: Implement init_project_spec()' 
+                    : '# Read-only file — select starter.py to edit'}
                   readOnly={!labFiles.find(f => f.path === activeFile)?.isEditable}
                   onKeyDown={(e) => {
                     if (e.key === 's' && (e.ctrlKey || e.metaKey)) {
@@ -638,7 +857,6 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
               )}
             </div>
             
-            {/* Resize handle */}
             <div 
               className="absolute bottom-0 left-0 right-0 h-1 cursor-row-resize bg-transparent hover:bg-[#2563EB]/20 transition-colors"
               onMouseDown={(e) => {
@@ -666,7 +884,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                 <span className="w-2.5 h-2.5 rounded-full bg-[#FF5F57]" />
                 <span className="w-2.5 h-2.5 rounded-full bg-[#FFBD2E]" />
                 <span className="w-2.5 h-2.5 rounded-full bg-[#28CA42]" />
-                <span className="text-[10px] font-mono text-[#8B949E] ml-2">terminal — Day {dayNumber} Lab</span>
+                <span className="text-[10px] font-mono text-[#8B949E] ml-2">terminal — Day 01 Lab</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <span className={`text-[9px] px-1.5 py-0.5 rounded ${runningGate ? 'bg-[#FFBD2E]/20 text-[#FFBD2E]' : 'bg-[#28CA42]/20 text-[#28CA42]'}`}>
@@ -676,7 +894,6 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                   type="button"
                   onClick={clearTerminal}
                   className="p-1.5 rounded-lg border border-[#30363D] bg-[#161B22] hover:bg-[#21262D] text-[#8B949E] transition-colors"
-                  title="Clear terminal"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -695,6 +912,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                     ${line.type === 'output' && 'text-[#E6EDF3]'}
                     ${line.type === 'error' && 'text-[#F85149]'}
                     ${line.type === 'system' && 'text-[#8B949E]'}
+                    ${line.type === 'success' && 'text-[#3FB950] font-medium'}
                   `}>
                     {line.text}
                   </span>
@@ -722,27 +940,95 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
           </div>
         </div>
       </div>
-
-      {/* Day Selector Bar */}
-      <div className="px-4 py-3 border-t border-hairline bg-inset">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-xs font-medium text-ink-muted">Switch Day:</span>
-          <div className="flex flex-wrap gap-1.5 flex-1">
-            {Array.from({ length: 15 }, (_, i) => i + 1).map((d) => (
-              <button
-                key={d}
-                type="button"
-                onClick={() => { setDayNumber(d); setTerminalInput(''); }}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium tabular-nums transition-all ${d === dayNumber ? 'bg-[#2563EB] text-white shadow-sm' : d <= activeWaveNumber ? 'bg-surface border border-hairline text-ink hover:bg-inset' : 'bg-surface border border-hairline text-ink-muted cursor-not-allowed opacity-50'}`}
-                disabled={d > activeWaveNumber}
-                title={d > activeWaveNumber ? `Unlocks at Wave ${d}` : ''}
-              >
-                {d}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
     </div>
+  );
+}
+
+// Helper Components
+function StatCard({ icon: Icon, label, value, highlight }: { icon: React.ComponentType<{ className?: string }>; label: string; value: string; highlight?: boolean }) {
+  return (
+    <div className="p-3 rounded-lg bg-[#161B22] border border-[#30363D] text-center">
+      <Icon className="w-4 h-4 mx-auto mb-1 text-[#8B949E]" />
+      <p className={`font-mono font-bold text-lg ${highlight ? 'text-[#3FB950]' : 'text-white'}`}>{value}</p>
+      <p className="text-[10px] text-[#8B949E] uppercase tracking-wider">{label}</p>
+    </div>
+  );
+}
+
+function TabButton({ children, active = false }: { children: React.ReactNode; active?: boolean }) {
+  return (
+    <button
+      type="button"
+      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+        active
+          ? 'bg-[#2563EB] text-white'
+          : 'text-ink-muted hover:text-ink hover:bg-inset'
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function LabModuleCard({ 
+  lab, 
+  status, 
+  isActive, 
+  onClick, 
+  collapsed 
+}: { 
+  lab: typeof DAY1_LAB; 
+  status: 'LOCKED' | 'IN_PROGRESS' | 'CLEARED'; 
+  isActive: boolean; 
+  onClick: () => void; 
+  collapsed: boolean;
+}) {
+  const isDone = status === 'CLEARED';
+  const isCurrent = status === 'IN_PROGRESS';
+  
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`w-full px-3 py-3 rounded-lg text-left transition-all flex items-start justify-between gap-2 ${
+        isActive ? 'bg-[#EFF6FF]/60 border border-[#BFDBFE]' : 'hover:bg-inset'
+      }`}
+    >
+      <div className="min-w-0 flex items-start gap-3">
+        <div className={`shrink-0 w-8 h-8 rounded-lg flex items-center justify-center ${
+          isDone ? 'bg-[#ECFDF5] text-[#047857]' :
+          isCurrent ? 'bg-[#EFF6FF] text-[#1D4ED8]' :
+          'bg-[#F3F4F6] text-[#6B7280]'
+        }`}>
+          {isDone ? <CheckCircle2 className="w-4 h-4" /> : <Hash className="w-4 h-4" />}
+        </div>
+        {!collapsed && (
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 mb-0.5">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                1. {lab.title}
+              </span>
+              {isCurrent && (
+                <span className="px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] text-[9px] font-semibold">
+                  IN PROGRESS
+                </span>
+              )}
+              {isDone && (
+                <span className="px-1.5 py-0.5 rounded bg-[#ECFDF5] text-[#047857] text-[9px] font-medium">
+                  CLEARED
+                </span>
+              )}
+            </div>
+            <div className="text-[11px] text-ink-muted truncate">{lab.description}</div>
+            <div className="flex items-center gap-3 mt-1.5 text-[10px] text-ink-muted">
+              <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {lab.duration} min</span>
+              <span className="flex items-center gap-1"><Target className="w-3 h-3" /> {lab.marks} marks</span>
+              <span className="flex items-center gap-1"><Calendar className="w-3 h-3" /> {lab.startDate} → {lab.endDate}</span>
+            </div>
+          </div>
+        )}
+      </div>
+      {isDone && <CheckCircle2 className="w-4 h-4 text-[#047857] shrink-0 mt-0.5" />}
+    </button>
   );
 }

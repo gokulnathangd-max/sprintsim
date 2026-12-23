@@ -1,39 +1,74 @@
-# Day 1 — Corporate Basics (Virtual Lab)
+# INTERNSHIP SYNOVERS 2026 — DAY 01 PROJECT INIT
 
-## Daily Rhythm
-1. **Short concept block** — read the zero-jargon analogy below.
-2. **Guided TODO stub** — open `starter.py` and replace each `# TODO` with real code.
-3. **Instant auto-check gate** — run `python test_gate.py` and read the plain-English pass/fail message.
-4. **Quick review** — fix anything the gate flagged, re-run, then move to the next module.
+## Lab Overview
+**Module:** DAY_01_PROJECT_INIT  
+**Duration:** 30 minutes  
+**Marks:** 20  
+**Task:** Implement `init_project_spec()` to define the project scaffold specification.
+
+## Objective
+Create a project specification dictionary that defines the structure for a new civic flow project. This spec will be used by downstream tooling to bootstrap the repository with the correct folders, files, and configuration.
+
+## Files in This Lab
+
+| File | Type | Description |
+|------|------|-------------|
+| `README.md` | Read-Only | This instruction file |
+| `sample_grievances.csv` | Read-Only | Sample grievance data (5 records) |
+| `starter.py` | **Editable** | Implement `init_project_spec()` here |
+| `test_gate.py` | Read-Only | Auto-check gate — run to verify your implementation |
+
+## Specification Requirements
+
+Your `init_project_spec()` function must return a dictionary with exactly these keys:
+
+```python
+{
+    "name": "civicflow-lab",           # lowercase, hyphens only, >= 3 chars
+    "version": "0.1.0",                # exact string "0.1.0"
+    "folders": ["src", "data", "tests"],  # must contain these three
+    "read_only": ["README.md", "sample_grievances.csv"]  # must include these two
+}
+```
+
+### Validation Rules (enforced by test_gate.py)
+
+1. **Required keys** — dict must contain `name`, `version`, `folders`, `read_only`
+2. **Slug format** — `name` must be lowercase, hyphens only, no spaces, ≥ 3 chars
+3. **Version** — must equal exactly `"0.1.0"`
+4. **Folders** — must include `"src"`, `"data"`, `"tests"` (lowercase, no spaces)
+5. **Read-only** — must include `"README.md"` and `"sample_grievances.csv"`
+6. **Forbidden names** — `passwords.txt`, `temp.tmp`, `.env` must NOT appear in `folders` or `read_only`
+
+## How to Run
+
+1. Edit `starter.py` and implement the `init_project_spec()` function
+2. Save the file
+3. Run the gate check:
+   ```bash
+   python test_gate.py
+   ```
+4. Read the plain-English PASS/FAIL output
+5. Fix any failures and re-run until all 6 checks pass
+
+## AI Helper (Socratic Mode)
+- Click "Ask AI" for hints only
+- AI will NOT write code for you
+- AI will NOT bypass gate checks
+- Use hints to understand *why* a check fails
+
+## Sample Data Format (sample_grievances.csv)
+```csv
+text,severity,ward_id
+"Pothole on Main Street near Ward 3",HIGH,3
+"",LOW,1
+"Streetlight flickering",URGENT,2
+"Trash not collected",MEDIUM,0
+"Graffiti on park wall",LOW,-1
+```
 
 ---
 
-## Concept Block: Frontend vs. Backend vs. Data (Kitchen Metaphor)
-
-Imagine a restaurant that handles city grievance reports (potholes, streetlights, trash).
-
-| Role in Restaurant | Role in Software | What it does |
-|--------------------|------------------|--------------|
-| **Waiter** | **Frontend** | Takes the order from the customer, brings it to the kitchen, and serves the food back. The customer only sees the waiter. |
-| **Chef** | **Backend** | Receives the order ticket, cooks the meal, decides if ingredients are valid, and plates the result. Works behind the scenes. |
-| **Pantry / Fridge** | **Data** | Stores all the ingredients (grievance records, user info, past tickets). Nothing happens here without the chef asking for something. |
-| **Order Ticket** | **API** | The slip of paper the waiter writes on and hands to the chef. It carries the request in a format both sides understand. |
-| **Taster** | **QA** | Samples the food before it reaches the customer. Sends it back if it's wrong. |
-| **Health Inspector** | **Code Review** | Checks the kitchen process itself — clean stations, safe handling, proper rules — before the restaurant opens. |
-
-**Why this matters on Day 1:** In SprintSim, you will play one of these roles (Backend Dev, Frontend Dev, QA Engineer, Tech Lead, DevOps). You cannot serve food (mark a ticket Done) until the chef cooked it, the pantry stocked it, and the taster approved it.
-
-**Read-only files:** This `README.md` and everything under `fixtures/` must not be changed.
-
-**Editable file:** `starter.py` — replace every `# TODO` with your own code.
-
----
-
-## How to use this lab
-
-1. Open `starter.py` in your editor.
-2. Replace each `# TODO` line with working Python code.
-3. Save the file.
-4. Run: `python test_gate.py`
-5. Read the plain-English result. If it says FAIL, fix `starter.py` and run again.
-6. When the gate says CLEARED, your Day 1 lab is complete.
+**Start Date:** 2026-01-15  
+**End Date:** 2026-01-22  
+**Badges:** Project Initializer (earned on CLEARED)
