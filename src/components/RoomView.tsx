@@ -12,6 +12,7 @@ import {
   Layers,
   Plus,
   RefreshCw,
+  Sparkles,
   Trash2,
   Users,
   X,
@@ -31,10 +32,11 @@ import { RotateRolesModal } from './RotateRolesModal';
 import { CrimsonPill, RolePill } from './StatusPill';
 import { TicketDrawer } from './TicketDrawer';
 import { TransitionModals, type ActiveTransitionModal } from './TransitionModals';
+import { VirtualLabView } from './VirtualLabView';
 import { WorkflowGuide } from './WorkflowGuide';
 import type { EngineeringRole, RoomDetail, RoomMember, Ticket, TransitionAction, User } from '../types';
 
-type RoomTab = 'board' | 'theory' | 'steps' | 'certification' | 'oversight' | 'performance';
+type RoomTab = 'board' | 'theory' | 'steps' | 'certification' | 'lab' | 'oversight' | 'performance';
 
 const MODAL_ACTIONS: TransitionAction[] = [
   'SUBMIT_FOR_REVIEW',
@@ -354,6 +356,19 @@ export function RoomView({ user }: { user: User }) {
               Certification Progress
             </button>
 
+            <button
+              type="button"
+              onClick={() => setActiveTab('lab')}
+              className={`inline-flex items-center gap-1.5 py-2.5 border-b-2 text-xs font-medium transition-colors ${
+                activeTab === 'lab'
+                  ? 'border-[#2563EB] text-ink'
+                  : 'border-transparent text-ink-muted hover:text-ink'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              Virtual Lab
+            </button>
+
             {isMentor && (
               <>
                 <button
@@ -588,6 +603,13 @@ export function RoomView({ user }: { user: User }) {
         <WorkflowGuide activeRole={myMembership?.currentRole} isMentor={isMentor} />
       ) : activeTab === 'certification' ? (
         <CertificationView roomId={room.id} user={user} />
+      ) : activeTab === 'lab' ? (
+        <VirtualLabView
+          roomId={room.id}
+          activeWaveNumber={room.activeWaveNumber || 1}
+          user={user}
+          onOpenAiWithQuestion={() => setShowRoomAi(true)}
+        />
       ) : activeTab === 'oversight' && isMentor ? (
         <OversightView
           tickets={tickets}

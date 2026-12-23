@@ -181,6 +181,22 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
+    getLabContent: (roomId: string, dayNumber: number) =>
+      request<{
+        readme: string;
+        starterCode: string;
+        testGateOutput: string;
+        fixtures: Record<string, string>;
+      }>(`/api/rooms/${roomId}/lab-content/${dayNumber}`),
+    runLabGate: (roomId: string, dayNumber: number, starterCode: string) =>
+      request<{
+        passed: boolean;
+        output: string;
+        score: number;
+      }>(`/api/rooms/${roomId}/lab-gate/${dayNumber}`, {
+        method: 'POST',
+        body: JSON.stringify({ starterCode }),
+      }),
   },
   tickets: {
     create: (

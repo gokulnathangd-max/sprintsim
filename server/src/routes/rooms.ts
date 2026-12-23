@@ -1638,4 +1638,154 @@ router.post('/:roomId/lab-progress/:dayNumber/:moduleKey', (req: AuthedRequest, 
   }
 });
 
+/* ── Virtual Lab Content & Gate Routes ── */
+
+function getLabEnvPath(dayNumber: number): string {
+  const base = process.cwd();
+  return `${base}/lab_env/day_${String(dayNumber).padStart(2, '0')}`;
+}
+
+router.get('/:roomId/lab-content/:dayNumber', (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const dayNumber = Number(req.params.dayNumber);
+  const db = getDb();
+
+  const access = verifyRoomAccess(db, roomId, user.id, user.accountType);
+  if ('errorStatus' in access) {
+    res.status(access.errorStatus!).json({ error: access.error });
+    return;
+  }
+
+  if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 15) {
+    res.status(400).json({ error: 'Invalid dayNumber (1-15).' });
+    return;
+  }
+
+  const labPath = getLabEnvPath(dayNumber);
+  const fs = require('node:fs');
+  const path = require('node:path');
+
+  try {
+    const readmePath = path.join(labPath, 'README.md');
+    const starterPath = path.join(labPath, 'starter.py');
+    const gatePath = path.join(labPath, 'test_gate.py');
+    const fixturesDir = path.join(labPath, 'fixtures');
+
+    const readme = fs.existsSync(readmePath) ? fs.readFileSync(readmePath, 'utf-8') : '';
+    const starterCode = fs.existsSync(starterPath) ? fs.readFileSync(starterPath, 'utf-8') : '';
+    const testGateOutput = fs.existsSync(gatePath) ? fs.readFileSync(gatePath, 'utf-8') : '';
+
+    const fixtures: Record<string, string> = {};
+    if (fs.existsSync(fixturesDir)) {
+      const fixtureFiles = fs.readdirSync(fixturesDir);
+      for (const f of fixtureFiles) {
+        const fp = path.join(fixturesDir, f);
+        if (fs.statSync(fp).isFile()) {
+          fixtures[f] = fs.readFileSync(fp, 'utf-8');
+        }
+      }
+    }
+
+    // Convert README markdown to HTML for rendering
+    const marked = require('marked');
+    const readmeHtml = marked.parse(readme);
+
+    res.json({
+      readme: readmeHtml,
+      starterCode,
+      testGateOutput,
+      fixtures,
+    });
+  } catch (err) {
+    console.error('Failed to load lab content:', err);
+    res.status(500).json({ error: 'Failed to load lab content.' });
+  }
+});
+
+router.post('/:roomId/lab-gate/:dayNumber', (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const dayNumber = Number(req.params.dayNumber);
+  const starterCode = String(req.body?.starterCode || '');
+  const db = getDb();
+
+  const access = verifyRoomAccess(db, roomId, user.id, user.accountType);
+  if ('errorStatus' in access) {
+    res.status(access.errorStatus!).json({ error: access.error });
+    return;
+  }
+
+  if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 15) {
+    res.status(400).json({ error: 'Invalid dayNumber (1-15).' });
+    return;
+  }
+
+  if (!starterCode.trim()) {
+    res.status(400).json({ error: 'starterCode is required.' });
+    return;
+  }
+
+  const labPath = getLabEnvPath(dayNumber);
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { spawnSync } = require('node:child_process');
+
+  try {
+    // Write the student's starter.py to a temporary location
+    const tempDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), `lab_gate_${dayNumber}_`));
+    const tempStarter = path.join(tempDir, 'starter.py');
+    const tempFixtures = path.join(tempDir, 'fixtures');
+    fs.mkdirSync(tempFixtures, { recursive: true });
+
+    fs.writeFileSync(tempStarter, starterCode);
+
+    // Copy fixtures
+    const srcFixtures = path.join(labPath, 'fixtures');
+    if (fs.existsSync(srcFixtures)) {
+      for (const f of fs.readdirSync(srcFixtures)) {
+        fs.copyFileSync(path.join(srcFixtures, f), path.join(tempFixtures, f));
+      }
+    }
+
+    // Copy test_gate.py and modify it to use the temp paths
+    const gatePath = path.join(labPath, 'test_gate.py');
+    if (!fs.existsSync(gatePath)) {
+      res.status(500).json({ error: 'test_gate.py not found for this day.' });
+      return;
+    }
+    let gateCode = fs.readFileSync(gatePath, 'utf-8');
+    // Replace the paths to point to temp directory
+    gateCode = gateCode.replace(
+      /os\.path\.join\(os\.path\.dirname\(__file__\),\s*["']fixtures["'],\s*["']sample_grievances\.json["']\)/g,
+      `os.path.join("${tempFixtures.replace(/\\/g, '\\\\')}", "sample_grievances.json")`
+    );
+    gateCode = gateCode.replace(
+      /os\.path\.join\(os\.path\.dirname\(__file__\),\s*["']starter\.py["']\)/g,
+      `os.path.join("${tempDir.replace(/\\/g, '\\\\')}", "starter.py")`
+    );
+    const tempGate = path.join(tempDir, 'test_gate.py');
+    fs.writeFileSync(tempGate, gateCode);
+
+    // Run the gate
+    const result = spawnSync('python', [tempGate], {
+      cwd: tempDir,
+      encoding: 'utf-8',
+      timeout: 15000,
+    });
+
+    const output = result.stdout || result.stderr || 'No output';
+    const passed = result.status === 0;
+
+    // Calculate score from output
+    const match = output.match(/=== Gate Result: (\d+)\/(\d+) checks passed ===/);
+    const score = match ? Math.round((Number(match[1]) / Number(match[2])) * 100) : (passed ? 100 : 0);
+
+    res.json({ passed, output, score });
+  } catch (err) {
+    console.error('Lab gate execution failed:', err);
+    res.status(500).json({ error: 'Gate execution failed.', output: String(err), score: 0 });
+  }
+});
+
 export default router;
