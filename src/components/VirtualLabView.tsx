@@ -467,6 +467,16 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
     else if (e.key === 'Tab') { e.preventDefault(); const commands = ['help', 'ls', 'cat', 'run', 'clear', 'status', 'hint']; const matches = commands.filter(c => c.startsWith(terminalInput.toLowerCase())); if (matches.length === 1) setTerminalInput(matches[0]); else if (matches.length > 1) { addTerminalLine({ type: 'output', text: matches.join('  ') }); addTerminalLine({ type: 'system', text: `$ ${terminalInput}` }); } }
   }
 
+  function openWorkspaceInNewTab() {
+    const labUrl = `${window.location.origin}/room/${roomId}?lab=workspace`;
+    const newWindow = window.open(labUrl, '_blank', 'noopener,noreferrer');
+    if (newWindow) {
+      newWindow.onload = () => {
+        newWindow.document.documentElement.requestFullscreen?.().catch(() => {});
+      };
+    }
+  }
+
   function saveFile() {
     if (!activeFile) return;
     const file = labFiles.find(f => f.path === activeFile);
@@ -782,6 +792,16 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
     else if (e.key === 'Tab') { e.preventDefault(); const commands = ['help', 'ls', 'cat', 'run', 'clear', 'status', 'hint']; const matches = commands.filter(c => c.startsWith(terminalInput.toLowerCase())); if (matches.length === 1) setTerminalInput(matches[0]); else if (matches.length > 1) { addTerminalLine({ type: 'output', text: matches.join('  ') }); addTerminalLine({ type: 'system', text: `$ ${terminalInput}` }); } }
   }
 
+  function openWorkspaceInNewTab() {
+    const labUrl = `${window.location.origin}/room/${roomId}?lab=workspace`;
+    const newWindow = window.open(labUrl, '_blank', 'noopener,noreferrer');
+    if (newWindow) {
+      newWindow.onload = () => {
+        newWindow.document.documentElement.requestFullscreen?.().catch(() => {});
+      };
+    }
+  }
+
   function saveFile() {
     if (!activeFile) return;
     const file = labFiles.find(f => f.path === activeFile);
@@ -1036,6 +1056,16 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
     else if (e.key === 'ArrowUp') { e.preventDefault(); if (terminalHistory.length > 0 && historyIndex < terminalHistory.length - 1) { setHistoryIndex(historyIndex + 1); setTerminalInput(terminalHistory[terminalHistory.length - 1 - historyIndex - 1]); } }
     else if (e.key === 'ArrowDown') { e.preventDefault(); if (historyIndex > 0) { setHistoryIndex(historyIndex - 1); setTerminalInput(terminalHistory[terminalHistory.length - 1 - historyIndex + 1]); } else if (historyIndex === 0) { setHistoryIndex(-1); setTerminalInput(''); } }
     else if (e.key === 'Tab') { e.preventDefault(); const commands = ['help', 'ls', 'cat', 'run', 'clear', 'status', 'hint']; const matches = commands.filter(c => c.startsWith(terminalInput.toLowerCase())); if (matches.length === 1) setTerminalInput(matches[0]); else if (matches.length > 1) { addTerminalLine({ type: 'output', text: matches.join('  ') }); addTerminalLine({ type: 'system', text: `$ ${terminalInput}` }); } }
+  }
+
+  function openWorkspaceInNewTab() {
+    const labUrl = `${window.location.origin}/room/${roomId}?lab=workspace`;
+    const newWindow = window.open(labUrl, '_blank', 'noopener,noreferrer');
+    if (newWindow) {
+      newWindow.onload = () => {
+        newWindow.document.documentElement.requestFullscreen?.().catch(() => {});
+      };
+    }
   }
 
   function saveFile() {
@@ -1563,7 +1593,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                 <button type="button" onClick={() => setShowReadmeModal(true)} style={{ padding: '10px 16px', border: `1px solid ${BORDER}`, borderRadius: 6, backgroundColor: CARD_BG, color: TEXT_PRIMARY, fontSize: 12, fontWeight: 500, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, transition: 'all 0.15s ease' }} onMouseEnter={(e) => { e.currentTarget.style.borderColor = PRIMARY_BLUE; e.currentTarget.style.color = PRIMARY_BLUE; }} onMouseLeave={(e) => { e.currentTarget.style.borderColor = BORDER; e.currentTarget.style.color = TEXT_PRIMARY; }}><BookOpen style={{ width: 14, height: 14 }} /> View Instructions</button>
-                <button type="button" onClick={() => setLaunchStep('terms')} style={{ padding: '10px 20px', border: 'none', borderRadius: 6, backgroundColor: PRIMARY_BLUE, color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, boxShadow: '0 1px 2px rgba(37,99,235,0.2)', transition: 'background-color 0.15s ease' }} onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#1d4ed8'} onMouseLeave={(e) => e.currentTarget.style.backgroundColor = PRIMARY_BLUE}><Play style={{ width: 14, height: 14 }} /> Start Lab</button>
+                <button type="button" onClick={openWorkspaceInNewTab} style={{ padding: '10px 20px', border: 'none', borderRadius: 6, backgroundColor: PRIMARY_BLUE, color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, boxShadow: '0 1px 2px rgba(37,99,235,0.2)', transition: 'background-color 0.15s ease' }} onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#1d4ed8'} onMouseLeave={(e) => e.currentTarget.style.backgroundColor = PRIMARY_BLUE}><Play style={{ width: 14, height: 14 }} /> Launch Laboratory</button>
               </div>
             </div>
             <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
