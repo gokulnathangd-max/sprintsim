@@ -65,7 +65,9 @@ export function RoomView({ user }: { user: User }) {
 
   // Check for lab=workspace URL parameter to open Virtual Lab directly
   useEffect(() => {
+    console.log('[RoomView] searchParams:', searchParams.toString());
     if (searchParams.get('lab') === 'workspace') {
+      console.log('[RoomView] Setting activeTab to lab');
       setActiveTab('lab');
     }
   }, [searchParams]);

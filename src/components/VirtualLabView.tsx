@@ -273,7 +273,9 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
     
     // Check for lab=workspace URL parameter to auto-launch
     const urlParams = new URLSearchParams(window.location.search);
+    console.log('[VirtualLabView] URL params:', urlParams.toString());
     if (urlParams.get('lab') === 'workspace') {
+      console.log('[VirtualLabView] Starting launch sequence');
       setLaunchStep('terms');
     }
   }, [roomId]);
