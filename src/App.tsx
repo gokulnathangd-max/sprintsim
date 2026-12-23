@@ -76,6 +76,7 @@ function AppShell() {
                     path="/rooms/:roomId/tickets/:ticketId/workspace"
                     element={<TicketWorkspacePage user={user} />}
                   />
+                  <Route path="/lab" element={<VirtualLabView roomId="1" activeWaveNumber={1} user={user} />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </main>
