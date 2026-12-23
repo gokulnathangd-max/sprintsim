@@ -1643,7 +1643,9 @@ router.post('/:roomId/lab-progress/:dayNumber/:moduleKey', (req: AuthedRequest, 
 
 function getLabEnvPath(dayNumber: number): string {
   const base = path.resolve(__dirname, '..', '..');
-  return `${base}/lab_env/day_${String(dayNumber).padStart(2, '0')}`;
+  const labPath = `${base}/lab_env/day_${String(dayNumber).padStart(2, '0')}`;
+  console.log('[LAB DEBUG] Resolved lab path:', labPath);
+  return labPath;
 }
 
 router.get('/:roomId/lab-content/:dayNumber', (req: AuthedRequest, res) => {
