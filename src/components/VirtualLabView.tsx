@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { AlertTriangle, CheckCircle2, Code2, HelpCircle, Lightbulb, Play, RefreshCw, Sparkles, Terminal, X } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { AlertTriangle, CheckCircle2, Code2, HelpCircle, Lightbulb, Play, RefreshCw, Sparkles, Terminal, X, FolderOpen, FileCode, ChevronRight, ChevronDown, Maximize2, Minimize2, Copy, Save, Zap } from 'lucide-react';
 import { api } from '../api';
 import type { LabProgressEntry, User } from '../types';
 
@@ -31,6 +31,19 @@ const MODULE_DESCRIPTIONS: Record<string, string> = {
   quick_review: 'Confirm you understand why it works. Mark complete to unlock next module.',
 };
 
+interface LabFile {
+  name: string;
+  path: string;
+  content: string;
+  isEditable: boolean;
+  language: string;
+}
+
+interface TerminalLine {
+  type: 'command' | 'output' | 'error' | 'system';
+  text: string;
+}
+
 export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQuestion }: VirtualLabViewProps) {
   const [dayNumber, setDayNumber] = useState(activeWaveNumber);
   const [labContent, setLabContent] = useState<{
@@ -43,16 +56,80 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
   const [loading, setLoading] = useState(true);
   const [runningGate, setRunningGate] = useState(false);
   const [gateResult, setGateResult] = useState<{ passed: boolean; output: string; score: number } | null>(null);
-  const [editedStarterCode, setEditedStarterCode] = useState('');
-  const [showConcept, setShowConcept] = useState(true);
   const [activeModule, setActiveModule] = useState<'concept_block' | 'guided_stub' | 'auto_check_gate' | 'quick_review'>('concept_block');
+  
+  // Virtual Lab Environment State
+  const [labFiles, setLabFiles] = useState<LabFile[]>([]);
+  const [activeFile, setActiveFile] = useState<string | null>(null);
+  const [fileContent, setFileContent] = useState('');
+  const [terminalLines, setTerminalLines] = useState<TerminalLine[]>([]);
+  const [terminalInput, setTerminalInput] = useState('');
+  const [terminalHistory, setTerminalHistory] = useState<string[]>([]);
+  const [historyIndex, setHistoryIndex] = useState(-1);
+  const [isTerminalFocused, setIsTerminalFocused] = useState(false);
+  const [terminalHeight, setTerminalHeight] = useState(200);
+  const [showFileExplorer, setShowFileExplorer] = useState(true);
+  const [editorHeight, setEditorHeight] = useState(400);
+  const terminalRef = useRef<HTMLDivElement>(null);
+  const terminalInputRef = useRef<HTMLInputElement>(null);
 
   async function loadLabContent() {
     setLoading(true);
     try {
       const res = await api.rooms.getLabContent(roomId, dayNumber);
       setLabContent(res);
-      if (res.starterCode) setEditedStarterCode(res.starterCode);
+      
+      // Build virtual file system
+      const files: LabFile[] = [
+        {
+          name: 'README.md',
+          path: '/README.md',
+          content: res.readme,
+          isEditable: false,
+          language: 'markdown',
+        },
+        {
+          name: 'starter.py',
+          path: '/starter.py',
+          content: res.starterCode,
+          isEditable: true,
+          language: 'python',
+        },
+        {
+          name: 'test_gate.py',
+          path: '/test_gate.py',
+          content: res.testGateOutput || '# Auto-check gate script (read-only)',
+          isEditable: false,
+          language: 'python',
+        },
+      ];
+      
+      // Add fixture files
+      Object.entries(res.fixtures).forEach(([name, content]) => {
+        files.push({
+          name,
+          path: `/fixtures/${name}`,
+          content,
+          isEditable: false,
+          language: name.endsWith('.json') ? 'json' : 'text',
+        });
+      });
+      
+      setLabFiles(files);
+      setActiveFile('/starter.py');
+      setFileContent(res.starterCode);
+      
+      // Initialize terminal with welcome message
+      setTerminalLines([
+        { type: 'system', text: `╔══════════════════════════════════════════════════════════════╗` },
+        { type: 'system', text: `║         SprintSim Virtual Lab — Day ${dayNumber} Environment         ║` },
+        { type: 'system', text: `╠══════════════════════════════════════════════════════════════╣` },
+        { type: 'system', text: `║  Welcome to your isolated lab environment.                    ║` },
+        { type: 'system', text: `║  Type 'help' for available commands.                          ║` },
+        { type: 'system', text: `╚══════════════════════════════════════════════════════════════╝` },
+        { type: 'system', text: '' },
+        { type: 'system', text: `$ ` },
+      ]);
     } catch (err) {
       console.error('Failed to load lab content:', err);
     } finally {
@@ -96,24 +173,185 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
     }
   }
 
-  async function runAutoCheckGate() {
-    if (!labContent) return;
+  function addTerminalLine(line: TerminalLine) {
+    setTerminalLines(prev => [...prev, line]);
+  }
+
+  function clearTerminal() {
+    setTerminalLines([
+      { type: 'system', text: `╔══════════════════════════════════════════════════════════════╗` },
+      { type: 'system', text: `║         SprintSim Virtual Lab — Day ${dayNumber} Environment         ║` },
+      { type: 'system', text: `╠══════════════════════════════════════════════════════════════╣` },
+      { type: 'system', text: `║  Terminal cleared. Type 'help' for commands.                  ║` },
+      { type: 'system', text: `╚══════════════════════════════════════════════════════════════╝` },
+      { type: 'system', text: '' },
+      { type: 'system', text: `$ ` },
+    ]);
+  }
+
+  async function executeCommand(cmd: string) {
+    const trimmed = cmd.trim();
+    if (!trimmed) return;
+    
+    addTerminalLine({ type: 'command', text: `$ ${trimmed}` });
+    setTerminalHistory(prev => [...prev.slice(-50), trimmed]);
+    setHistoryIndex(-1);
+    
+    const parts = trimmed.split(' ');
+    const command = parts[0].toLowerCase();
+    const args = parts.slice(1);
+    
+    switch (command) {
+      case 'help':
+        addTerminalLine({ type: 'output', text: `Available commands:` });
+        addTerminalLine({ type: 'output', text: `  help              - Show this help` });
+        addTerminalLine({ type: 'output', text: `  ls [path]         - List files (default: /)` });
+        addTerminalLine({ type: 'output', text: `  cat <file>        - View file contents` });
+        addTerminalLine({ type: 'output', text: `  run               - Run the auto-check gate (test_gate.py)` });
+        addTerminalLine({ type: 'output', text: `  python <file>     - Run a Python file` });
+        addTerminalLine({ type: 'output', text: `  clear             - Clear terminal` });
+        addTerminalLine({ type: 'output', text: `  status            - Show module progress` });
+        addTerminalLine({ type: 'output', text: `  hint              - Get Socratic AI hint for current module` });
+        addTerminalLine({ type: 'output', text: `  next              - Advance to next module (if cleared)` });
+        break;
+        
+      case 'ls':
+        const targetPath = args[0] || '/';
+        const filesInPath = labFiles.filter(f => {
+          if (targetPath === '/') return !f.path.includes('/fixtures/');
+          return f.path.startsWith(targetPath.replace(/\/$/, '') + '/');
+        });
+        addTerminalLine({ type: 'output', text: filesInPath.map(f => {
+          const icon = f.isEditable ? '📝' : '📄';
+          const size = `${f.content.length} bytes`;
+          return `  ${icon} ${f.name.padEnd(20)} ${size}`;
+        }).join('\n') });
+        break;
+        
+      case 'cat':
+        if (!args[0]) {
+          addTerminalLine({ type: 'error', text: `Usage: cat <file>` });
+          break;
+        }
+        const file = labFiles.find(f => f.name === args[0] || f.path === args[0] || f.path.endsWith('/' + args[0]));
+        if (file) {
+          addTerminalLine({ type: 'output', text: `--- ${file.path} ---` });
+          addTerminalLine({ type: 'output', text: file.content });
+          addTerminalLine({ type: 'output', text: `--- EOF ---` });
+        } else {
+          addTerminalLine({ type: 'error', text: `File not found: ${args[0]}` });
+        }
+        break;
+        
+      case 'run':
+        await runAutoCheckGateFromTerminal();
+        break;
+        
+      case 'python':
+        if (!args[0]) {
+          addTerminalLine({ type: 'error', text: `Usage: python <file>` });
+          break;
+        }
+        addTerminalLine({ type: 'output', text: `[Simulated] Running python ${args[0]}...` });
+        addTerminalLine({ type: 'output', text: `Use 'run' command to execute the auto-check gate against your starter.py` });
+        break;
+        
+      case 'clear':
+        clearTerminal();
+        break;
+        
+      case 'status':
+        addTerminalLine({ type: 'output', text: `Module Status:` });
+        MODULE_KEYS.forEach((key, i) => {
+          const status = getModuleStatus(key);
+          const icon = status === 'CLEARED' ? '✓' : status === 'IN_PROGRESS' ? '▶' : '○';
+          const label = MODULE_LABELS[key];
+          addTerminalLine({ type: 'output', text: `  ${icon} ${i + 1}. ${label} — ${status}` });
+        });
+        break;
+        
+      case 'hint':
+        askSocraticHint();
+        addTerminalLine({ type: 'system', text: `💡 Socratic AI hint requested. Check the AI Assistant panel.` });
+        break;
+        
+      case 'next':
+        const currentIdx = MODULE_KEYS.indexOf(activeModule);
+        if (currentIdx < MODULE_KEYS.length - 1 && getModuleStatus(activeModule) === 'CLEARED') {
+          startModule(MODULE_KEYS[currentIdx + 1]);
+          addTerminalLine({ type: 'system', text: `➡️  Advanced to ${MODULE_LABELS[MODULE_KEYS[currentIdx + 1]]}` });
+        } else {
+          addTerminalLine({ type: 'error', text: `Cannot advance. Complete current module first.` });
+        }
+        break;
+        
+      default:
+        addTerminalLine({ type: 'error', text: `Unknown command: ${command}. Type 'help' for available commands.` });
+    }
+    
+    addTerminalLine({ type: 'system', text: `$ ` });
+    setTerminalInput('');
+    
+    // Scroll to bottom
+    setTimeout(() => {
+      terminalRef.current?.scrollTop = terminalRef.current?.scrollHeight || 0;
+    }, 0);
+  }
+
+  async function runAutoCheckGateFromTerminal() {
+    if (!labContent || runningGate) return;
     setRunningGate(true);
     setGateResult(null);
+    
+    addTerminalLine({ type: 'system', text: `🔄 Running auto-check gate...` });
+    addTerminalLine({ type: 'system', text: `   Executing test_gate.py against your starter.py...` });
+    addTerminalLine({ type: 'system', text: '' });
+    
     try {
-      const res = await api.rooms.runLabGate(roomId, dayNumber, editedStarterCode);
+      const res = await api.rooms.runLabGate(roomId, dayNumber, fileContent);
       setGateResult({ passed: res.passed, output: res.output, score: res.score });
-      if (res.passed) {
-        await api.rooms.updateLabProgress(roomId, dayNumber, 'auto_check_gate', { status: 'CLEARED', bestScore: res.score, clearedAt: new Date().toISOString() });
-        await api.rooms.updateLabProgress(roomId, dayNumber, 'quick_review', { status: 'IN_PROGRESS' });
-      } else {
-        await api.rooms.updateLabProgress(roomId, dayNumber, 'auto_check_gate', { status: 'IN_PROGRESS', attempts: (progress.auto_check_gate?.attempts ?? 0) + 1, bestScore: Math.max(progress.auto_check_gate?.bestScore ?? 0, res.score) });
+      
+      // Stream output line by line for effect
+      const lines = res.output.split('\n');
+      for (const line of lines) {
+        if (line.trim()) {
+          const type = line.includes('FAIL') ? 'error' : line.includes('PASS') || line.includes('CLEARED') ? 'output' : 'output';
+          addTerminalLine({ type, text: `   ${line}` });
+          await new Promise(r => setTimeout(r, 50)); // Simulate streaming
+        }
       }
-      loadProgress();
+      
+      if (res.passed) {
+        addTerminalLine({ type: 'output', text: '' });
+        addTerminalLine({ type: 'output', text: `✅ GATE CLEARED — Score: ${res.score}%` });
+        addTerminalLine({ type: 'system', text: `   You may now proceed to Quick Review module.` });
+        
+        await api.rooms.updateLabProgress(roomId, dayNumber, 'auto_check_gate', { 
+          status: 'CLEARED', 
+          bestScore: res.score, 
+          clearedAt: new Date().toISOString() 
+        });
+        await api.rooms.updateLabProgress(roomId, dayNumber, 'quick_review', { status: 'IN_PROGRESS' });
+        loadProgress();
+      } else {
+        addTerminalLine({ type: 'error', text: '' });
+        addTerminalLine({ type: 'error', text: `❌ GATE NOT CLEARED — Score: ${res.score}%` });
+        addTerminalLine({ type: 'system', text: `   Fix the failures above, edit starter.py, then run 'run' again.` });
+        
+        await api.rooms.updateLabProgress(roomId, dayNumber, 'auto_check_gate', { 
+          status: 'IN_PROGRESS', 
+          attempts: (progress.auto_check_gate?.attempts ?? 0) + 1, 
+          bestScore: Math.max(progress.auto_check_gate?.bestScore ?? 0, res.score) 
+        });
+        loadProgress();
+      }
     } catch (err) {
-      setGateResult({ passed: false, output: err instanceof Error ? err.message : 'Gate execution failed', score: 0 });
+      const msg = err instanceof Error ? err.message : 'Gate execution failed';
+      addTerminalLine({ type: 'error', text: `❌ Gate execution error: ${msg}` });
+      setGateResult({ passed: false, output: msg, score: 0 });
     } finally {
       setRunningGate(false);
+      addTerminalLine({ type: 'system', text: `$ ` });
     }
   }
 
@@ -125,8 +363,10 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
     }
   }
 
-  function handleStarterCodeChange(e: FormEvent<HTMLTextAreaElement>) {
-    setEditedStarterCode(e.currentTarget.value);
+  function handleFileContentChange(e: FormEvent<HTMLTextAreaElement>) {
+    const newContent = e.currentTarget.value;
+    setFileContent(newContent);
+    setLabFiles(prev => prev.map(f => f.path === activeFile ? { ...f, content: newContent } : f));
   }
 
   function askSocraticHint() {
@@ -140,349 +380,358 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
     onOpenAiWithQuestion(moduleHints[activeModule] || 'Give me a Socratic hint for this module.');
   }
 
+  function handleTerminalKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter') {
+      executeCommand(terminalInput);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (terminalHistory.length > 0 && historyIndex < terminalHistory.length - 1) {
+        const newIndex = historyIndex + 1;
+        setHistoryIndex(newIndex);
+        setTerminalInput(terminalHistory[terminalHistory.length - 1 - newIndex]);
+      }
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (historyIndex > 0) {
+        const newIndex = historyIndex - 1;
+        setHistoryIndex(newIndex);
+        setTerminalInput(terminalHistory[terminalHistory.length - 1 - newIndex]);
+      } else if (historyIndex === 0) {
+        setHistoryIndex(-1);
+        setTerminalInput('');
+      }
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      // Simple tab completion for commands
+      const commands = ['help', 'ls', 'cat', 'run', 'python', 'clear', 'status', 'hint', 'next'];
+      const matches = commands.filter(c => c.startsWith(terminalInput.toLowerCase()));
+      if (matches.length === 1) {
+        setTerminalInput(matches[0]);
+      } else if (matches.length > 1) {
+        addTerminalLine({ type: 'output', text: matches.join('  ') });
+        addTerminalLine({ type: 'system', text: `$ ${terminalInput}` });
+      }
+    }
+  }
+
+  function handleTerminalBlur() {
+    setIsTerminalFocused(false);
+  }
+
+  function handleTerminalFocus() {
+    setIsTerminalFocused(true);
+    terminalInputRef.current?.focus();
+  }
+
+  function saveFile() {
+    if (!activeFile) return;
+    const file = labFiles.find(f => f.path === activeFile);
+    if (file && file.isEditable) {
+      addTerminalLine({ type: 'system', text: `💾 Saved ${file.name}` });
+      addTerminalLine({ type: 'system', text: `$ ` });
+    }
+  }
+
   if (loading) {
     return (
-      <div className="bg-surface border border-hairline rounded-xl p-8 text-sm text-ink-muted">
-        Loading Virtual Lab Day {dayNumber}...
+      <div className="h-full bg-surface border border-hairline rounded-xl flex items-center justify-center">
+        <div className="text-center p-8">
+          <div className="w-8 h-8 border-4 border-[#2563EB] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <p className="text-sm font-medium text-ink">Loading Virtual Lab Day {dayNumber}...</p>
+          <p className="text-xs text-ink-muted mt-1">Initializing isolated environment</p>
+        </div>
       </div>
     );
   }
 
   if (!labContent) {
     return (
-      <div className="bg-surface border border-hairline rounded-xl p-8 text-center">
-        <p className="text-sm font-medium text-ink">Lab content not available</p>
-        <p className="text-xs text-ink-muted mt-1">Contact your mentor to set up Day {dayNumber} lab.</p>
+      <div className="h-full bg-surface border border-hairline rounded-xl flex flex-col items-center justify-center p-8 text-center">
+        <div className="w-16 h-16 rounded-full bg-[#FEF2F2] flex items-center justify-center mb-4">
+          <AlertTriangle className="w-8 h-8 text-[#B91C1C]" />
+        </div>
+        <p className="text-sm font-medium text-ink">Lab Environment Not Available</p>
+        <p className="text-xs text-ink-muted mt-1 max-w-xs">
+          Day {dayNumber} lab files not found. Contact your mentor to set up the virtual lab environment.
+        </p>
       </div>
     );
   }
 
+  const currentStatus = getModuleStatus(activeModule);
+  const isModuleCleared = currentStatus === 'CLEARED';
+  const isModuleActive = currentStatus === 'IN_PROGRESS';
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-      {/* Left: Module Tracker (Daily Rhythm) */}
-      <aside className="lg:col-span-4 bg-surface border border-hairline rounded-xl overflow-hidden">
-        <div className="px-4 py-3.5 border-b border-hairline bg-inset flex items-center justify-between gap-2">
+    <div className="h-full flex flex-col bg-surface border border-hairline rounded-xl overflow-hidden">
+      {/* Lab Header */}
+      <div className="px-4 py-3 border-b border-hairline bg-inset flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-lg bg-[#2563EB]/10 flex items-center justify-center">
+            <Terminal className="w-5 h-5 text-[#2563EB]" />
+          </div>
           <div>
-            <div className="text-xs font-semibold text-ink">Daily Rhythm — Day {dayNumber}</div>
-            <div className="text-[11px] text-ink-muted tabular-nums">
-              {MODULE_KEYS.filter(k => getModuleStatus(k) === 'CLEARED').length}/4 modules cleared
-            </div>
+            <h1 className="text-sm font-semibold text-ink">Virtual Lab — Day {dayNumber}</h1>
+            <p className="text-[11px] text-ink-muted">Isolated environment • {labFiles.length} files • Auto-check gate ready</p>
           </div>
-          <Sparkles className="w-4 h-4 text-ink-muted" />
         </div>
+        
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowFileExplorer(!showFileExplorer)}
+            className="px-3 py-1.5 rounded-lg border border-hairline bg-surface hover:bg-inset text-xs font-medium text-ink transition-colors flex items-center gap-1.5"
+            title="Toggle file explorer"
+          >
+            {showFileExplorer ? <ChevronRight /> : <ChevronDown />} Files
+          </button>
+          <div className={`px-2.5 py-1 rounded-lg text-[10px] font-semibold uppercase tracking-wider ${isModuleCleared ? 'bg-[#ECFDF5] text-[#047857]' : isModuleActive ? 'bg-[#EFF6FF] text-[#1D4ED8]' : 'bg-[#F3F4F6] text-[#6B7280]'}`}>
+            {currentStatus}
+          </div>
+        </div>
+      </div>
 
-        <div className="divide-y divide-hairline p-3 max-h-[680px] overflow-y-auto">
-          {MODULE_KEYS.map((moduleKey) => {
-            const status = getModuleStatus(moduleKey);
-            const accessible = canAccessModule(moduleKey);
-            const isActive = activeModule === moduleKey;
-            const isDone = status === 'CLEARED';
-
-            return (
-              <button
-                key={moduleKey}
-                type="button"
-                onClick={() => accessible && startModule(moduleKey)}
-                disabled={!accessible}
-                className={`w-full px-3 py-3 text-left transition-colors flex items-start justify-between gap-2.5 ${
-                  isActive ? 'bg-[#EFF6FF]/60' : accessible ? 'hover:bg-inset' : 'opacity-50 cursor-not-allowed'
-                }`}
-              >
-                <div className="min-w-0 flex items-start gap-3">
-                  <div className={`shrink-0 w-8 h-8 rounded-lg flex items-center justify-center ${
-                    isDone ? 'bg-[#ECFDF5] text-[#047857]' :
-                    status === 'IN_PROGRESS' ? 'bg-[#EFF6FF] text-[#1D4ED8]' :
-                    'bg-[#F3F4F6] text-[#6B7280]'
-                  }`}>
-                    {isDone ? <CheckCircle2 className="w-4 h-4" /> : MODULE_ICONS[moduleKey]}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-1.5 mb-0.5">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
-                        {MODULE_KEYS.indexOf(moduleKey) + 1}. {MODULE_LABELS[moduleKey]}
-                      </span>
-                      {status === 'IN_PROGRESS' && (
-                        <span className="px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] text-[9px] font-semibold">
-                          IN PROGRESS
-                        </span>
-                      )}
-                      {isDone && (
-                        <span className="px-1.5 py-0.5 rounded bg-[#ECFDF5] text-[#047857] text-[9px] font-medium">
-                          CLEARED
-                        </span>
-                      )}
-                      {!accessible && !isDone && (
-                        <span className="px-1.5 py-0.5 rounded bg-[#F3F4F6] text-[#6B7280] text-[9px] font-medium">
-                          LOCKED
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-ink-muted truncate">{MODULE_DESCRIPTIONS[moduleKey]}</div>
-                  </div>
-                </div>
-                {isDone && <CheckCircle2 className="w-4 h-4 text-[#047857] shrink-0 mt-0.5" />}
-              </button>
-            );
-          })}
-
-          {/* Stuck flag indicator */}
-          {Object.values(progress).some(p => p.stuckFlags && p.stuckFlags.length > 0) && (
-            <div className="px-3 py-2 bg-[#FEF2F2] border border-[#FECACA] rounded-lg mt-3">
-              <div className="flex items-center gap-1.5 text-xs text-[#B91C1C]">
-                <AlertTriangle className="w-3.5 h-3.5" />
-                <span>Stuck flag raised — mentor notified</span>
+      {/* Main Lab Area */}
+      <div className="flex-1 flex overflow-hidden">
+        {/* File Explorer Sidebar */}
+        {showFileExplorer && (
+          <aside className="w-64 border-r border-hairline bg-surface flex flex-col overflow-hidden">
+            <div className="px-3 py-2.5 border-b border-hairline bg-inset flex items-center justify-between">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Lab Files</span>
+              <FolderOpen className="w-3.5 h-3.5 text-ink-muted" />
+            </div>
+            <div className="flex-1 overflow-y-auto p-2">
+              <div className="space-y-1">
+                {labFiles.map((file) => (
+                  <button
+                    key={file.path}
+                    type="button"
+                    onClick={() => {
+                      setActiveFile(file.path);
+                      setFileContent(file.content);
+                    }}
+                    className={`w-full px-2.5 py-2 rounded-lg text-left text-xs transition-all flex items-center gap-2 ${
+                      activeFile === file.path
+                        ? 'bg-[#2563EB]/10 text-[#2563EB] border border-[#2563EB]/20'
+                        : 'text-ink-secondary hover:bg-inset'
+                    }`}
+                  >
+                    {file.isEditable ? <FileCode className="w-3.5 h-3.5" /> : <FolderOpen className="w-3.5 h-3.5" />}
+                    <span className="truncate flex-1">{file.name}</span>
+                    {!file.isEditable && <span className="text-[9px] px-1.5 py-0.5 rounded bg-surface border border-hairline text-ink-muted">RO</span>}
+                  </button>
+                ))}
               </div>
             </div>
-          )}
-        </div>
-      </aside>
-
-      {/* Right: Module Content */}
-      <div className="lg:col-span-8 bg-surface border border-hairline rounded-xl p-6 space-y-6">
-        {/* Concept Block */}
-        {activeModule === 'concept_block' && (
-          <div className="space-y-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted mb-1">
-                  1. Concept Block
-                </div>
-                <h2 className="text-lg font-semibold text-ink">Understand the Mental Model</h2>
+            <div className="px-2 pb-2">
+              <div className="text-[10px] font-medium text-ink-muted uppercase tracking-wider mb-2">Module Tracker</div>
+              <div className="space-y-1.5">
+                {MODULE_KEYS.map((moduleKey) => {
+                  const status = getModuleStatus(moduleKey);
+                  const accessible = canAccessModule(moduleKey);
+                  const isDone = status === 'CLEARED';
+                  return (
+                    <button
+                      key={moduleKey}
+                      type="button"
+                      onClick={() => accessible && startModule(moduleKey)}
+                      disabled={!accessible}
+                      className={`w-full px-2.5 py-2 rounded-lg text-left text-[11px] transition-all ${
+                        activeModule === moduleKey
+                          ? 'bg-[#2563EB]/10 text-[#2563EB] border border-[#2563EB]/20'
+                          : isDone
+                          ? 'bg-[#ECFDF5] text-[#047857]'
+                          : status === 'IN_PROGRESS'
+                          ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                          : accessible
+                          ? 'text-ink-secondary hover:bg-inset'
+                          : 'opacity-40 text-ink-muted cursor-not-allowed'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-medium ${isDone ? 'bg-[#047857] text-white' : status === 'IN_PROGRESS' ? 'bg-[#1D4ED8] text-white' : 'bg-surface border border-hairline text-ink-muted'}`}>
+                          {isDone ? <CheckCircle2 className="w-3 h-3" /> : MODULE_KEYS.indexOf(moduleKey) + 1}
+                        </span>
+                        <span className="truncate">{MODULE_LABELS[moduleKey]}</span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
-              <button
-                type="button"
-                onClick={askSocraticHint}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-inset hover:bg-subtle text-xs font-medium text-ink"
-              >
-                <Lightbulb className="w-3.5 h-3.5" />
-                Ask Socratic AI
-              </button>
             </div>
-
-            <div className="p-4 rounded-xl bg-[#EFF6FF]/60 border border-[#BFDBFE] space-y-3 prose prose-sm max-w-none">
-              <div dangerouslySetInnerHTML={{ __html: labContent.readme }} />
-            </div>
-
-            <div className="flex items-center justify-between pt-2 border-t border-hairline">
-              <span className="text-xs text-ink-muted">Read the analogy. No code yet.</span>
-              <button
-                type="button"
-                onClick={() => startModule('guided_stub')}
-                className="btn-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                Start Guided Stub
-              </button>
-            </div>
-          </div>
+          </aside>
         )}
 
-        {/* Guided Stub */}
-        {activeModule === 'guided_stub' && (
-          <div className="space-y-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted mb-1">
-                  2. Guided Stub
-                </div>
-                <h2 className="text-lg font-semibold text-ink">Write Your Code</h2>
+        {/* Editor + Terminal */}
+        <div className="flex-1 flex flex-col overflow-hidden relative">
+          {/* Editor Pane */}
+          <div className="flex-1 border-b border-hairline bg-surface relative" style={{ height: `${editorHeight}px`, minHeight: '200px', maxHeight: 'calc(100% - 120px)' }}>
+            <div className="px-3 py-2 border-b border-hairline bg-inset flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                {activeFile && labFiles.find(f => f.path === activeFile) && (
+                  <>
+                    {(labFiles.find(f => f.path === activeFile)!.isEditable ? <FileCode /> : <FolderOpen />) as React.ReactNode}
+                    <span className="text-xs font-medium text-ink truncate max-w-[200px]">
+                      {labFiles.find(f => f.path === activeFile)!.name}
+                    </span>
+                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-inset border border-hairline text-ink-muted font-mono uppercase">
+                      {labFiles.find(f => f.path === activeFile)!.language}
+                    </span>
+                  </>
+                )}
               </div>
-              <button
-                type="button"
-                onClick={askSocraticHint}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-inset hover:bg-subtle text-xs font-medium text-ink"
-              >
-                <Lightbulb className="w-3.5 h-3.5" />
-                Ask Socratic AI
-              </button>
+              <div className="flex items-center gap-1.5">
+                {activeFile && labFiles.find(f => f.path === activeFile)?.isEditable && (
+                  <button
+                    type="button"
+                    onClick={saveFile}
+                    className="px-2.5 py-1 rounded-lg border border-hairline bg-surface hover:bg-inset text-[10px] font-medium text-ink transition-colors flex items-center gap-1"
+                    title="Save (Ctrl+S)"
+                  >
+                    <Save className="w-3 h-3" />
+                    Save
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setEditorHeight(h => Math.min(h + 100, 600))}
+                  className="p-1.5 rounded-lg border border-hairline bg-surface hover:bg-inset text-ink-muted transition-colors"
+                  title="Increase editor height"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditorHeight(h => Math.max(h - 100, 150))}
+                  className="p-1.5 rounded-lg border border-hairline bg-surface hover:bg-inset text-ink-muted transition-colors"
+                  title="Decrease editor height"
+                >
+                  <Minimize2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
+            
+            <div className="absolute inset-0 p-2" style={{ top: '38px' }}>
+              {activeFile ? (
+                <textarea
+                  value={fileContent}
+                  onChange={handleFileContentChange}
+                  className="w-full h-full font-mono text-xs bg-surface text-ink border border-hairline rounded-lg resize-none focus:outline-none focus:ring-1 focus:ring-[#2563EB] p-3"
+                  spellCheck={false}
+                  placeholder={labFiles.find(f => f.path === activeFile)?.isEditable 
+                    ? '# Replace every # TODO with real code...' 
+                    : '# Read-only file — use terminal to view other files'}
+                  readOnly={!labFiles.find(f => f.path === activeFile)?.isEditable}
+                  onKeyDown={(e) => {
+                    if (e.key === 's' && (e.ctrlKey || e.metaKey)) {
+                      e.preventDefault();
+                      saveFile();
+                    }
+                  }}
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-ink-muted text-xs">
+                  Select a file from the explorer
+                </div>
+              )}
+            </div>
+            
+            {/* Resize handle */}
+            <div 
+              className="absolute bottom-0 left-0 right-0 h-1 cursor-row-resize bg-transparent hover:bg-[#2563EB]/20 transition-colors"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                const startY = e.clientY;
+                const startHeight = editorHeight;
+                const onMouseMove = (moveEvent: MouseEvent) => {
+                  const delta = startY - moveEvent.clientY;
+                  setEditorHeight(Math.max(150, Math.min(600, startHeight + delta)));
+                };
+                const onMouseUp = () => {
+                  document.removeEventListener('mousemove', onMouseMove);
+                  document.removeEventListener('mouseup', onMouseUp);
+                };
+                document.addEventListener('mousemove', onMouseMove);
+                document.addEventListener('mouseup', onMouseUp);
+              }}
+            />
+          </div>
 
-            <div className="border border-hairline rounded-xl overflow-hidden">
-              <div className="px-4 py-2.5 bg-inset border-b border-hairline flex items-center justify-between text-xs">
-                <span className="font-semibold text-ink inline-flex items-center gap-1.5">
-                  <Code2 className="w-3.5 h-3.5 text-[#2563EB]" />
-                  starter.py
-                </span>
-                <span className="font-mono text-[10px] uppercase text-ink-muted">python</span>
+          {/* Terminal Pane */}
+          <div className="flex-1 min-h-[180px] max-h-[400px] bg-[#0D1117] relative flex flex-col">
+            <div className="px-3 py-2 border-b border-[#30363D] bg-[#161B22] flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#FF5F57]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#FFBD2E]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#28CA42]" />
+                <span className="text-[10px] font-mono text-[#8B949E] ml-2">terminal — Day {dayNumber} Lab</span>
               </div>
-              <textarea
-                value={editedStarterCode}
-                onChange={handleStarterCodeChange}
-                className="w-full h-[400px] p-4 font-mono text-xs bg-surface text-ink border-none resize-none focus:outline-none"
+              <div className="flex items-center gap-1.5">
+                <span className={`text-[9px] px-1.5 py-0.5 rounded ${runningGate ? 'bg-[#FFBD2E]/20 text-[#FFBD2E]' : 'bg-[#28CA42]/20 text-[#28CA42]'}`}>
+                  {runningGate ? <Zap className="w-2.5 h-2.5 inline-block animate-pulse" /> : '●'} {runningGate ? 'Running...' : 'Ready'}
+                </span>
+                <button
+                  type="button"
+                  onClick={clearTerminal}
+                  className="p-1.5 rounded-lg border border-[#30363D] bg-[#161B22] hover:bg-[#21262D] text-[#8B949E] transition-colors"
+                  title="Clear terminal"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+            
+            <div 
+              ref={terminalRef}
+              className="flex-1 overflow-y-auto p-3 font-mono text-xs text-[#E6EDF3]"
+              onClick={handleTerminalFocus}
+            >
+              {terminalLines.map((line, i) => (
+                <div key={i} className="whitespace-pre-wrap break-all leading-relaxed">
+                  <span className={`
+                    ${line.type === 'command' && 'text-[#7EE787]'}
+                    ${line.type === 'output' && 'text-[#E6EDF3]'}
+                    ${line.type === 'error' && 'text-[#F85149]'}
+                    ${line.type === 'system' && 'text-[#8B949E]'}
+                  `}>
+                    {line.text}
+                  </span>
+                </div>
+              ))}
+            </div>
+            
+            {/* Terminal Input */}
+            <div className="px-3 py-2 border-t border-[#30363D] bg-[#161B22] flex items-center gap-2">
+              <span className="text-[#7EE787] font-mono text-xs shrink-0">$</span>
+              <input
+                ref={terminalInputRef}
+                type="text"
+                value={terminalInput}
+                onChange={(e) => setTerminalInput(e.target.value)}
+                onKeyDown={handleTerminalKeyDown}
+                onFocus={handleTerminalFocus}
+                onBlur={handleTerminalBlur}
+                className="flex-1 bg-transparent border-none text-[#E6EDF3] text-xs font-mono focus:outline-none"
+                placeholder="Type 'help' for commands..."
+                autoComplete="off"
                 spellCheck={false}
-                placeholder="# Replace every # TODO with real code..."
               />
             </div>
-
-            <div className="flex items-center justify-between pt-2 border-t border-hairline">
-              <span className="text-xs text-ink-muted">Save your code, then run the gate.</span>
-              <button
-                type="button"
-                onClick={() => startModule('auto_check_gate')}
-                className="btn-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium"
-              >
-                <Play className="w-3.5 h-3.5" />
-                Run Auto-Check Gate
-              </button>
-            </div>
           </div>
-        )}
+        </div>
+      </div>
 
-        {/* Auto-Check Gate */}
-        {activeModule === 'auto_check_gate' && (
-          <div className="space-y-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted mb-1">
-                  3. Auto-Check Gate
-                </div>
-                <h2 className="text-lg font-semibold text-ink">Instant Feedback</h2>
-              </div>
-              <button
-                type="button"
-                onClick={askSocraticHint}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-inset hover:bg-subtle text-xs font-medium text-ink"
-              >
-                <Lightbulb className="w-3.5 h-3.5" />
-                Ask Socratic AI
-              </button>
-            </div>
-
-            <div className="border border-hairline rounded-xl overflow-hidden">
-              <div className="px-4 py-2.5 bg-inset border-b border-hairline flex items-center justify-between text-xs">
-                <span className="font-semibold text-ink inline-flex items-center gap-1.5">
-                  <Terminal className="w-3.5 h-3.5 text-[#2563EB]" />
-                  test_gate.py output
-                </span>
-                <button
-                  type="button"
-                  onClick={runAutoCheckGate}
-                  disabled={runningGate}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium ${runningGate ? 'opacity-50 cursor-not-allowed' : 'btn-primary'}`}
-                >
-                  {runningGate ? (
-                    <>
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      Running...
-                    </>
-                  ) : (
-                    <>
-                      <Play className="w-3.5 h-3.5" />
-                      Run Gate
-                    </>
-                  )}
-                </button>
-              </div>
-              <pre className="p-4 text-xs font-mono bg-surface text-ink overflow-x-auto leading-relaxed min-h-[200px]">
-                {gateResult?.output || labContent.testGateOutput || 'Click "Run Gate" to execute test_gate.py against your starter.py.\n\nPlain-English pass/fail messages will appear here.\n\nIf FAIL: read the message, fix starter.py, run again.\n\nIf CLEARED: you may proceed to Quick Review.'}
-              </pre>
-            </div>
-
-            {gateResult && (
-              <div className={`p-4 rounded-xl ${gateResult.passed ? 'bg-[#ECFDF5] border border-[#A7F3D0]' : 'bg-[#FEF2F2] border border-[#FECACA]'}`}>
-                <div className="flex items-center gap-2 mb-2">
-                  {gateResult.passed ? (
-                    <CheckCircle2 className="w-5 h-5 text-[#047857]" />
-                  ) : (
-                    <AlertTriangle className="w-5 h-5 text-[#B91C1C]" />
-                  )}
-                  <span className={`font-semibold ${gateResult.passed ? 'text-[#047857]' : 'text-[#B91C1C]'}`}>
-                    {gateResult.passed ? 'GATE CLEARED' : 'GATE NOT CLEARED'}
-                  </span>
-                  <span className="ml-auto text-xs font-mono tabular-nums text-ink-muted">
-                    Score: {gateResult.score}%
-                  </span>
-                </div>
-                <p className="text-xs text-ink-muted">
-                  {gateResult.passed
-                    ? 'All checks passed. You may proceed to Quick Review.'
-                    : 'Read the FAIL messages above. Fix your starter.py, then run the gate again.'}
-                </p>
-              </div>
-            )}
-
-            {gateResult?.passed && (
-              <div className="flex items-center justify-between pt-2 border-t border-hairline">
-                <span className="text-xs text-ink-muted">Gate cleared. Confirm understanding.</span>
-                <button
-                  type="button"
-                  onClick={() => startModule('quick_review')}
-                  className="btn-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  Quick Review
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Quick Review */}
-        {activeModule === 'quick_review' && (
-          <div className="space-y-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted mb-1">
-                  4. Quick Review
-                </div>
-                <h2 className="text-lg font-semibold text-ink">Confirm Understanding</h2>
-              </div>
-              <button
-                type="button"
-                onClick={askSocraticHint}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-inset hover:bg-subtle text-xs font-medium text-ink"
-              >
-                <Lightbulb className="w-3.5 h-3.5" />
-                Ask Socratic AI
-              </button>
-            </div>
-
-            <div className="p-4 rounded-xl border border-hairline bg-inset space-y-4">
-              <div>
-                <h3 className="text-xs font-semibold text-ink mb-2">Self-Check Questions</h3>
-                <ul className="space-y-2 text-xs text-ink-secondary">
-                  <li className="flex items-start gap-2"><Sparkles className="w-3.5 h-3.5 text-[#2563EB] shrink-0 mt-0.5" /> Can I explain the kitchen metaphor in my own words?</li>
-                  <li className="flex items-start gap-2"><Sparkles className="w-3.5 h-3.5 text-[#2563EB] shrink-0 mt-0.5" /> Do I understand why each validation check matters?</li>
-                  <li className="flex items-start gap-2"><Sparkles className="w-3.5 h-3.5 text-[#2563EB] shrink-0 mt-0.5" /> Can I predict what the gate will say for edge cases?</li>
-                  <li className="flex items-start gap-2"><Sparkles className="w-3.5 h-3.5 text-[#2563EB] shrink-0 mt-0.5" /> Am I ready for Day {dayNumber + 1}?</li>
-                </ul>
-              </div>
-
-              <div className="p-3 rounded-lg bg-surface border border-hairline">
-                <p className="text-xs text-ink-secondary">When you're confident, mark this module complete. This unlocks the next day's lab.</p>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between pt-2 border-t border-hairline">
-              <span className="text-xs text-ink-muted">Mark complete to finish Day {dayNumber}.</span>
-              <button
-                type="button"
-                onClick={completeQuickReview}
-                className="btn-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                Complete Day {dayNumber}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Day Selector */}
-        <div className="pt-4 border-t border-hairline flex flex-wrap items-center gap-3">
+      {/* Day Selector Bar */}
+      <div className="px-4 py-3 border-t border-hairline bg-inset">
+        <div className="flex flex-wrap items-center gap-3">
           <span className="text-xs font-medium text-ink-muted">Switch Day:</span>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1.5 flex-1">
             {Array.from({ length: 15 }, (_, i) => i + 1).map((d) => (
               <button
                 key={d}
                 type="button"
-                onClick={() => setDayNumber(d)}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium tabular-nums transition-colors ${
-                  d === dayNumber
-                    ? 'bg-[#2563EB] text-white'
-                    : d <= activeWaveNumber
-                    ? 'bg-inset border border-hairline text-ink hover:bg-subtle'
-                    : 'bg-surface border border-hairline text-ink-muted cursor-not-allowed opacity-50'
-                }`}
+                onClick={() => { setDayNumber(d); setTerminalInput(''); }}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium tabular-nums transition-all ${d === dayNumber ? 'bg-[#2563EB] text-white shadow-sm' : d <= activeWaveNumber ? 'bg-surface border border-hairline text-ink hover:bg-inset' : 'bg-surface border border-hairline text-ink-muted cursor-not-allowed opacity-50'}`}
                 disabled={d > activeWaveNumber}
                 title={d > activeWaveNumber ? `Unlocks at Wave ${d}` : ''}
               >
