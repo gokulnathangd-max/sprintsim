@@ -1812,11 +1812,4 @@ router.post('/:roomId/lab-gate/:dayNumber', async (req: AuthedRequest, res) => {
   }
 });
 
-    res.json({ passed, output, score });
-  } catch (err) {
-    console.error('Lab gate execution failed:', err);
-    res.status(500).json({ error: 'Gate execution failed.', output: String(err), score: 0 });
-  }
-});
-
 export default router;
