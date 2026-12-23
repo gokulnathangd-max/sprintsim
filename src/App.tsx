@@ -13,6 +13,7 @@ import { StudentDashboard } from './components/StudentDashboard';
 import { TicketWorkspacePage } from './components/TicketWorkspacePage';
 import { ThemeProvider } from './theme';
 import type { User } from './types';
+import { VirtualLabView } from './components/VirtualLabView';
 
 function AppShell() {
   const navigate = useNavigate();

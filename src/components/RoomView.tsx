@@ -296,10 +296,7 @@ export function RoomView({ user }: { user: User }) {
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-inset border border-hairline text-xs text-ink-muted tabular-nums">
               <Users className="w-3.5 h-3.5" />
               {members.length}
-            </div>
-
-            {isMentor {isMentor && ({isMentor && ( (
-    {activeTab === 'lab' {isMentor && ({isMentor && ( (
+            {isMentor && (
               <button
                 type="button"
                 onClick={() => setDeleteRoomOpen(true)}
@@ -386,8 +383,7 @@ export function RoomView({ user }: { user: User }) {
               Virtual Lab
             </button>
 
-            {isMentor {isMentor && ({isMentor && ( (
-    {activeTab === 'lab' {isMentor && ({isMentor && ( (
+            {isMentor && (
               <>
                 <button
                   type="button"
@@ -482,8 +478,7 @@ export function RoomView({ user }: { user: User }) {
             )}
           </div>
 
-          {isMentor {isMentor && ({isMentor && ( (
-    {activeTab === 'lab' {isMentor && ({isMentor && ( (
+          {isMentor && (
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <select
                 aria-label="Current Active Wave"
@@ -735,5 +730,6 @@ export function RoomView({ user }: { user: User }) {
         }}
       />
     </div>
+  </div>
   );
 }
