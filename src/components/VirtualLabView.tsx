@@ -367,7 +367,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
     
     addTerminalLine({ type: 'system', text: `$ ` });
     setTerminalInput('');
-    setTimeout(() => { terminalRef.current?.scrollTop = terminalRef.current?.scrollHeight || 0; }, 0);
+    setTimeout(() => { if (terminalRef.current) terminalRef.current.scrollTop = terminalRef.current.scrollHeight; }, 0);
   }
 
   async function runGateFromTerminal() {
@@ -682,7 +682,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
     
     addTerminalLine({ type: 'system', text: `$ ` });
     setTerminalInput('');
-    setTimeout(() => { terminalRef.current?.scrollTop = terminalRef.current?.scrollHeight || 0; }, 0);
+    setTimeout(() => { if (terminalRef.current) terminalRef.current.scrollTop = terminalRef.current.scrollHeight; }, 0);
   }
 
   async function runGateFromTerminal() {
@@ -938,7 +938,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
     
     addTerminalLine({ type: 'system', text: `$ ` });
     setTerminalInput('');
-    setTimeout(() => { terminalRef.current?.scrollTop = terminalRef.current?.scrollHeight || 0; }, 0);
+    setTimeout(() => { if (terminalRef.current) terminalRef.current.scrollTop = terminalRef.current.scrollHeight; }, 0);
   }
 
   async function runGateFromTerminal() {
