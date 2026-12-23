@@ -847,14 +847,14 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
     );
   }
 
-  // WORKSPACE VIEW — Simplified for now, can expand later
+  // WORKSPACE VIEW
   return (
-    <div style={{ ...baseStyle, display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+    <div style={{ ...baseStyle, display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
       {/* Workspace Header */}
       <div style={{
         height: 56, backgroundColor: '#fff', borderBottom: `1px solid ${BORDER}`,
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '0 24px', position: 'sticky', top: 0, zIndex: 50,
+        padding: '0 24px', flexShrink: 0, zIndex: 50,
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <button type="button" onClick={goToLanding} style={{ padding: 8, color: TEXT_MUTED, background: 'none', border: 'none', borderRadius: 6, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onMouseEnter={(e) => e.currentTarget.style.color = TEXT_PRIMARY}>
@@ -884,10 +884,10 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
         </div>
       </div>
 
-      <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
+      <div style={{ flex: 1, display: 'flex', overflow: 'hidden', minHeight: 0 }}>
         {/* File Explorer Sidebar */}
         {showFileExplorer && (
-          <aside style={{ width: 260, borderRight: `1px solid ${BORDER}`, backgroundColor: '#fff', display: 'flex', flexDirection: 'column' }}>
+          <aside style={{ width: 260, borderRight: `1px solid ${BORDER}`, backgroundColor: '#fff', display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
             <div style={{ padding: '12px 16px', borderBottom: `1px solid ${BORDER}`, fontSize: 10, fontWeight: 600, color: TEXT_MUTED, textTransform: 'uppercase', letterSpacing: '0.5px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <span>Lab Files</span>
               <FolderOpen style={{ width: 14, height: 14, color: TEXT_MUTED }} />
@@ -926,10 +926,10 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
         )}
 
         {/* Editor + Terminal */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, backgroundColor: PAGE_BG }}>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, backgroundColor: PAGE_BG, overflow: 'hidden' }}>
           {/* Editor Pane */}
-          <div style={{ flex: 1, borderBottom: `1px solid ${BORDER}`, display: 'flex', flexDirection: 'column', minHeight: 200, maxHeight: 'calc(100% - 120px)', height: editorHeight }}>
-            <div style={{ padding: '10px 16px', borderBottom: `1px solid ${BORDER}`, backgroundColor: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ flex: 1, borderBottom: `1px solid ${BORDER}`, display: 'flex', flexDirection: 'column', minHeight: 200, maxHeight: '60%' }}>
+            <div style={{ padding: '10px 16px', borderBottom: `1px solid ${BORDER}`, backgroundColor: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 {activeFile && labFiles.find(f => f.path === activeFile) && (
                   <>
@@ -953,7 +953,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                 )}
               </div>
             </div>
-            <div style={{ flex: 1, padding: 12, overflow: 'auto' }}>
+            <div style={{ flex: 1, padding: 12, overflow: 'auto', minHeight: 0 }}>
               {activeFile ? (
                 <textarea
                   value={fileContent}
@@ -973,7 +973,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                 <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: TEXT_MUTED, fontSize: 13 }}>Select a file from the explorer</div>
               )}
             </div>
-            <div style={{ height: 4, cursor: 'row-resize', backgroundColor: 'transparent', position: 'relative' }} onMouseDown={(e) => {
+            <div style={{ height: 4, cursor: 'row-resize', backgroundColor: 'transparent', position: 'relative', flexShrink: 0 }} onMouseDown={(e) => {
               e.preventDefault();
               const startY = e.clientY;
               const startHeight = editorHeight;
@@ -988,8 +988,8 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
           </div>
 
           {/* Terminal Pane */}
-          <div style={{ height: 'calc(100% - ' + editorHeight + 'px)', minHeight: 200, maxHeight: 400, backgroundColor: '#0d1117', display: 'flex', flexDirection: 'column' }}>
-            <div style={{ padding: '8px 12px', borderBottom: '1px solid #30363d', backgroundColor: '#161b22', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ flex: 1, minHeight: 200, maxHeight: '50%', backgroundColor: '#0d1117', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <div style={{ padding: '8px 12px', borderBottom: '1px solid #30363d', backgroundColor: '#161b22', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#ff5f57' }} />
                 <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: '#ffbd2e' }} />
@@ -1005,7 +1005,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                 </button>
               </div>
             </div>
-            <div ref={terminalRef} style={{ flex: 1, overflowY: 'auto', padding: 12, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11, lineHeight: 1.6, color: '#e6edf3' }} onClick={() => terminalInputRef.current?.focus()}>
+            <div ref={terminalRef} style={{ flex: 1, overflowY: 'auto', padding: 12, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11, lineHeight: 1.6, color: '#e6edf3', minHeight: 0 }} onClick={() => terminalInputRef.current?.focus()}>
               {terminalLines.map((line, i) => (
                 <div key={i} style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: 1.6 }}>
                   <span style={{
@@ -1021,7 +1021,7 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
                 </div>
               ))}
             </div>
-            <div style={{ padding: '8px 12px', borderTop: '1px solid #30363d', backgroundColor: '#161b22', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ padding: '8px 12px', borderTop: '1px solid #30363d', backgroundColor: '#161b22', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
               <span style={{ color: '#7ee787', fontFamily: 'ui-monospace, monospace', fontSize: 11 }}>$</span>
               <input
                 ref={terminalInputRef}
