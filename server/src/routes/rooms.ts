@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { getDb } from '../db.ts';
 import { requireAuth, requireMentor, type AuthedRequest } from '../auth.ts';
 import {
@@ -1642,6 +1643,8 @@ router.post('/:roomId/lab-progress/:dayNumber/:moduleKey', (req: AuthedRequest, 
 /* ── Virtual Lab Content & Gate Routes ── */
 
 function getLabEnvPath(dayNumber: number): string {
+  const __filename = fileURLToPath(import.meta.url);
+  const __dirname = path.dirname(__filename);
   const base = path.resolve(__dirname, '..', '..', '..');
   const labPath = `${base}/lab_env/day_${String(dayNumber).padStart(2, '0')}`;
   console.log('[LAB DEBUG] Resolved lab path:', labPath);
