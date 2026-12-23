@@ -63,12 +63,16 @@ export function RoomView({ user }: { user: User }) {
   const [deleteRoomOpen, setDeleteRoomOpen] = useState(false);
   const [memberToRemove, setMemberToRemove] = useState<RoomMember | null>(null);
 
+  // DEBUG: Visible indicator
+  const searchParams = new URLSearchParams(location.search);
+  const isLabMode = searchParams.get('lab') === 'workspace';
+  
   // Check for lab=workspace URL parameter to open Virtual Lab directly
   useEffect(() => {
-    const searchParams = new URLSearchParams(location.search);
     console.log('[RoomView] location.search:', location.search);
     console.log('[RoomView] searchParams:', searchParams.toString());
-    if (searchParams.get('lab') === 'workspace') {
+    console.log('[RoomView] isLabMode:', isLabMode);
+    if (isLabMode) {
       console.log('[RoomView] Setting activeTab to lab');
       setActiveTab('lab');
     }
@@ -582,6 +586,21 @@ export function RoomView({ user }: { user: User }) {
           </button>
         </div>
       )}
+
+      {/* DEBUG BANNER */}
+      <div style={{
+        backgroundColor: isLabMode ? '#fef3c7' : '#f0fdf4',
+        border: `2px solid ${isLabMode ? '#f59e0b' : '#10b981'}`,
+        borderRadius: '8px',
+        margin: '8px 16px',
+        padding: '8px 12px',
+        fontSize: '12px',
+        fontFamily: 'monospace',
+        color: isLabMode ? '#92400e' : '#065f46',
+      }}>
+        <strong>DEBUG:</strong> activeTab = <code>{activeTab}</code> | isLabMode = <code>{String(isLabMode)}</code> | location.search = <code>{location.search}</code>
+        {isLabMode && <span style={{marginLeft: '12px', color: '#10b981'}}><strong>→ Rendering VirtualLabView</strong></span>}
+      </div>
 
       {/* Main Content */}
       {room.status === 'LOBBY' ? (
