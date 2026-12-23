@@ -1669,14 +1669,14 @@ router.get('/:roomId/lab-content/:dayNumber', async (req: AuthedRequest, res) =>
   }
 
   const labPath = getLabEnvPath(dayNumber);
-  const fs = require('node:fs');
-  const path = require('node:path');
+  const fs = await import('node:fs');
+  const pathMod = await import('node:path');
 
   try {
-    const readmePath = path.join(labPath, 'README.md');
-    const starterPath = path.join(labPath, 'starter.py');
-    const gatePath = path.join(labPath, 'test_gate.py');
-    const fixturesDir = path.join(labPath, 'fixtures');
+    const readmePath = pathMod.join(labPath, 'README.md');
+    const starterPath = pathMod.join(labPath, 'starter.py');
+    const gatePath = pathMod.join(labPath, 'test_gate.py');
+    const fixturesDir = pathMod.join(labPath, 'fixtures');
 
     const readme = fs.existsSync(readmePath) ? fs.readFileSync(readmePath, 'utf-8') : '';
     const starterCode = fs.existsSync(starterPath) ? fs.readFileSync(starterPath, 'utf-8') : '';
@@ -1686,7 +1686,7 @@ router.get('/:roomId/lab-content/:dayNumber', async (req: AuthedRequest, res) =>
     if (fs.existsSync(fixturesDir)) {
       const fixtureFiles = fs.readdirSync(fixturesDir);
       for (const f of fixtureFiles) {
-        const fp = path.join(fixturesDir, f);
+        const fp = pathMod.join(fixturesDir, f);
         if (fs.statSync(fp).isFile()) {
           fixtures[f] = fs.readFileSync(fp, 'utf-8');
         }
@@ -1709,7 +1709,7 @@ router.get('/:roomId/lab-content/:dayNumber', async (req: AuthedRequest, res) =>
   }
 });
 
-router.post('/:roomId/lab-gate/:dayNumber', (req: AuthedRequest, res) => {
+router.post('/:roomId/lab-gate/:dayNumber', async (req: AuthedRequest, res) => {
   const user = req.user!;
   const roomId = String(req.params.roomId);
   const dayNumber = Number(req.params.dayNumber);
@@ -1733,29 +1733,30 @@ router.post('/:roomId/lab-gate/:dayNumber', (req: AuthedRequest, res) => {
   }
 
   const labPath = getLabEnvPath(dayNumber);
-  const fs = require('node:fs');
-  const path = require('node:path');
-  const { spawnSync } = require('node:child_process');
+  const fs = await import('node:fs');
+  const pathMod = await import('node:path');
+  const { spawnSync } = await import('node:child_process');
+  const os = await import('node:os');
 
   try {
     // Write the student's starter.py to a temporary location
-    const tempDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), `lab_gate_${dayNumber}_`));
-    const tempStarter = path.join(tempDir, 'starter.py');
-    const tempFixtures = path.join(tempDir, 'fixtures');
+    const tempDir = fs.mkdtempSync(pathMod.join(os.tmpdir(), `lab_gate_${dayNumber}_`));
+    const tempStarter = pathMod.join(tempDir, 'starter.py');
+    const tempFixtures = pathMod.join(tempDir, 'fixtures');
     fs.mkdirSync(tempFixtures, { recursive: true });
 
     fs.writeFileSync(tempStarter, starterCode);
 
     // Copy fixtures
-    const srcFixtures = path.join(labPath, 'fixtures');
+    const srcFixtures = pathMod.join(labPath, 'fixtures');
     if (fs.existsSync(srcFixtures)) {
       for (const f of fs.readdirSync(srcFixtures)) {
-        fs.copyFileSync(path.join(srcFixtures, f), path.join(tempFixtures, f));
+        fs.copyFileSync(pathMod.join(srcFixtures, f), pathMod.join(tempFixtures, f));
       }
     }
 
     // Copy test_gate.py and modify it to use the temp paths
-    const gatePath = path.join(labPath, 'test_gate.py');
+    const gatePath = pathMod.join(labPath, 'test_gate.py');
     if (!fs.existsSync(gatePath)) {
       res.status(500).json({ error: 'test_gate.py not found for this day.' });
       return;
@@ -1770,7 +1771,7 @@ router.post('/:roomId/lab-gate/:dayNumber', (req: AuthedRequest, res) => {
       /os\.path\.join\(os\.path\.dirname\(__file__\),\s*["']starter\.py["']\)/g,
       `os.path.join("${tempDir.replace(/\\/g, '\\\\')}", "starter.py")`
     );
-    const tempGate = path.join(tempDir, 'test_gate.py');
+    const tempGate = pathMod.join(tempDir, 'test_gate.py');
     fs.writeFileSync(tempGate, gateCode);
 
     // Run the gate
