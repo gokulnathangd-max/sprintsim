@@ -14,7 +14,7 @@ Create a project specification dictionary that defines the structure for a new c
 | File | Type | Description |
 |------|------|-------------|
 | `README.md` | Read-Only | This instruction file |
-| `sample_grievances.csv` | Read-Only | Sample grievance data (5 records) |
+| `sample_grievances.csv` | Read-Only | Sample grievance data (5 records) in `fixtures/` |
 | `starter.py` | **Editable** | Implement `init_project_spec()` here |
 | `test_gate.py` | Read-Only | Auto-check gate — run to verify your implementation |
 
@@ -57,7 +57,7 @@ Your `init_project_spec()` function must return a dictionary with exactly these 
 - AI will NOT bypass gate checks
 - Use hints to understand *why* a check fails
 
-## Sample Data Format (sample_grievances.csv)
+## Sample Data Format (fixtures/sample_grievances.csv)
 ```csv
 text,severity,ward_id
 "Pothole on Main Street near Ward 3",HIGH,3
