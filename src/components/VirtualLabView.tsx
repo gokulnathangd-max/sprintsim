@@ -294,7 +294,9 @@ export function VirtualLabView({ roomId, activeWaveNumber, user, onOpenAiWithQue
     
     // Scroll to bottom
     setTimeout(() => {
-      terminalRef.current?.scrollTop = terminalRef.current?.scrollHeight || 0;
+      if (terminalRef.current) {
+        terminalRef.current.scrollTop = terminalRef.current.scrollHeight;
+      }
     }, 0);
   }
 
