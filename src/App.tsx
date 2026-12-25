@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useNavigate, useSearchParams, useParams } from 'react-router-dom';
 import { api } from './api';
 import { AuthPage } from './components/AuthPage';
 import { BadgeVerifyPage } from './components/BadgeVerifyPage';
@@ -14,6 +14,17 @@ import { TicketWorkspacePage } from './components/TicketWorkspacePage';
 import { ThemeProvider } from './theme';
 import type { User } from './types';
 import { VirtualLabView } from './components/VirtualLabView';
+
+function LabRouteWrapper({ user }: { user: User }) {
+  const { roomId: routeRoomId, dayNumber: routeDayNumber } = useParams<{ roomId?: string; dayNumber?: string }>();
+  const [searchParams] = useSearchParams();
+
+  // Support /rooms/:roomId/lab/:dayNumber (route params) and /lab?roomId=...&day=... (query params)
+  const roomId = routeRoomId || searchParams.get('roomId') || '1';
+  const dayNum = Number(routeDayNumber || searchParams.get('day') || searchParams.get('dayNumber') || '1') || 1;
+
+  return <VirtualLabView roomId={roomId} activeWaveNumber={dayNum} user={user} />;
+}
 
 function AppShell() {
   const navigate = useNavigate();
@@ -77,7 +88,8 @@ function AppShell() {
                     path="/rooms/:roomId/tickets/:ticketId/workspace"
                     element={<TicketWorkspacePage user={user} />}
                   />
-                  <Route path="/lab" element={<VirtualLabView roomId="1" activeWaveNumber={1} user={user} />} />
+                  <Route path="/rooms/:roomId/lab/:dayNumber" element={<LabRouteWrapper user={user} />} />
+                  <Route path="/lab" element={<LabRouteWrapper user={user} />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </main>

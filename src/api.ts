@@ -187,7 +187,27 @@ export const api = {
         starterCode: string;
         testGateOutput: string;
         fixtures: Record<string, string>;
+        workspacePath?: string | null;
       }>(`/api/rooms/${roomId}/lab-content/${dayNumber}`),
+    getLabWorkspaceFiles: (roomId: string, params: { dayNumber: number }) =>
+      request<{ files: Array<{ name: string; path: string; type: 'file' | 'directory'; size: number }>; workspacePath: string }>(
+        `/api/rooms/${roomId}/lab-workspace/files?dayNumber=${params.dayNumber}`
+      ),
+    labWorkspaceSave: (roomId: string, payload: { dayNumber: number; filePath: string; content: string }) =>
+      request<{ ok: boolean; filePath: string; dayNumber: number }>(`/api/rooms/${roomId}/lab-workspace/save`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    setLabContent: (roomId: string, dayNumber: number, labContent: {
+      readme: string;
+      starterCode: string;
+      testGateOutput: string;
+      fixtures: Record<string, string>;
+    }) =>
+      request<{ ok: boolean }>(`/api/rooms/${roomId}/lab-content/${dayNumber}`, {
+        method: "POST",
+        body: JSON.stringify(labContent),
+      }),
     runLabGate: (roomId: string, dayNumber: number, starterCode: string) =>
       request<{
         passed: boolean;

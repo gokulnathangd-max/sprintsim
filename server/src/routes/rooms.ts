@@ -1651,6 +1651,54 @@ function getLabEnvPath(dayNumber: number): string {
   return labPath;
 }
 
+function getLabWorkspaceRoot(): string {
+  const __filename = fileURLToPath(import.meta.url);
+  const __dirname = path.dirname(__filename);
+  const base = path.resolve(__dirname, '..', '..', '..');
+  return path.join(base, 'workspaces');
+}
+
+function getLabWorkspacePath(roomId: string, userId: string, dayNumber: number): string {
+  return path.join(getLabWorkspaceRoot(), roomId, userId, `day_${String(dayNumber).padStart(2, '0')}`);
+}
+
+function isSafeFileName(filePath: string): boolean {
+  const normalized = path.normalize(filePath);
+  return (
+    !normalized.startsWith('..') &&
+    !normalized.includes(path.sep === '\\' ? '../' : '../') &&
+    !normalized.startsWith(path.sep) &&
+    !normalized.match(/^[A-Za-z]:/)
+  );
+}
+
+function copyLabEnvToWorkspace(roomId: string, userId: string, dayNumber: number): void {
+  const fs = require('fs');
+  const pathMod = require('path');
+  const src = getLabEnvPath(dayNumber);
+  const dest = getLabWorkspacePath(roomId, userId, dayNumber);
+
+  if (!fs.existsSync(src)) return;
+  if (fs.existsSync(dest)) return;
+
+  fs.mkdirSync(dest, { recursive: true });
+
+  function copyRecursive(srcDir: string, destDir: string): void {
+    const entries = fs.readdirSync(srcDir, { withFileTypes: true });
+    for (const entry of entries) {
+      const srcPath = pathMod.join(srcDir, entry.name);
+      const destPath = pathMod.join(destDir, entry.name);
+      if (entry.isDirectory()) {
+        fs.mkdirSync(destPath, { recursive: true });
+        copyRecursive(srcPath, destPath);
+      } else {
+        fs.copyFileSync(srcPath, destPath);
+      }
+    }
+  }
+  copyRecursive(src, dest);
+}
+
 router.get('/:roomId/lab-content/:dayNumber', async (req: AuthedRequest, res) => {
   const user = req.user!;
   const roomId = String(req.params.roomId);
@@ -1668,9 +1716,20 @@ router.get('/:roomId/lab-content/:dayNumber', async (req: AuthedRequest, res) =>
     return;
   }
 
-  const labPath = getLabEnvPath(dayNumber);
   const fs = await import('node:fs');
   const pathMod = await import('node:path');
+
+  // Per-student workspace isolation: students read from their isolated workspace.
+  // Mentors read from the official lab_env source.
+  let readFromWorkspace = false;
+  let workspacePath: string | null = null;
+  if (user.accountType === 'STUDENT') {
+    workspacePath = getLabWorkspacePath(roomId, user.id, dayNumber);
+    copyLabEnvToWorkspace(roomId, user.id, dayNumber);
+    readFromWorkspace = fs.existsSync(workspacePath);
+  }
+
+  const labPath = readFromWorkspace && workspacePath ? workspacePath : getLabEnvPath(dayNumber);
 
   try {
     const readmePath = pathMod.join(labPath, 'README.md');
@@ -1702,6 +1761,7 @@ router.get('/:roomId/lab-content/:dayNumber', async (req: AuthedRequest, res) =>
       starterCode,
       testGateOutput,
       fixtures,
+      workspacePath: readFromWorkspace ? workspacePath : null,
     });
   } catch (err) {
     console.error('Failed to load lab content:', err);
@@ -1709,11 +1769,69 @@ router.get('/:roomId/lab-content/:dayNumber', async (req: AuthedRequest, res) =>
   }
 });
 
-router.post('/:roomId/lab-gate/:dayNumber', async (req: AuthedRequest, res) => {
+/**
+ * POST /:roomId/lab-content/:dayNumber
+ * Mentor-only: save/update official lab files (README.md, starter.py, test_gate.py, fixtures)
+ * in lab_env/day_NN for all students in the room.
+ */
+router.post('/:roomId/lab-content/:dayNumber', requireMentor, async (req: AuthedRequest, res) => {
   const user = req.user!;
   const roomId = String(req.params.roomId);
   const dayNumber = Number(req.params.dayNumber);
-  const starterCode = String(req.body?.starterCode || '');
+  const db = getDb();
+
+  const room = db.prepare('SELECT * FROM rooms WHERE id = ?').get(roomId) as RoomRow | undefined;
+  if (!room || room.mentor_id !== user.id) {
+    res.status(403).json({ error: 'Only the room Mentor can update lab content.' });
+    return;
+  }
+
+  if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 15) {
+    res.status(400).json({ error: 'Invalid dayNumber (1-15).' });
+    return;
+  }
+
+  const { readme, starterCode, testGateOutput, fixtures } = req.body || {};
+  const fs = await import('node:fs');
+  const pathMod = await import('node:path');
+
+  const labPath = getLabEnvPath(dayNumber);
+  fs.mkdirSync(labPath, { recursive: true });
+
+  try {
+    if (typeof readme === 'string') {
+      fs.writeFileSync(pathMod.join(labPath, 'README.md'), readme, 'utf-8');
+    }
+    if (typeof starterCode === 'string') {
+      fs.writeFileSync(pathMod.join(labPath, 'starter.py'), starterCode, 'utf-8');
+    }
+    if (typeof testGateOutput === 'string') {
+      fs.writeFileSync(pathMod.join(labPath, 'test_gate.py'), testGateOutput, 'utf-8');
+    }
+    if (fixtures && typeof fixtures === 'object') {
+      const fixturesDir = pathMod.join(labPath, 'fixtures');
+      fs.mkdirSync(fixturesDir, { recursive: true });
+      for (const [name, content] of Object.entries(fixtures)) {
+        if (!isSafeFileName(name)) continue;
+        fs.writeFileSync(pathMod.join(fixturesDir, name), typeof content === 'string' ? content : String(content), 'utf-8');
+      }
+    }
+
+    res.json({ ok: true, dayNumber, message: 'Lab content saved successfully.' });
+  } catch (err) {
+    console.error('Failed to save lab content:', err);
+    res.status(500).json({ error: 'Failed to save lab content.' });
+  }
+});
+
+/**
+ * GET /:roomId/lab-workspace/files
+ * List files in the student's isolated lab workspace.
+ */
+router.get('/:roomId/lab-workspace/files', (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const dayNumber = Number(req.query.dayNumber);
   const db = getDb();
 
   const access = verifyRoomAccess(db, roomId, user.id, user.accountType);
@@ -1727,38 +1845,144 @@ router.post('/:roomId/lab-gate/:dayNumber', async (req: AuthedRequest, res) => {
     return;
   }
 
-  if (!starterCode.trim()) {
-    res.status(400).json({ error: 'starterCode is required.' });
+  const fs = require('fs');
+  const pathMod = require('path');
+
+  const workspacePath = getLabWorkspacePath(roomId, user.id, dayNumber);
+  copyLabEnvToWorkspace(roomId, user.id, dayNumber);
+
+  const files: { name: string; path: string; type: 'file' | 'directory'; size: number }[] = [];
+
+  if (fs.existsSync(workspacePath)) {
+    function scanDir(dir: string, base: string): void {
+      const entries = fs.readdirSync(dir, { withFileTypes: true });
+      for (const entry of entries) {
+        const fullPath = pathMod.join(dir, entry.name);
+        const relPath = pathMod.join(base, entry.name);
+        if (entry.isDirectory()) {
+          files.push({ name: entry.name, path: relPath, type: 'directory', size: 0 });
+          scanDir(fullPath, relPath);
+        } else {
+          const stat = fs.statSync(fullPath);
+          files.push({ name: entry.name, path: relPath, type: 'file', size: stat.size });
+        }
+      }
+    }
+    scanDir(workspacePath, '');
+  }
+
+  res.json({ files, workspacePath });
+});
+
+/**
+ * POST /:roomId/lab-workspace/save
+ * Student saves a file to their isolated lab workspace.
+ */
+router.post('/:roomId/lab-workspace/save', (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const dayNumber = Number(req.body?.dayNumber);
+  const filePath = String(req.body?.filePath || '');
+  const content = req.body?.content;
+
+  const db = getDb();
+  const access = verifyRoomAccess(db, roomId, user.id, user.accountType);
+  if ('errorStatus' in access) {
+    res.status(access.errorStatus!).json({ error: access.error });
     return;
   }
 
-  const labPath = getLabEnvPath(dayNumber);
+  if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 15) {
+    res.status(400).json({ error: 'Invalid dayNumber (1-15).' });
+    return;
+  }
+  if (!filePath || !isSafeFileName(filePath)) {
+    res.status(400).json({ error: 'Invalid or unsafe filePath.' });
+    return;
+  }
+  if (typeof content !== 'string') {
+    res.status(400).json({ error: 'File content string is required.' });
+    return;
+  }
+
+  const fs = require('fs');
+  const pathMod = require('path');
+
+  const workspacePath = getLabWorkspacePath(roomId, user.id, dayNumber);
+  copyLabEnvToWorkspace(roomId, user.id, dayNumber);
+  fs.mkdirSync(workspacePath, { recursive: true });
+
+  const targetPath = pathMod.join(workspacePath, filePath);
+  // Ensure target is within workspace
+  const resolvedTarget = path.resolve(targetPath);
+  const resolvedWorkspace = path.resolve(workspacePath);
+  if (!resolvedTarget.startsWith(resolvedWorkspace + path.sep) && resolvedTarget !== resolvedWorkspace) {
+    res.status(403).json({ error: 'File path escapes workspace boundary.' });
+    return;
+  }
+
+  fs.mkdirSync(pathMod.dirname(targetPath), { recursive: true });
+  fs.writeFileSync(targetPath, content, 'utf-8');
+
+  res.json({ ok: true, filePath, dayNumber, message: 'File saved to workspace.' });
+});
+
+router.post('/:roomId/lab-gate/:dayNumber', async (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const dayNumber = Number(req.params.dayNumber);
+  const db = getDb();
+
+  const access = verifyRoomAccess(db, roomId, user.id, user.accountType);
+  if ('errorStatus' in access) {
+    res.status(access.errorStatus!).json({ error: access.error });
+    return;
+  }
+
+  if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 15) {
+    res.status(400).json({ error: 'Invalid dayNumber (1-15).' });
+    return;
+  }
+
   const fs = await import('node:fs');
   const pathMod = await import('node:path');
   const { spawnSync } = await import('node:child_process');
   const os = await import('node:os');
 
+  const LAB_GATE_TIMEOUT_MS = 10000; // 10 seconds
+  const LAB_GATE_OUTPUT_MAX = 50 * 1024; // 50 KB output cap
+
   try {
-    // Create isolated workspace per intern per run
+    // Per-student workspace: use the student's saved starter.py if it exists,
+    // otherwise fall back to the lab_env starter.py.
+    let studentStarterCode = '';
+    const workspacePath = user.accountType === 'STUDENT' ? getLabWorkspacePath(roomId, user.id, dayNumber) : null;
+    if (workspacePath) {
+      copyLabEnvToWorkspace(roomId, user.id, dayNumber);
+      const wsStarter = pathMod.join(workspacePath, 'starter.py');
+      if (fs.existsSync(wsStarter)) {
+        studentStarterCode = fs.readFileSync(wsStarter, 'utf-8');
+      }
+    }
+    const starterCode = studentStarterCode || String(req.body?.starterCode || '');
+
+    if (!starterCode.trim()) {
+      res.status(400).json({ error: 'starterCode is required.' });
+      return;
+    }
+
+    // Create isolated temp dir for this gate run
     const runId = crypto.randomUUID().slice(0, 8);
     const tempDir = fs.mkdtempSync(pathMod.join(os.tmpdir(), `lab_${dayNumber}_${user.id}_${runId}_`));
     const tempStarter = pathMod.join(tempDir, 'starter.py');
     const tempFixtures = pathMod.join(tempDir, 'fixtures');
     fs.mkdirSync(tempFixtures, { recursive: true });
 
-    // Write student's starter.py
+    // Write the student's code (from their workspace if available)
     fs.writeFileSync(tempStarter, starterCode);
 
-    // Copy fixtures
-    const srcFixtures = pathMod.join(labPath, 'fixtures');
-    if (fs.existsSync(srcFixtures)) {
-      for (const f of fs.readdirSync(srcFixtures)) {
-        fs.copyFileSync(pathMod.join(srcFixtures, f), pathMod.join(tempFixtures, f));
-      }
-    }
-
-    // Copy test_gate.py as-is (it uses __file__ relative paths which work in the temp dir)
-    const gatePath = pathMod.join(labPath, 'test_gate.py');
+    // Copy official test_gate.py from lab_env (never from student workspace)
+    const gatePath = pathMod.join(getLabEnvPath(dayNumber), 'test_gate.py');
     if (!fs.existsSync(gatePath)) {
       res.status(500).json({ error: 'test_gate.py not found for this day.' });
       return;
@@ -1767,37 +1991,51 @@ router.post('/:roomId/lab-gate/:dayNumber', async (req: AuthedRequest, res) => {
     const tempGate = pathMod.join(tempDir, 'test_gate.py');
     fs.writeFileSync(tempGate, gateCode);
 
-    // Run the gate using pytest for proper isolation and scoring
-    // pytest returns exit code 0 on pass, 1 on fail, and we can parse JSON output
+    // Copy fixtures from lab_env
+    const srcFixtures = pathMod.join(getLabEnvPath(dayNumber), 'fixtures');
+    if (fs.existsSync(srcFixtures)) {
+      for (const f of fs.readdirSync(srcFixtures)) {
+        fs.copyFileSync(pathMod.join(srcFixtures, f), pathMod.join(tempFixtures, f));
+      }
+    }
+
+    // Run the gate using pytest with strict timeout and output limits
     const result = spawnSync('python', ['-m', 'pytest', tempGate, '-v', '--tb=short', '-q'], {
       cwd: tempDir,
       encoding: 'utf-8',
-      timeout: 30000,
+      timeout: LAB_GATE_TIMEOUT_MS,
       env: { ...process.env, PYTHONPATH: tempDir },
+      maxBuffer: LAB_GATE_OUTPUT_MAX,
     });
 
-    const output = result.stdout || result.stderr || 'No output';
+    let output = result.stdout || result.stderr || 'No output';
+    if (output.length > LAB_GATE_OUTPUT_MAX) {
+      output = output.slice(0, LAB_GATE_OUTPUT_MAX) + '\n...[output truncated]';
+    }
     const passed = result.status === 0;
 
     // Parse pytest output for detailed check results
-    // Fall back to parsing the test_gate.py output if pytest fails
     let score = 0;
     let checkOutput = output;
-    
+
     if (passed) {
       score = 100;
     } else {
-      // Try to extract score from test_gate.py output
       const match = output.match(/=== Gate Result: (\d+)\/(\d+) checks passed ===/);
       if (match) {
         score = Math.round((Number(match[1]) / Number(match[2])) * 100);
       } else {
-        // Count PASS/FAIL lines from pytest output
         const passCount = (output.match(/PASSED/g) || []).length;
         const failCount = (output.match(/FAILED/g) || []).length;
         const total = passCount + failCount;
         score = total > 0 ? Math.round((passCount / total) * 100) : 0;
       }
+    }
+
+    // Handle timeout specifically
+    if (result.status === null && result.signal === 'SIGTERM') {
+      output = `Gate execution timed out after ${LAB_GATE_TIMEOUT_MS / 1000}s.\n${output}`;
+      score = 0;
     }
 
     // Clean up temp directory
