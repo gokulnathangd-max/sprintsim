@@ -9,7 +9,7 @@ export function LearningPathsPage() {
   const paths = [
     { id: 1, title: 'Python Backend', wave: 'Wave 1–2', progress: 0.67, prerequisites: [] },
     { id: 2, title: 'Data Science', wave: 'Wave 4–5', progress: 0, prerequisites: ['Python Backend'] },
-    { id: 3, title 'Machine Learning', wave: 'Wave 5–6', progress: 0, prerequisites: ['Python Backend', 'Data Science'] },
+    { id: 3, title: 'Machine Learning', wave: 'Wave 5–6', progress: 0, prerequisites: ['Python Backend', 'Data Science'] },
     { id: 4, title: 'AI Integration', wave: 'Wave 7–8', progress: 0, prerequisites: ['Machine Learning'] },
     { id: 5, title: 'QA Testing', wave: 'Wave 6–7', progress: 0, prerequisites: ['Python Backend'] },
     { id: 6, title: 'DevOps & Release', wave: 'Wave 8–9', progress: 0, prerequisites: ['AI Integration'] },
