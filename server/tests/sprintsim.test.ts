@@ -4,6 +4,10 @@ import { DatabaseSync } from 'node:sqlite';
 import http from 'node:http';
 import { setDbForTesting } from '../src/db.ts';
 import { createApp } from '../src/index.ts';
+import { buildUpstreamPath, vscodeManager } from '../src/services/vscodeManager.ts';
+import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import path from 'node:path';
 
 class CookieClient {
   private cookies = new Map<string, string>();
@@ -1300,5 +1304,138 @@ def create_grievance():
 
     // Cleanup Other Shared Room
     await mentor.request('DELETE', `/api/rooms/${otherRoom.data.room.id}?deleteStudents=true`);
+  });
+
+  it('supports Virtual Lab workspace files, Python gate evaluation, VS Code proxy auth, and 15m idle cleanup', async () => {
+    const anon = new CookieClient(baseUrl);
+    const unauthVscode = await anon.request('GET', '/api/vscode/room_acme_billing/1/');
+    assert.equal(unauthVscode.status, 401);
+
+    const outsider = new CookieClient(baseUrl);
+    await outsider.request('POST', '/api/auth/signup', {
+      name: 'Lab Outsider',
+      email: 'lab.outsider@sprintsim.io',
+      password: 'Password123!',
+      accountType: 'STUDENT',
+    });
+    const forbiddenVscode = await outsider.request('GET', '/api/vscode/room_acme_billing/1/');
+    assert.equal(forbiddenVscode.status, 403);
+
+    const aarav = new CookieClient(baseUrl);
+    await aarav.request('POST', '/api/auth/demo-login', { userId: 'usr_student_aarav' });
+
+    const content = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-content/1');
+    assert.equal(content.status, 200);
+    assert.ok(content.data.starterCode.includes('init_project_spec'));
+
+    const files = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-workspace/files?dayNumber=1');
+    assert.equal(files.status, 200);
+    assert.ok(Array.isArray(files.data.files));
+    assert.ok(files.data.files.some((f: { name: string }) => f.name === 'starter.py'));
+
+    const validStarter = `def init_project_spec():
+    return {
+        "name": "civicflow-lab",
+        "version": "0.1.0",
+        "folders": ["src", "data", "tests"],
+        "read_only": ["README.md", "sample_grievances.csv"],
+    }
+`;
+    const saveRes = await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
+      dayNumber: 1,
+      filePath: 'starter.py',
+      content: validStarter,
+    });
+    assert.equal(saveRes.status, 200);
+    assert.equal(saveRes.data.ok, true);
+
+    const gateRes = await aarav.request('POST', '/api/rooms/room_acme_billing/lab-gate/1', {});
+    assert.equal(gateRes.status, 200);
+    assert.equal(gateRes.data.passed, true);
+    assert.equal(gateRes.data.score, 20);
+    assert.equal(gateRes.data.maxScore, 20);
+    assert.ok(Array.isArray(gateRes.data.checks) && gateRes.data.checks.length >= 6);
+    assert.ok(gateRes.data.checks.every((c: { passed: boolean }) => c.passed));
+    assert.ok(Array.isArray(gateRes.data.exercises) && gateRes.data.exercises.length === 4);
+
+    // Verify progress persisted in room_lab_progress
+    const progRes = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-progress/my');
+    assert.equal(progRes.status, 200);
+    assert.ok(
+      progRes.data.labProgress.some(
+        (p: { day_number?: number; dayNumber?: number; status: string; best_score?: number; bestScore?: number }) =>
+          (p.dayNumber ?? p.day_number) === 1 && p.status === 'CLEARED' && (p.bestScore ?? p.best_score) === 20
+      )
+    );
+
+    // Verify buildUpstreamPath strips /api/vscode/:roomId/:dayNumber cleanly
+    assert.equal(buildUpstreamPath('/api/vscode/room_acme_billing/1/', '/api/vscode/room_acme_billing/1'), '/');
+    assert.equal(
+      buildUpstreamPath('/api/vscode/room_acme_billing/1/static/main.js?v=1', '/api/vscode/room_acme_billing/1'),
+      '/static/main.js?v=1'
+    );
+
+    // Verify 15-minute idle cleanup terminates stale sessions while keeping active ones
+    const mockProcIdle = Object.assign(new EventEmitter(), {
+      killed: false,
+      exitCode: null as number | null,
+      kill: () => {
+        mockProcIdle.killed = true;
+        return true;
+      },
+    }) as any;
+    const mockProcActive = Object.assign(new EventEmitter(), {
+      killed: false,
+      exitCode: null as number | null,
+      kill: () => {
+        mockProcActive.killed = true;
+        return true;
+      },
+    }) as any;
+
+    const now = Date.now();
+    vscodeManager.registerSessionForTesting({
+      key: 'usr_idle::room_1::1',
+      userId: 'usr_idle',
+      roomId: 'room_1',
+      dayNumber: 1,
+      port: 10001,
+      workspaceDir: path.join(process.cwd(), 'workspaces', 'room_1', 'usr_idle', 'day_01'),
+      userDataDir: path.join(process.cwd(), 'workspaces', '.vscode-userdata', 'room_1', 'usr_idle'),
+      process: mockProcIdle,
+      createdAt: now - 20 * 60 * 1000,
+      lastActivityAt: now - 16 * 60 * 1000,
+      ready: true,
+    });
+    vscodeManager.registerSessionForTesting({
+      key: 'usr_active::room_1::1',
+      userId: 'usr_active',
+      roomId: 'room_1',
+      dayNumber: 1,
+      port: 10002,
+      workspaceDir: path.join(process.cwd(), 'workspaces', 'room_1', 'usr_active', 'day_01'),
+      userDataDir: path.join(process.cwd(), 'workspaces', '.vscode-userdata', 'room_1', 'usr_active'),
+      process: mockProcActive,
+      createdAt: now - 5 * 60 * 1000,
+      lastActivityAt: now - 2 * 60 * 1000,
+      ready: true,
+    });
+
+    const evicted = vscodeManager.cleanupIdleSessions(now);
+    assert.ok(evicted.includes('usr_idle::room_1::1'));
+    assert.ok(!evicted.includes('usr_active::room_1::1'));
+    assert.equal(mockProcIdle.killed, true);
+    assert.equal(mockProcActive.killed, false);
+    vscodeManager.stopAllSessions();
+
+    // Cleanup generated workspace directory for Aarav
+    try {
+      fs.rmSync(path.join(process.cwd(), 'workspaces', 'room_acme_billing', 'usr_student_aarav'), {
+        recursive: true,
+        force: true,
+      });
+    } catch {
+      // Ignore cleanup errors
+    }
   });
 });

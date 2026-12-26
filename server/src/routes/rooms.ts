@@ -1,7 +1,19 @@
 import { Router } from 'express';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { marked } from 'marked';
+import {
+  VscodeUnavailableError,
+  ensureStudentWorkspace,
+  getLabEnvDir,
+  getStudentWorkspaceDir,
+  isSafeIdentifier,
+  vscodeManager,
+} from '../services/vscodeManager.ts';
 import { getDb } from '../db.ts';
 import { requireAuth, requireMentor, type AuthedRequest } from '../auth.ts';
 import {
@@ -1643,61 +1655,157 @@ router.post('/:roomId/lab-progress/:dayNumber/:moduleKey', (req: AuthedRequest, 
 /* ── Virtual Lab Content & Gate Routes ── */
 
 function getLabEnvPath(dayNumber: number): string {
-  const __filename = fileURLToPath(import.meta.url);
-  const __dirname = path.dirname(__filename);
-  const base = path.resolve(__dirname, '..', '..', '..');
-  const labPath = `${base}/lab_env/day_${String(dayNumber).padStart(2, '0')}`;
-  console.log('[LAB DEBUG] Resolved lab path:', labPath);
-  return labPath;
-}
-
-function getLabWorkspaceRoot(): string {
-  const __filename = fileURLToPath(import.meta.url);
-  const __dirname = path.dirname(__filename);
-  const base = path.resolve(__dirname, '..', '..', '..');
-  return path.join(base, 'workspaces');
+  return getLabEnvDir(dayNumber);
 }
 
 function getLabWorkspacePath(roomId: string, userId: string, dayNumber: number): string {
-  return path.join(getLabWorkspaceRoot(), roomId, userId, `day_${String(dayNumber).padStart(2, '0')}`);
+  return getStudentWorkspaceDir(roomId, userId, dayNumber);
 }
 
 function isSafeFileName(filePath: string): boolean {
   const normalized = path.normalize(filePath);
   return (
     !normalized.startsWith('..') &&
-    !normalized.includes(path.sep === '\\' ? '../' : '../') &&
-    !normalized.startsWith(path.sep) &&
+    !normalized.includes('../') &&
+    !normalized.includes('..\\') &&
+    !path.isAbsolute(normalized) &&
     !normalized.match(/^[A-Za-z]:/)
   );
 }
 
 function copyLabEnvToWorkspace(roomId: string, userId: string, dayNumber: number): void {
-  const fs = require('fs');
-  const pathMod = require('path');
-  const src = getLabEnvPath(dayNumber);
-  const dest = getLabWorkspacePath(roomId, userId, dayNumber);
+  ensureStudentWorkspace(roomId, userId, dayNumber);
+}
 
-  if (!fs.existsSync(src)) return;
-  if (fs.existsSync(dest)) return;
-
-  fs.mkdirSync(dest, { recursive: true });
-
-  function copyRecursive(srcDir: string, destDir: string): void {
-    const entries = fs.readdirSync(srcDir, { withFileTypes: true });
-    for (const entry of entries) {
-      const srcPath = pathMod.join(srcDir, entry.name);
-      const destPath = pathMod.join(destDir, entry.name);
-      if (entry.isDirectory()) {
-        fs.mkdirSync(destPath, { recursive: true });
-        copyRecursive(srcPath, destPath);
-      } else {
-        fs.copyFileSync(srcPath, destPath);
-      }
+function runPythonGateCommand(
+  args: string[],
+  cwd: string,
+  timeoutMs: number,
+  maxBuffer: number
+) {
+  const candidates = process.platform === 'win32' ? ['python', 'python3'] : ['python3', 'python'];
+  let lastResult: ReturnType<typeof spawnSync> | null = null;
+  for (const bin of candidates) {
+    const result = spawnSync(bin, args, {
+      cwd,
+      encoding: 'utf-8',
+      timeout: timeoutMs,
+      env: { ...process.env, PYTHONPATH: cwd },
+      maxBuffer,
+    });
+    lastResult = result;
+    const err = result.error as NodeJS.ErrnoException | undefined;
+    if (!err || err.code !== 'ENOENT') {
+      return result;
     }
   }
-  copyRecursive(src, dest);
+  return lastResult!;
 }
+
+export interface LabGateCheck {
+  id: string;
+  name: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface LabExerciseStatus {
+  id: string;
+  key: string;
+  title: string;
+  completed: boolean;
+  detail: string;
+}
+
+function parseGateChecks(output: string): LabGateCheck[] {
+  const checks: LabGateCheck[] = [];
+  const lines = output.split(/\r?\n/);
+  let idx = 1;
+  for (const line of lines) {
+    const match = line.match(/^\[(PASS|FAIL)\]\s+(.+)$/);
+    if (match) {
+      const passed = match[1] === 'PASS';
+      const detail = match[2].trim();
+      checks.push({
+        id: `chk_${idx++}`,
+        name: detail.split(':')[0].slice(0, 72),
+        passed,
+        detail,
+      });
+    }
+  }
+  return checks;
+}
+
+router.get('/:roomId/lab-vscode/:dayNumber/status', async (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const dayNumber = Number(req.params.dayNumber);
+  const warm = req.query.warm === 'true';
+  const db = getDb();
+
+  const access = verifyRoomAccess(db, roomId, user.id, user.accountType);
+  if ('errorStatus' in access) {
+    res.status(access.errorStatus!).json({ error: access.error });
+    return;
+  }
+
+  if (!isSafeIdentifier(roomId) || !Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 15) {
+    res.status(400).json({ error: 'Invalid roomId or dayNumber (1-15).' });
+    return;
+  }
+
+  const workspacePath = ensureStudentWorkspace(roomId, user.id, dayNumber);
+  const existing = vscodeManager.getSession(user.id, roomId, dayNumber);
+  if (existing && !existing.process.killed && existing.process.exitCode === null) {
+    vscodeManager.touchSession(user.id, roomId, dayNumber);
+    res.json({
+      available: true,
+      running: true,
+      port: existing.port,
+      workspacePath,
+      iframeUrl: `/api/vscode/${encodeURIComponent(roomId)}/${dayNumber}/`,
+      idleTimeoutMinutes: Math.round(vscodeManager.getIdleTimeoutMs() / 60000),
+    });
+    return;
+  }
+
+  if (!warm) {
+    res.json({
+      available: true,
+      running: false,
+      workspacePath,
+      iframeUrl: `/api/vscode/${encodeURIComponent(roomId)}/${dayNumber}/`,
+      idleTimeoutMinutes: Math.round(vscodeManager.getIdleTimeoutMs() / 60000),
+    });
+    return;
+  }
+
+  try {
+    const session = await vscodeManager.ensureSession(user.id, roomId, dayNumber);
+    res.json({
+      available: true,
+      running: true,
+      port: session.port,
+      workspacePath: session.workspaceDir,
+      iframeUrl: `/api/vscode/${encodeURIComponent(roomId)}/${dayNumber}/`,
+      idleTimeoutMinutes: Math.round(vscodeManager.getIdleTimeoutMs() / 60000),
+    });
+  } catch (err) {
+    if (err instanceof VscodeUnavailableError) {
+      res.json({
+        available: false,
+        running: false,
+        workspacePath,
+        iframeUrl: `/api/vscode/${encodeURIComponent(roomId)}/${dayNumber}/`,
+        error: err.message,
+        idleTimeoutMinutes: Math.round(vscodeManager.getIdleTimeoutMs() / 60000),
+      });
+      return;
+    }
+    res.status(500).json({ error: 'Unable to check VS Code session status.' });
+  }
+});
 
 router.get('/:roomId/lab-content/:dayNumber', async (req: AuthedRequest, res) => {
   const user = req.user!;
@@ -1711,16 +1819,11 @@ router.get('/:roomId/lab-content/:dayNumber', async (req: AuthedRequest, res) =>
     return;
   }
 
-  if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 15) {
+  if (!isSafeIdentifier(roomId) || !Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 15) {
     res.status(400).json({ error: 'Invalid dayNumber (1-15).' });
     return;
   }
 
-  const fs = await import('node:fs');
-  const pathMod = await import('node:path');
-
-  // Per-student workspace isolation: students read from their isolated workspace.
-  // Mentors read from the official lab_env source.
   let readFromWorkspace = false;
   let workspacePath: string | null = null;
   if (user.accountType === 'STUDENT') {
@@ -1732,12 +1835,12 @@ router.get('/:roomId/lab-content/:dayNumber', async (req: AuthedRequest, res) =>
   const labPath = readFromWorkspace && workspacePath ? workspacePath : getLabEnvPath(dayNumber);
 
   try {
-    const readmePath = pathMod.join(labPath, 'README.md');
-    const starterPath = pathMod.join(labPath, 'starter.py');
-    const gatePath = pathMod.join(labPath, 'test_gate.py');
-    const fixturesDir = pathMod.join(labPath, 'fixtures');
+    const readmePath = path.join(labPath, 'README.md');
+    const starterPath = path.join(labPath, 'starter.py');
+    const gatePath = path.join(labPath, 'test_gate.py');
+    const fixturesDir = path.join(labPath, 'fixtures');
 
-    const readme = fs.existsSync(readmePath) ? fs.readFileSync(readmePath, 'utf-8') : '';
+    const readmeMarkdown = fs.existsSync(readmePath) ? fs.readFileSync(readmePath, 'utf-8') : '';
     const starterCode = fs.existsSync(starterPath) ? fs.readFileSync(starterPath, 'utf-8') : '';
     const testGateOutput = fs.existsSync(gatePath) ? fs.readFileSync(gatePath, 'utf-8') : '';
 
@@ -1745,19 +1848,18 @@ router.get('/:roomId/lab-content/:dayNumber', async (req: AuthedRequest, res) =>
     if (fs.existsSync(fixturesDir)) {
       const fixtureFiles = fs.readdirSync(fixturesDir);
       for (const f of fixtureFiles) {
-        const fp = pathMod.join(fixturesDir, f);
+        const fp = path.join(fixturesDir, f);
         if (fs.statSync(fp).isFile()) {
           fixtures[f] = fs.readFileSync(fp, 'utf-8');
         }
       }
     }
 
-    // Convert README markdown to HTML for rendering
-    const { marked } = await import('marked');
-    const readmeHtml = marked.parse(readme);
+    const readmeHtml = await marked.parse(readmeMarkdown);
 
     res.json({
       readme: readmeHtml,
+      readmeMarkdown,
       starterCode,
       testGateOutput,
       fixtures,
@@ -1792,28 +1894,30 @@ router.post('/:roomId/lab-content/:dayNumber', requireMentor, async (req: Authed
   }
 
   const { readme, starterCode, testGateOutput, fixtures } = req.body || {};
-  const fs = await import('node:fs');
-  const pathMod = await import('node:path');
 
   const labPath = getLabEnvPath(dayNumber);
   fs.mkdirSync(labPath, { recursive: true });
 
   try {
     if (typeof readme === 'string') {
-      fs.writeFileSync(pathMod.join(labPath, 'README.md'), readme, 'utf-8');
+      fs.writeFileSync(path.join(labPath, 'README.md'), readme, 'utf-8');
     }
     if (typeof starterCode === 'string') {
-      fs.writeFileSync(pathMod.join(labPath, 'starter.py'), starterCode, 'utf-8');
+      fs.writeFileSync(path.join(labPath, 'starter.py'), starterCode, 'utf-8');
     }
     if (typeof testGateOutput === 'string') {
-      fs.writeFileSync(pathMod.join(labPath, 'test_gate.py'), testGateOutput, 'utf-8');
+      fs.writeFileSync(path.join(labPath, 'test_gate.py'), testGateOutput, 'utf-8');
     }
     if (fixtures && typeof fixtures === 'object') {
-      const fixturesDir = pathMod.join(labPath, 'fixtures');
+      const fixturesDir = path.join(labPath, 'fixtures');
       fs.mkdirSync(fixturesDir, { recursive: true });
       for (const [name, content] of Object.entries(fixtures)) {
         if (!isSafeFileName(name)) continue;
-        fs.writeFileSync(pathMod.join(fixturesDir, name), typeof content === 'string' ? content : String(content), 'utf-8');
+        fs.writeFileSync(
+          path.join(fixturesDir, name),
+          typeof content === 'string' ? content : String(content),
+          'utf-8'
+        );
       }
     }
 
@@ -1840,13 +1944,10 @@ router.get('/:roomId/lab-workspace/files', (req: AuthedRequest, res) => {
     return;
   }
 
-  if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 15) {
+  if (!isSafeIdentifier(roomId) || !Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 15) {
     res.status(400).json({ error: 'Invalid dayNumber (1-15).' });
     return;
   }
-
-  const fs = require('fs');
-  const pathMod = require('path');
 
   const workspacePath = getLabWorkspacePath(roomId, user.id, dayNumber);
   copyLabEnvToWorkspace(roomId, user.id, dayNumber);
@@ -1857,8 +1958,11 @@ router.get('/:roomId/lab-workspace/files', (req: AuthedRequest, res) => {
     function scanDir(dir: string, base: string): void {
       const entries = fs.readdirSync(dir, { withFileTypes: true });
       for (const entry of entries) {
-        const fullPath = pathMod.join(dir, entry.name);
-        const relPath = pathMod.join(base, entry.name);
+        if (entry.name === '.git' || entry.name === '__pycache__' || entry.name === '.pytest_cache') {
+          continue;
+        }
+        const fullPath = path.join(dir, entry.name);
+        const relPath = base ? path.posix.join(base, entry.name) : entry.name;
         if (entry.isDirectory()) {
           files.push({ name: entry.name, path: relPath, type: 'directory', size: 0 });
           scanDir(fullPath, relPath);
@@ -1892,7 +1996,7 @@ router.post('/:roomId/lab-workspace/save', (req: AuthedRequest, res) => {
     return;
   }
 
-  if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 15) {
+  if (!isSafeIdentifier(roomId) || !Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 15) {
     res.status(400).json({ error: 'Invalid dayNumber (1-15).' });
     return;
   }
@@ -1905,15 +2009,11 @@ router.post('/:roomId/lab-workspace/save', (req: AuthedRequest, res) => {
     return;
   }
 
-  const fs = require('fs');
-  const pathMod = require('path');
-
   const workspacePath = getLabWorkspacePath(roomId, user.id, dayNumber);
   copyLabEnvToWorkspace(roomId, user.id, dayNumber);
   fs.mkdirSync(workspacePath, { recursive: true });
 
-  const targetPath = pathMod.join(workspacePath, filePath);
-  // Ensure target is within workspace
+  const targetPath = path.join(workspacePath, filePath);
   const resolvedTarget = path.resolve(targetPath);
   const resolvedWorkspace = path.resolve(workspacePath);
   if (!resolvedTarget.startsWith(resolvedWorkspace + path.sep) && resolvedTarget !== resolvedWorkspace) {
@@ -1921,7 +2021,7 @@ router.post('/:roomId/lab-workspace/save', (req: AuthedRequest, res) => {
     return;
   }
 
-  fs.mkdirSync(pathMod.dirname(targetPath), { recursive: true });
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
   fs.writeFileSync(targetPath, content, 'utf-8');
 
   res.json({ ok: true, filePath, dayNumber, message: 'File saved to workspace.' });
@@ -1939,114 +2039,189 @@ router.post('/:roomId/lab-gate/:dayNumber', async (req: AuthedRequest, res) => {
     return;
   }
 
-  if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 15) {
+  if (!isSafeIdentifier(roomId) || !Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 15) {
     res.status(400).json({ error: 'Invalid dayNumber (1-15).' });
     return;
   }
 
-  const fs = await import('node:fs');
-  const pathMod = await import('node:path');
-  const { spawnSync } = await import('node:child_process');
-  const os = await import('node:os');
-
-  const LAB_GATE_TIMEOUT_MS = 10000; // 10 seconds
-  const LAB_GATE_OUTPUT_MAX = 50 * 1024; // 50 KB output cap
+  const LAB_GATE_TIMEOUT_MS = 10000;
+  const LAB_GATE_OUTPUT_MAX = 50 * 1024;
+  const MAX_SCORE = 20;
 
   try {
-    // Per-student workspace: use the student's saved starter.py if it exists,
-    // otherwise fall back to the lab_env starter.py.
-    let studentStarterCode = '';
-    const workspacePath = user.accountType === 'STUDENT' ? getLabWorkspacePath(roomId, user.id, dayNumber) : null;
-    if (workspacePath) {
-      copyLabEnvToWorkspace(roomId, user.id, dayNumber);
-      const wsStarter = pathMod.join(workspacePath, 'starter.py');
-      if (fs.existsSync(wsStarter)) {
-        studentStarterCode = fs.readFileSync(wsStarter, 'utf-8');
-      }
-    }
-    const starterCode = studentStarterCode || String(req.body?.starterCode || '');
+    const workspacePath = ensureStudentWorkspace(roomId, user.id, dayNumber);
+    vscodeManager.touchSession(user.id, roomId, dayNumber);
+
+    const wsStarterPath = path.join(workspacePath, 'starter.py');
+    const providedCode = typeof req.body?.starterCode === 'string' ? req.body.starterCode : '';
+    const wsStarterCode = fs.existsSync(wsStarterPath) ? fs.readFileSync(wsStarterPath, 'utf-8') : '';
+    const starterCode = providedCode.trim() ? providedCode : wsStarterCode;
 
     if (!starterCode.trim()) {
-      res.status(400).json({ error: 'starterCode is required.' });
+      res.status(400).json({ error: 'starter.py is empty in your workspace.' });
       return;
     }
 
-    // Create isolated temp dir for this gate run
     const runId = crypto.randomUUID().slice(0, 8);
-    const tempDir = fs.mkdtempSync(pathMod.join(os.tmpdir(), `lab_${dayNumber}_${user.id}_${runId}_`));
-    const tempStarter = pathMod.join(tempDir, 'starter.py');
-    const tempFixtures = pathMod.join(tempDir, 'fixtures');
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), `lab_${dayNumber}_${user.id}_${runId}_`));
+    const tempStarter = path.join(tempDir, 'starter.py');
+    const tempFixtures = path.join(tempDir, 'fixtures');
     fs.mkdirSync(tempFixtures, { recursive: true });
+    fs.writeFileSync(tempStarter, starterCode, 'utf-8');
 
-    // Write the student's code (from their workspace if available)
-    fs.writeFileSync(tempStarter, starterCode);
-
-    // Copy official test_gate.py from lab_env (never from student workspace)
-    const gatePath = pathMod.join(getLabEnvPath(dayNumber), 'test_gate.py');
+    const gatePath = path.join(getLabEnvPath(dayNumber), 'test_gate.py');
     if (!fs.existsSync(gatePath)) {
+      fs.rmSync(tempDir, { recursive: true, force: true });
       res.status(500).json({ error: 'test_gate.py not found for this day.' });
       return;
     }
     const gateCode = fs.readFileSync(gatePath, 'utf-8');
-    const tempGate = pathMod.join(tempDir, 'test_gate.py');
-    fs.writeFileSync(tempGate, gateCode);
+    const tempGate = path.join(tempDir, 'test_gate.py');
+    fs.writeFileSync(tempGate, gateCode, 'utf-8');
 
-    // Copy fixtures from lab_env
-    const srcFixtures = pathMod.join(getLabEnvPath(dayNumber), 'fixtures');
+    const srcFixtures = path.join(getLabEnvPath(dayNumber), 'fixtures');
     if (fs.existsSync(srcFixtures)) {
       for (const f of fs.readdirSync(srcFixtures)) {
-        fs.copyFileSync(pathMod.join(srcFixtures, f), pathMod.join(tempFixtures, f));
+        fs.copyFileSync(path.join(srcFixtures, f), path.join(tempFixtures, f));
       }
     }
 
-    // Run the gate using pytest with strict timeout and output limits
-    const result = spawnSync('python', ['-m', 'pytest', tempGate, '-v', '--tb=short', '-q'], {
-      cwd: tempDir,
-      encoding: 'utf-8',
-      timeout: LAB_GATE_TIMEOUT_MS,
-      env: { ...process.env, PYTHONPATH: tempDir },
-      maxBuffer: LAB_GATE_OUTPUT_MAX,
-    });
+    const usesPytest = /\bdef\s+test_/.test(gateCode);
+    const gateArgs = usesPytest ? ['-m', 'pytest', tempGate, '-v', '--tb=short', '-q'] : [tempGate];
+    const result = runPythonGateCommand(gateArgs, tempDir, LAB_GATE_TIMEOUT_MS, LAB_GATE_OUTPUT_MAX);
 
-    let output = result.stdout || result.stderr || 'No output';
+    let output = [result.stdout || '', result.stderr || ''].filter(Boolean).join('\n').trim() || 'No output';
     if (output.length > LAB_GATE_OUTPUT_MAX) {
       output = output.slice(0, LAB_GATE_OUTPUT_MAX) + '\n...[output truncated]';
     }
+
+    if (result.status === null && result.signal === 'SIGTERM') {
+      output = `Gate execution timed out after ${LAB_GATE_TIMEOUT_MS / 1000}s.\n${output}`;
+    }
+
     const passed = result.status === 0;
+    const checks = parseGateChecks(output);
 
-    // Parse pytest output for detailed check results
     let score = 0;
-    let checkOutput = output;
-
     if (passed) {
-      score = 100;
+      score = MAX_SCORE;
     } else {
       const match = output.match(/=== Gate Result: (\d+)\/(\d+) checks passed ===/);
-      if (match) {
-        score = Math.round((Number(match[1]) / Number(match[2])) * 100);
-      } else {
-        const passCount = (output.match(/PASSED/g) || []).length;
-        const failCount = (output.match(/FAILED/g) || []).length;
-        const total = passCount + failCount;
-        score = total > 0 ? Math.round((passCount / total) * 100) : 0;
+      if (match && Number(match[2]) > 0) {
+        score = Math.round((Number(match[1]) / Number(match[2])) * MAX_SCORE);
+      } else if (checks.length > 0) {
+        const passCount = checks.filter((c) => c.passed).length;
+        score = Math.round((passCount / checks.length) * MAX_SCORE);
       }
     }
 
-    // Handle timeout specifically
-    if (result.status === null && result.signal === 'SIGTERM') {
-      output = `Gate execution timed out after ${LAB_GATE_TIMEOUT_MS / 1000}s.\n${output}`;
-      score = 0;
+    const hasGitRepo = fs.existsSync(path.join(workspacePath, '.git'));
+    const hasEnvFiles =
+      fs.existsSync(wsStarterPath) &&
+      fs.existsSync(path.join(workspacePath, 'README.md')) &&
+      fs.existsSync(path.join(workspacePath, 'fixtures', 'sample_grievances.csv'));
+
+    const exercises: LabExerciseStatus[] = [
+      {
+        id: '1.1',
+        key: 'env_setup',
+        title: '1.1 Environment Setup',
+        completed: hasEnvFiles && Boolean(result.error == null),
+        detail: hasEnvFiles
+          ? 'Python runtime and Day 01 starter workspace files verified.'
+          : 'Missing starter.py, README.md, or fixtures/sample_grievances.csv.',
+      },
+      {
+        id: '1.2',
+        key: 'project_scaffolding',
+        title: '1.2 Project Scaffolding',
+        completed: checks.length > 0 && checks.filter((c) => c.passed).length >= Math.min(4, checks.length),
+        detail: passed
+          ? 'init_project_spec() keys, slug, version, folders, and read_only verified.'
+          : 'Implement init_project_spec() in starter.py to satisfy all spec checks.',
+      },
+      {
+        id: '1.3',
+        key: 'git_init',
+        title: '1.3 Git Initialization',
+        completed: hasGitRepo,
+        detail: hasGitRepo
+          ? 'Git repository (.git) initialized in workspace.'
+          : 'Optional/Recommended: Run `git init` in the VS Code terminal to initialize version control.',
+      },
+      {
+        id: '1.4',
+        key: 'core_build_tests',
+        title: '1.4 Core Build & Tests',
+        completed: passed,
+        detail: passed
+          ? `All gate checks passed (${score}/${MAX_SCORE}).`
+          : 'Fix failing test_gate.py checks and re-run evaluation.',
+      },
+    ];
+
+    const moduleKey = `DAY_${String(dayNumber).padStart(2, '0')}_PROJECT_INIT`;
+    const now = new Date().toISOString();
+    const existingProg = db
+      .prepare(
+        `SELECT id, status, attempts, best_score, cleared_at FROM room_lab_progress
+         WHERE room_id = ? AND user_id = ? AND day_number = ? AND module_key = ?`
+      )
+      .get(roomId, user.id, dayNumber, moduleKey) as
+      | { id: string; status: string; attempts: number; best_score: number; cleared_at: string | null }
+      | undefined;
+
+    const nextStatus = passed || existingProg?.status === 'CLEARED' ? 'CLEARED' : 'IN_PROGRESS';
+    if (existingProg) {
+      db.prepare(
+        `UPDATE room_lab_progress
+         SET status = ?, attempts = ?, best_score = ?, cleared_at = ?, updated_at = ?
+         WHERE id = ?`
+      ).run(
+        nextStatus,
+        (existingProg.attempts || 0) + 1,
+        Math.max(existingProg.best_score || 0, score),
+        passed && !existingProg.cleared_at ? now : existingProg.cleared_at,
+        now,
+        existingProg.id
+      );
+    } else {
+      db.prepare(
+        `INSERT INTO room_lab_progress
+         (id, room_id, user_id, day_number, module_key, status, attempts, best_score, cleared_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        `rlp_${crypto.randomUUID().slice(0, 12)}`,
+        roomId,
+        user.id,
+        dayNumber,
+        moduleKey,
+        nextStatus,
+        1,
+        score,
+        passed ? now : null,
+        now
+      );
     }
 
-    // Clean up temp directory
     try {
       fs.rmSync(tempDir, { recursive: true, force: true });
-    } catch {}
+    } catch {
+      // Ignore cleanup errors
+    }
 
-    res.json({ passed, output: checkOutput, score });
+    res.json({
+      passed,
+      output,
+      score,
+      maxScore: MAX_SCORE,
+      checks,
+      exercises,
+      workspacePath,
+    });
   } catch (err) {
     console.error('Lab gate execution failed:', err);
-    res.status(500).json({ error: 'Gate execution failed.', output: String(err), score: 0 });
+    res.status(500).json({ error: 'Gate execution failed.', output: String(err), score: 0, maxScore: MAX_SCORE });
   }
 });
 

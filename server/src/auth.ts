@@ -82,9 +82,27 @@ export function clearSessionCookie(res: Response): void {
   res.clearCookie(SESSION_COOKIE, { path: '/' });
 }
 
-export function getUserFromRequest(req: Request): AuthUser | null {
-  const token = req.cookies?.[SESSION_COOKIE];
-  if (!token || typeof token !== 'string') return null;
+export function getUserFromCookieHeader(cookieHeader?: string): AuthUser | null {
+  if (!cookieHeader || typeof cookieHeader !== 'string') return null;
+  let token: string | null = null;
+  for (const part of cookieHeader.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const name = part.slice(0, idx).trim();
+    if (name === SESSION_COOKIE) {
+      try {
+        token = decodeURIComponent(part.slice(idx + 1).trim());
+      } catch {
+        token = part.slice(idx + 1).trim();
+      }
+      break;
+    }
+  }
+  if (!token) return null;
+  return getUserFromSessionToken(token);
+}
+
+export function getUserFromSessionToken(token: string): AuthUser | null {
   const session = verifySessionToken(token);
   if (!session) return null;
 
@@ -115,6 +133,12 @@ export function getUserFromRequest(req: Request): AuthUser | null {
     streakDays: row.streak_days || 0,
     rank: computeRank(xpTotal),
   };
+}
+
+export function getUserFromRequest(req: Request): AuthUser | null {
+  const token = req.cookies?.[SESSION_COOKIE];
+  if (!token || typeof token !== 'string') return null;
+  return getUserFromSessionToken(token);
 }
 
 export function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {

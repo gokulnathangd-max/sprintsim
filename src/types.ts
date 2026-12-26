@@ -561,6 +561,41 @@ export interface LabProgressEntry {
   updatedAt: string;
 }
 
+export interface LabGateCheck {
+  id: string;
+  name: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface LabExerciseStatus {
+  id: string;
+  key: string;
+  title: string;
+  completed: boolean;
+  detail: string;
+}
+
+export interface LabGateResult {
+  passed: boolean;
+  output: string;
+  score: number;
+  maxScore: number;
+  checks?: LabGateCheck[];
+  exercises?: LabExerciseStatus[];
+  workspacePath?: string;
+}
+
+export interface LabVscodeStatus {
+  available: boolean;
+  running: boolean;
+  port?: number;
+  workspacePath: string;
+  iframeUrl: string;
+  error?: string;
+  idleTimeoutMinutes?: number;
+}
+
 export interface ReactiveWorkflowState {
   stepStatuses: Record<string, ReactiveStepStatus>;
   canSubmitForReview: boolean;

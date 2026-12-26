@@ -1,0 +1,534 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
+import path from 'node:path';
+import type { Duplex } from 'node:stream';
+import { fileURLToPath } from 'node:url';
+import type { Request, Response } from 'express';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const PROJECT_ROOT = path.resolve(__dirname, '..', '..', '..');
+
+export const VSCODE_PORT_MIN = 10000;
+export const VSCODE_PORT_MAX = 10999;
+export const VSCODE_IDLE_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes
+export const VSCODE_CLEANUP_INTERVAL_MS = 60 * 1000; // 1 minute
+
+export class VscodeUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'VscodeUnavailableError';
+  }
+}
+
+export interface VscodeSession {
+  key: string;
+  userId: string;
+  roomId: string;
+  dayNumber: number;
+  port: number;
+  workspaceDir: string;
+  userDataDir: string;
+  process: ChildProcess;
+  createdAt: number;
+  lastActivityAt: number;
+  ready: boolean;
+}
+
+export function getLabEnvDir(dayNumber: number): string {
+  return path.join(PROJECT_ROOT, 'lab_env', `day_${String(dayNumber).padStart(2, '0')}`);
+}
+
+export function getWorkspacesRoot(): string {
+  return path.join(PROJECT_ROOT, 'workspaces');
+}
+
+export function isSafeIdentifier(value: string): boolean {
+  return /^[A-Za-z0-9_-]{1,120}$/.test(value);
+}
+
+export function getStudentWorkspaceDir(roomId: string, userId: string, dayNumber: number): string {
+  if (!isSafeIdentifier(roomId) || !isSafeIdentifier(userId)) {
+    throw new Error('Invalid roomId or userId.');
+  }
+  if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 15) {
+    throw new Error('Invalid dayNumber (1-15).');
+  }
+  const root = getWorkspacesRoot();
+  const target = path.resolve(root, roomId, userId, `day_${String(dayNumber).padStart(2, '0')}`);
+  if (!target.startsWith(root + path.sep)) {
+    throw new Error('Workspace path escapes workspace root.');
+  }
+  return target;
+}
+
+function copyDirectoryRecursive(srcDir: string, destDir: string): void {
+  fs.mkdirSync(destDir, { recursive: true });
+  const entries = fs.readdirSync(srcDir, { withFileTypes: true });
+  for (const entry of entries) {
+    const srcPath = path.join(srcDir, entry.name);
+    const destPath = path.join(destDir, entry.name);
+    if (entry.isDirectory()) {
+      copyDirectoryRecursive(srcPath, destPath);
+    } else {
+      fs.copyFileSync(srcPath, destPath);
+    }
+  }
+}
+
+/**
+ * Ensures the student's isolated day workspace exists on disk, seeding from lab_env/day_NN
+ * if this is the first time the student opens that day's lab.
+ */
+export function ensureStudentWorkspace(roomId: string, userId: string, dayNumber: number): string {
+  const workspaceDir = getStudentWorkspaceDir(roomId, userId, dayNumber);
+  if (!fs.existsSync(workspaceDir)) {
+    const labEnvDir = getLabEnvDir(dayNumber);
+    if (fs.existsSync(labEnvDir)) {
+      copyDirectoryRecursive(labEnvDir, workspaceDir);
+    } else {
+      fs.mkdirSync(workspaceDir, { recursive: true });
+    }
+  }
+  return workspaceDir;
+}
+
+function ensureUserDataDir(roomId: string, userId: string): string {
+  const userDataDir = path.resolve(getWorkspacesRoot(), '.vscode-userdata', roomId, userId);
+  const userSettingsDir = path.join(userDataDir, 'User');
+  fs.mkdirSync(userSettingsDir, { recursive: true });
+
+  const settingsPath = path.join(userSettingsDir, 'settings.json');
+  if (!fs.existsSync(settingsPath)) {
+    const defaultSettings = {
+      'telemetry.telemetryLevel': 'off',
+      'workbench.startupEditor': 'none',
+      'security.workspace.trust.enabled': false,
+      'python.defaultInterpreterPath': 'python3',
+      'files.autoSave': 'afterDelay',
+      'files.autoSaveDelay': 1000,
+      'terminal.integrated.defaultProfile.linux': 'bash',
+    };
+    fs.writeFileSync(settingsPath, JSON.stringify(defaultSettings, null, 2), 'utf-8');
+  }
+
+  return userDataDir;
+}
+
+function isPortAvailable(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const tester = net.createServer();
+    tester.once('error', () => resolve(false));
+    tester.once('listening', () => {
+      tester.close(() => resolve(true));
+    });
+    tester.listen(port, '127.0.0.1');
+  });
+}
+
+function waitForPortReady(port: number, proc: ChildProcess, timeoutMs = 20000): Promise<void> {
+  const start = Date.now();
+  return new Promise((resolve, reject) => {
+    let settled = false;
+
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
+
+    const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
+      fail(new VscodeUnavailableError(`code-server exited prematurely (code=${code}, signal=${signal}).`));
+    };
+    const onError = (err: NodeJS.ErrnoException) => {
+      if (err.code === 'ENOENT') {
+        fail(
+          new VscodeUnavailableError(
+            'code-server is not installed in this runtime environment (available in Docker/production container).'
+          )
+        );
+      } else {
+        fail(new VscodeUnavailableError(`Failed to start code-server: ${err.message}`));
+      }
+    };
+
+    proc.once('exit', onExit);
+    proc.once('error', onError);
+
+    const probe = () => {
+      if (settled) return;
+      if (Date.now() - start > timeoutMs) {
+        proc.removeListener('exit', onExit);
+        proc.removeListener('error', onError);
+        fail(new VscodeUnavailableError('Timed out waiting for code-server to become ready.'));
+        return;
+      }
+
+      const req = http.get(`http://127.0.0.1:${port}/healthz`, (res) => {
+        res.resume();
+        if (!settled && res.statusCode && res.statusCode < 500) {
+          settled = true;
+          proc.removeListener('exit', onExit);
+          proc.removeListener('error', onError);
+          resolve();
+        } else if (!settled) {
+          setTimeout(probe, 150);
+        }
+      });
+
+      req.on('error', () => {
+        if (!settled) setTimeout(probe, 150);
+      });
+      req.setTimeout(1000, () => {
+        req.destroy();
+      });
+    };
+
+    probe();
+  });
+}
+
+class VscodeSessionManager {
+  private sessions = new Map<string, VscodeSession>();
+  private starting = new Map<string, Promise<VscodeSession>>();
+  private cleanupTimer: NodeJS.Timeout | null = null;
+  private idleTimeoutMs = VSCODE_IDLE_TIMEOUT_MS;
+
+  constructor() {
+    this.startCleanupLoop();
+  }
+
+  makeKey(userId: string, roomId: string, dayNumber: number): string {
+    return `${userId}::${roomId}::${dayNumber}`;
+  }
+
+  getIdleTimeoutMs(): number {
+    return this.idleTimeoutMs;
+  }
+
+  setIdleTimeoutMsForTesting(ms: number): void {
+    this.idleTimeoutMs = ms;
+  }
+
+  private startCleanupLoop(): void {
+    if (this.cleanupTimer) return;
+    this.cleanupTimer = setInterval(() => {
+      this.cleanupIdleSessions();
+    }, VSCODE_CLEANUP_INTERVAL_MS);
+    this.cleanupTimer.unref();
+  }
+
+  private async allocatePort(): Promise<number> {
+    const usedPorts = new Set(Array.from(this.sessions.values()).map((s) => s.port));
+    for (let port = VSCODE_PORT_MIN; port <= VSCODE_PORT_MAX; port++) {
+      if (usedPorts.has(port)) continue;
+      if (await isPortAvailable(port)) return port;
+    }
+    throw new VscodeUnavailableError('No free ports available in 10000-10999 for code-server.');
+  }
+
+  getSession(userId: string, roomId: string, dayNumber: number): VscodeSession | undefined {
+    const key = this.makeKey(userId, roomId, dayNumber);
+    return this.sessions.get(key);
+  }
+
+  listSessions(): VscodeSession[] {
+    return Array.from(this.sessions.values());
+  }
+
+  touchSession(userId: string, roomId: string, dayNumber: number): void {
+    const session = this.getSession(userId, roomId, dayNumber);
+    if (session) {
+      session.lastActivityAt = Date.now();
+    }
+  }
+
+  async ensureSession(userId: string, roomId: string, dayNumber: number): Promise<VscodeSession> {
+    const key = this.makeKey(userId, roomId, dayNumber);
+    const existing = this.sessions.get(key);
+    if (existing && !existing.process.killed && existing.process.exitCode === null) {
+      existing.lastActivityAt = Date.now();
+      return existing;
+    }
+    if (existing) {
+      this.sessions.delete(key);
+    }
+
+    const pending = this.starting.get(key);
+    if (pending) {
+      return pending;
+    }
+
+    const startPromise = this.spawnSession(key, userId, roomId, dayNumber).finally(() => {
+      this.starting.delete(key);
+    });
+    this.starting.set(key, startPromise);
+    return startPromise;
+  }
+
+  private async spawnSession(
+    key: string,
+    userId: string,
+    roomId: string,
+    dayNumber: number
+  ): Promise<VscodeSession> {
+    const workspaceDir = ensureStudentWorkspace(roomId, userId, dayNumber);
+    const userDataDir = ensureUserDataDir(roomId, userId);
+    const port = await this.allocatePort();
+
+    const codeServerBin = process.env.CODE_SERVER_BIN || 'code-server';
+    const extensionsDir =
+      process.env.CODE_SERVER_EXTENSIONS_DIR || '/usr/local/share/code-server/extensions';
+
+    const args = [
+      '--bind-addr',
+      `127.0.0.1:${port}`,
+      '--auth',
+      'none',
+      '--disable-telemetry',
+      '--disable-update-check',
+      '--user-data-dir',
+      userDataDir,
+    ];
+
+    if (extensionsDir && fs.existsSync(extensionsDir)) {
+      args.push('--extensions-dir', extensionsDir);
+    }
+
+    args.push(workspaceDir);
+
+    const proc = spawn(codeServerBin, args, {
+      cwd: workspaceDir,
+      env: {
+        ...process.env,
+        HOME: userDataDir,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    const now = Date.now();
+    const session: VscodeSession = {
+      key,
+      userId,
+      roomId,
+      dayNumber,
+      port,
+      workspaceDir,
+      userDataDir,
+      process: proc,
+      createdAt: now,
+      lastActivityAt: now,
+      ready: false,
+    };
+
+    proc.on('exit', () => {
+      const current = this.sessions.get(key);
+      if (current?.process === proc) {
+        this.sessions.delete(key);
+      }
+    });
+
+    try {
+      await waitForPortReady(port, proc);
+      session.ready = true;
+      session.lastActivityAt = Date.now();
+      this.sessions.set(key, session);
+      return session;
+    } catch (err) {
+      this.terminateProcess(proc);
+      this.sessions.delete(key);
+      throw err;
+    }
+  }
+
+  private terminateProcess(proc: ChildProcess): void {
+    if (proc.killed || proc.exitCode !== null) return;
+    try {
+      proc.kill('SIGTERM');
+    } catch {
+      return;
+    }
+    const forceTimer = setTimeout(() => {
+      if (!proc.killed && proc.exitCode === null) {
+        try {
+          proc.kill('SIGKILL');
+        } catch {
+          // Ignore already exited process
+        }
+      }
+    }, 3000);
+    forceTimer.unref();
+  }
+
+  stopSession(userId: string, roomId: string, dayNumber: number): boolean {
+    const key = this.makeKey(userId, roomId, dayNumber);
+    const session = this.sessions.get(key);
+    if (!session) return false;
+    this.sessions.delete(key);
+    this.terminateProcess(session.process);
+    return true;
+  }
+
+  /**
+   * Idle Auto-Shutdown (Memory Protection):
+   * Terminates any student's code-server process inactive for > 15 minutes
+   * while preserving all files on disk in workspaces/<roomId>/<userId>/day_NN/.
+   */
+  cleanupIdleSessions(now = Date.now()): string[] {
+    const evictedKeys: string[] = [];
+    for (const [key, session] of this.sessions.entries()) {
+      if (now - session.lastActivityAt >= this.idleTimeoutMs) {
+        this.sessions.delete(key);
+        this.terminateProcess(session.process);
+        evictedKeys.push(key);
+      }
+    }
+    return evictedKeys;
+  }
+
+  stopAllSessions(): void {
+    for (const [key, session] of this.sessions.entries()) {
+      this.sessions.delete(key);
+      this.terminateProcess(session.process);
+    }
+  }
+
+  /**
+   * Registers a pre-built/mocked session for unit testing idle cleanup or proxy behavior.
+   */
+  registerSessionForTesting(session: VscodeSession): void {
+    this.sessions.set(session.key, session);
+  }
+}
+
+export const vscodeManager = new VscodeSessionManager();
+
+export function buildUpstreamPath(originalUrl: string, mountPrefix: string): string {
+  const withoutPrefix = originalUrl.startsWith(mountPrefix)
+    ? originalUrl.slice(mountPrefix.length)
+    : originalUrl;
+  if (!withoutPrefix || withoutPrefix.startsWith('?')) {
+    return `/${withoutPrefix}`;
+  }
+  return withoutPrefix.startsWith('/') ? withoutPrefix : `/${withoutPrefix}`;
+}
+
+export function proxyVscodeHttp(
+  req: Request,
+  res: Response,
+  session: VscodeSession,
+  upstreamPath: string
+): void {
+  session.lastActivityAt = Date.now();
+
+  const headers: http.OutgoingHttpHeaders = { ...req.headers };
+  const originalHost = req.headers.host || `127.0.0.1:${session.port}`;
+  headers.host = `127.0.0.1:${session.port}`;
+  headers['x-forwarded-host'] = originalHost;
+  headers['x-forwarded-proto'] = req.protocol || 'http';
+  delete headers['content-length'];
+  if (req.headers['content-length']) {
+    headers['content-length'] = req.headers['content-length'];
+  }
+
+  const upstreamReq = http.request(
+    {
+      hostname: '127.0.0.1',
+      port: session.port,
+      path: upstreamPath,
+      method: req.method,
+      headers,
+    },
+    (upstreamRes) => {
+      const respHeaders: http.OutgoingHttpHeaders = { ...upstreamRes.headers };
+      delete respHeaders['x-frame-options'];
+      if (typeof respHeaders['content-security-policy'] === 'string') {
+        respHeaders['content-security-policy'] = respHeaders['content-security-policy'].replace(
+          /frame-ancestors[^;]*(;|$)/gi,
+          ''
+        );
+      }
+      res.writeHead(upstreamRes.statusCode || 502, respHeaders);
+      upstreamRes.pipe(res);
+    }
+  );
+
+  upstreamReq.on('error', (err) => {
+    if (!res.headersSent) {
+      res.status(502).json({ error: `VS Code upstream proxy error: ${err.message}` });
+    } else {
+      res.end();
+    }
+  });
+
+  req.pipe(upstreamReq);
+}
+
+export function proxyVscodeWebSocket(
+  req: http.IncomingMessage,
+  clientSocket: Duplex,
+  head: Buffer,
+  session: VscodeSession,
+  upstreamPath: string
+): void {
+  session.lastActivityAt = Date.now();
+
+  const upstreamSocket = net.connect(session.port, '127.0.0.1', () => {
+    const lines: string[] = [`${req.method || 'GET'} ${upstreamPath} HTTP/${req.httpVersion || '1.1'}`];
+    const rawHeaders = req.rawHeaders;
+    let hasForwardedHost = false;
+    let hasForwardedProto = false;
+
+    for (let i = 0; i < rawHeaders.length; i += 2) {
+      const name = rawHeaders[i];
+      const value = rawHeaders[i + 1];
+      const lower = name.toLowerCase();
+      if (lower === 'host') {
+        lines.push(`Host: 127.0.0.1:${session.port}`);
+        continue;
+      }
+      if (lower === 'x-forwarded-host') hasForwardedHost = true;
+      if (lower === 'x-forwarded-proto') hasForwardedProto = true;
+      lines.push(`${name}: ${value}`);
+    }
+
+    if (!hasForwardedHost && req.headers.host) {
+      lines.push(`X-Forwarded-Host: ${req.headers.host}`);
+    }
+    if (!hasForwardedProto) {
+      lines.push('X-Forwarded-Proto: http');
+    }
+
+    upstreamSocket.write(`${lines.join('\r\n')}\r\n\r\n`);
+    if (head.length > 0) {
+      upstreamSocket.write(head);
+    }
+
+    let lastTouch = Date.now();
+    const touchThrottled = () => {
+      const now = Date.now();
+      if (now - lastTouch > 15_000) {
+        lastTouch = now;
+        session.lastActivityAt = now;
+      }
+    };
+
+    clientSocket.on('data', touchThrottled);
+    upstreamSocket.on('data', touchThrottled);
+
+    clientSocket.pipe(upstreamSocket);
+    upstreamSocket.pipe(clientSocket);
+  });
+
+  const cleanup = () => {
+    if (!clientSocket.destroyed) clientSocket.destroy();
+    if (!upstreamSocket.destroyed) upstreamSocket.destroy();
+  };
+
+  upstreamSocket.on('error', cleanup);
+  clientSocket.on('error', cleanup);
+  upstreamSocket.on('close', cleanup);
+  clientSocket.on('close', cleanup);
+}

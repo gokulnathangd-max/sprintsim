@@ -19,6 +19,8 @@ import type {
   TransitionAction,
   User,
   LabProgressEntry,
+  LabGateResult,
+  LabVscodeStatus,
 } from './types';
 import type { SkillCategory, WaveDefinition } from './constants';
 
@@ -184,11 +186,16 @@ export const api = {
     getLabContent: (roomId: string, dayNumber: number) =>
       request<{
         readme: string;
+        readmeMarkdown?: string;
         starterCode: string;
         testGateOutput: string;
         fixtures: Record<string, string>;
         workspacePath?: string | null;
       }>(`/api/rooms/${roomId}/lab-content/${dayNumber}`),
+    getLabVscodeStatus: (roomId: string, dayNumber: number, warm = false) =>
+      request<LabVscodeStatus>(
+        `/api/rooms/${roomId}/lab-vscode/${dayNumber}/status${warm ? '?warm=true' : ''}`
+      ),
     getLabWorkspaceFiles: (roomId: string, params: { dayNumber: number }) =>
       request<{ files: Array<{ name: string; path: string; type: 'file' | 'directory'; size: number }>; workspacePath: string }>(
         `/api/rooms/${roomId}/lab-workspace/files?dayNumber=${params.dayNumber}`
@@ -208,14 +215,10 @@ export const api = {
         method: "POST",
         body: JSON.stringify(labContent),
       }),
-    runLabGate: (roomId: string, dayNumber: number, starterCode: string) =>
-      request<{
-        passed: boolean;
-        output: string;
-        score: number;
-      }>(`/api/rooms/${roomId}/lab-gate/${dayNumber}`, {
+    runLabGate: (roomId: string, dayNumber: number, starterCode?: string) =>
+      request<LabGateResult>(`/api/rooms/${roomId}/lab-gate/${dayNumber}`, {
         method: 'POST',
-        body: JSON.stringify({ starterCode }),
+        body: JSON.stringify(starterCode !== undefined ? { starterCode } : {}),
       }),
   },
   tickets: {
