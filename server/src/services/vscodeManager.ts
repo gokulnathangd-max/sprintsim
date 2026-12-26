@@ -6,6 +6,7 @@ import path from 'node:path';
 import type { Duplex } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import type { Request, Response } from 'express';
+import { signSessionToken } from '../auth.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -92,17 +93,37 @@ export function ensureStudentWorkspace(roomId: string, userId: string, dayNumber
       fs.mkdirSync(workspaceDir, { recursive: true });
     }
   }
+
+  // Seed default .vscode/settings.json for dark theme & immediate SprintSim panel UX
+  const vscodeDir = path.join(workspaceDir, '.vscode');
+  fs.mkdirSync(vscodeDir, { recursive: true });
+  const wsSettingsPath = path.join(vscodeDir, 'settings.json');
+  if (!fs.existsSync(wsSettingsPath)) {
+    const wsSettings = {
+      'workbench.colorTheme': 'Default Dark Modern',
+      'workbench.startupEditor': 'none',
+      'security.workspace.trust.enabled': false,
+      'python.defaultInterpreterPath': 'python3',
+      'files.autoSave': 'afterDelay',
+      'files.autoSaveDelay': 1000,
+    };
+    fs.writeFileSync(wsSettingsPath, JSON.stringify(wsSettings, null, 2), 'utf-8');
+  }
+
   return workspaceDir;
 }
 
 function ensureUserDataDir(roomId: string, userId: string): string {
-  const userDataDir = path.resolve(getWorkspacesRoot(), '.vscode-userdata', roomId, userId);
+  const baseDataDir =
+    process.env.CODE_SERVER_DATA_DIR || path.resolve(getWorkspacesRoot(), '.vscode-userdata');
+  const userDataDir = path.resolve(baseDataDir, roomId, userId);
   const userSettingsDir = path.join(userDataDir, 'User');
   fs.mkdirSync(userSettingsDir, { recursive: true });
 
   const settingsPath = path.join(userSettingsDir, 'settings.json');
   if (!fs.existsSync(settingsPath)) {
     const defaultSettings = {
+      'workbench.colorTheme': 'Default Dark Modern',
       'telemetry.telemetryLevel': 'off',
       'workbench.startupEditor': 'none',
       'security.workspace.trust.enabled': false,
@@ -128,7 +149,12 @@ function isPortAvailable(port: number): Promise<boolean> {
   });
 }
 
-function waitForPortReady(port: number, proc: ChildProcess, timeoutMs = 20000): Promise<void> {
+function waitForPortReady(
+  port: number,
+  proc: ChildProcess,
+  getStderr: () => string,
+  timeoutMs = 20000
+): Promise<void> {
   const start = Date.now();
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -140,7 +166,14 @@ function waitForPortReady(port: number, proc: ChildProcess, timeoutMs = 20000): 
     };
 
     const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
-      fail(new VscodeUnavailableError(`code-server exited prematurely (code=${code}, signal=${signal}).`));
+      const stderrTail = getStderr().trim();
+      const detail = stderrTail ? ` | stderr: ${stderrTail.slice(-600)}` : '';
+      console.error(`[vscodeManager] code-server exited prematurely (code=${code}, signal=${signal})${detail}`);
+      fail(
+        new VscodeUnavailableError(
+          `code-server exited prematurely (code=${code}, signal=${signal}).${detail}`
+        )
+      );
     };
     const onError = (err: NodeJS.ErrnoException) => {
       if (err.code === 'ENOENT') {
@@ -280,7 +313,8 @@ class VscodeSessionManager {
 
     const codeServerBin = process.env.CODE_SERVER_BIN || 'code-server';
     const extensionsDir =
-      process.env.CODE_SERVER_EXTENSIONS_DIR || '/usr/local/share/code-server/extensions';
+      process.env.CODE_SERVER_EXTENSIONS_DIR || '/app/.vscode-server/extensions';
+    fs.mkdirSync(extensionsDir, { recursive: true });
 
     const args = [
       '--bind-addr',
@@ -291,21 +325,32 @@ class VscodeSessionManager {
       '--disable-update-check',
       '--user-data-dir',
       userDataDir,
+      '--extensions-dir',
+      extensionsDir,
+      workspaceDir,
     ];
 
-    if (extensionsDir && fs.existsSync(extensionsDir)) {
-      args.push('--extensions-dir', extensionsDir);
-    }
-
-    args.push(workspaceDir);
-
+    const internalPort = Number(process.env.PORT) || 3001;
     const proc = spawn(codeServerBin, args, {
       cwd: workspaceDir,
       env: {
         ...process.env,
         HOME: userDataDir,
+        SPRINTSIM_API_URL: `http://127.0.0.1:${internalPort}`,
+        SPRINTSIM_ROOM_ID: roomId,
+        SPRINTSIM_DAY_NUMBER: String(dayNumber),
+        SPRINTSIM_USER_ID: userId,
+        SPRINTSIM_SESSION_TOKEN: signSessionToken(userId),
       },
       stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    let stderrBuffer = '';
+    proc.stderr?.on('data', (chunk) => {
+      stderrBuffer = (stderrBuffer + chunk.toString()).slice(-8192);
+    });
+    proc.stdout?.on('data', (chunk) => {
+      stderrBuffer = (stderrBuffer + chunk.toString()).slice(-8192);
     });
 
     const now = Date.now();
@@ -331,7 +376,7 @@ class VscodeSessionManager {
     });
 
     try {
-      await waitForPortReady(port, proc);
+      await waitForPortReady(port, proc, () => stderrBuffer);
       session.ready = true;
       session.lastActivityAt = Date.now();
       this.sessions.set(key, session);

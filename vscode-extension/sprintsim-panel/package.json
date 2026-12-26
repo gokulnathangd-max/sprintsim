@@ -1,0 +1,39 @@
+{
+  "name": "sprintsim-panel",
+  "displayName": "SprintSim Lab Panel",
+  "description": "Built-in SprintSim exercise instructions, test-case evaluator, and Socratic AI Mentor side panel.",
+  "version": "1.0.0",
+  "publisher": "sprintsim",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Education",
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onView:sprintsim.labView"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "sprintsim-lab",
+          "title": "SprintSim Lab",
+          "icon": "media/sprintsim-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "sprintsim-lab": [
+        {
+          "type": "webview",
+          "id": "sprintsim.labView",
+          "name": "SprintSim Lab"
+        }
+      ]
+    }
+  }
+}

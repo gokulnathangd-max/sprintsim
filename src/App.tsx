@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useNavigate, useSearchParams, useParams } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams, useParams } from 'react-router-dom';
 import { api } from './api';
 import { AuthPage } from './components/AuthPage';
 import { BadgeVerifyPage } from './components/BadgeVerifyPage';
@@ -28,8 +28,10 @@ function LabRouteWrapper({ user }: { user: User }) {
 
 function AppShell() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [user, setUser] = useState<User | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
+  const isFullScreenLab = pathname === '/lab' || /^\/rooms\/[^/]+\/lab\/\d+/.test(pathname);
 
   const refreshUser = useCallback(() => {
     api.auth
@@ -64,9 +66,9 @@ function AppShell() {
           ) : !user ? (
             <AuthPage onAuthenticated={setUser} />
           ) : (
-            <div className="min-h-screen bg-canvas flex flex-col lg:flex-row">
-              <Navbar user={user} onLogout={handleLogout} />
-              <main className="flex-1 min-w-0">
+            <div className={isFullScreenLab ? 'w-screen h-screen overflow-hidden bg-[#0D1117]' : 'min-h-screen bg-canvas flex flex-col lg:flex-row'}>
+              {!isFullScreenLab && <Navbar user={user} onLogout={handleLogout} />}
+              <main className={isFullScreenLab ? 'w-full h-full' : 'flex-1 min-w-0'}>
                 <Routes>
                   <Route
                     path="/"

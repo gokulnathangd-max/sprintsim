@@ -2,19 +2,21 @@ FROM node:22-slim
 
 # Install Python 3, venv, pytest, git, curl, and CA certificates
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    ca-certificates \
+    git \
     python3 \
     python3-venv \
     python3-pytest \
-    git \
-    curl \
-    ca-certificates \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# Install code-server and pre-install the official Python extension globally
-ENV CODE_SERVER_EXTENSIONS_DIR=/usr/local/share/code-server/extensions
+# Install code-server and prepare writable data & extensions directories
+ENV CODE_SERVER_DATA_DIR=/app/.vscode-server/data
+ENV CODE_SERVER_EXTENSIONS_DIR=/app/.vscode-server/extensions
 RUN curl -fsSL https://code-server.dev/install.sh | sh \
-    && mkdir -p "${CODE_SERVER_EXTENSIONS_DIR}" \
+    && mkdir -p "${CODE_SERVER_DATA_DIR}" "${CODE_SERVER_EXTENSIONS_DIR}" \
+    && chmod -R 777 /app/.vscode-server \
     && code-server --extensions-dir "${CODE_SERVER_EXTENSIONS_DIR}" --install-extension ms-python.python
 
 WORKDIR /app
@@ -23,6 +25,12 @@ COPY package.json ./
 RUN npm install
 
 COPY . .
+
+# Install built-in SprintSim Lab side panel extension into global extensions dir
+RUN mkdir -p "${CODE_SERVER_EXTENSIONS_DIR}/sprintsim.sprintsim-panel-1.0.0" \
+    && cp -r vscode-extension/sprintsim-panel/. "${CODE_SERVER_EXTENSIONS_DIR}/sprintsim.sprintsim-panel-1.0.0/" \
+    && chmod -R 755 "${CODE_SERVER_EXTENSIONS_DIR}/sprintsim.sprintsim-panel-1.0.0"
+
 RUN npm run build
 
 ENV NODE_ENV=production
