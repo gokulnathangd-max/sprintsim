@@ -1,91 +1,57 @@
-import { ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
-/**
- * TooltipButton — redesigned with accessible tooltip
- * Inspiration: Linear's hover helpers, Vercel's subtle overlays
- * Features: focus-visible for keyboard, subtle fade, proper aria-label
- */
-export function TooltipButton({
-  children,
-  tooltip,
-  delayShow = 150,
-  delayHide = 300,
-}: {
+interface TooltipButtonProps {
+  onClick: () => void;
+  disabled?: boolean;
+  disabledReason?: string;
+  variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
+  size?: 'sm' | 'md';
   children: ReactNode;
-  tooltip: string;
-  delayShow?: number;
-  delayHide?: number;
-}) {
-  const [isVisible, setIsVisible] = useState(false);
-  const [isFocus, setIsFocus] = useState(false);
-  const [tooltipTimeouts, setTooltipTimeouts] = useState<{
-    showTimeout: NodeJS.Timeout | null;
-    hideTimeout: NodeJS.Timeout | null;
-  }>({ showTimeout: null, hideTimeout: null });
-
-  // Show tooltip on hover/focus
-  const showTooltip = () => {
-    if (tooltipTimeouts.showTimeout) clearTimeout(tooltipTimeouts.showTimeout);
-    tooltipTimeouts.showTimeout = setTimeout(() => setIsVisible(true), delayShow);
-  };
-
-  // Hide tooltip
-  const hideTooltip = () => {
-    if (tooltipTimeouts.hideTimeout) clearTimeout(tooltipTimeouts.hideTimeout);
-    tooltipTimeouts.hideTimeout = setTimeout(() => setIsVisible(false), delayHide);
-  };
-
-  return (
-    <button
-      className="relative inline-flex items-center gap-2"
-      aria-label={tooltip}
-      onMouseOver={showTooltip}
-      onMouseOut={hideTooltip}
-      onFocus={showTooltip}
-      onBlur={hideTooltip}
-    >
-      {children}
-
-      {isVisible && (
-        <div
-          className="absolute bottom-full left-1/2 -translate-x-1/2 mt-2 w-max max-w-xs rounded-md bg-popover border border-border px-2 py-1.5 text-sm text-ink shadow-sm ring-1 ring-black/5"
-        >
-          {tooltip}
-        </div>
-      )}
-    </button>
-  );
+  className?: string;
 }
 
-/**
- * Hook: useTooltip — reusable hook for tooltip behavior
- * Extracted for consistency across the app
- */
-export function useTooltip({
-  tooltip,
-  delayShow = 150,
-  delayHide = 300,
-}: {
-  tooltip: string;
-  delayShow?: number;
-  delayHide?: number;
-}) {
-  const [isVisible, setIsVisible] = useState(false);
-  const [isFocus, setIsFocus] = useState(false);
-  const [tooltipTimeouts, setTooltipTimeouts] = useState<{
-    showTimeout: NodeJS.Timeout | null;
-    hideTimeout: NodeJS.Timeout | null;
-  }>({ showTimeout: null, hideTimeout: null });
+export function TooltipButton({
+  onClick,
+  disabled = false,
+  disabledReason,
+  variant = 'primary',
+  size = 'sm',
+  children,
+  className = '',
+}: TooltipButtonProps) {
+  const sizeClass = size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-3.5 py-2 text-sm';
 
-  const showTooltip = () => {
-    if (tooltipTimeouts.showTimeout) clearTimeout(tooltipTimeouts.showTimeout);
-    setTooltipTimeouts({ ...tooltipTimeouts, showTimeout: setTimeout(() => setIsVisible(true), delayShow) });
-  };
+  const variantClass = disabled
+    ? 'bg-subtle text-ink-faint border border-hairline cursor-not-allowed'
+    : variant === 'primary'
+    ? 'btn-primary'
+    : variant === 'danger'
+    ? 'bg-[#FEF2F2] text-[#B91C1C] hover:bg-[#FEE2E2] border border-[#FECACA]'
+    : variant === 'secondary'
+    ? 'bg-surface text-ink hover:bg-subtle border border-hairline'
+    : 'bg-transparent text-ink-secondary hover:bg-subtle border border-transparent';
 
-  const hideTooltip = () => {
-    if (tooltipTimeouts.hideTimeout) clearTimeout(tooltipTimeouts.hideTimeout);
-    setTooltipTimeouts({ ...tooltipTimeouts, hideTimeout: setTimeout(() => setIsVisible(false), delayHide) });
-  };
-
-  return { isVisible, isFocus, showTooltip, hideTooltip };
+  return (
+    <div className="relative group inline-flex">
+      <button
+        type="button"
+        onClick={() => {
+          if (!disabled) onClick();
+        }}
+        aria-disabled={disabled}
+        title={disabled ? disabledReason : undefined}
+        className={`inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-colors ${sizeClass} ${variantClass} ${className}`}
+      >
+        {children}
+      </button>
+      {disabled && disabledReason && (
+        <div
+          role="tooltip"
+          className="hidden group-hover:block group-focus-within:block pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-[70] w-56 rounded-lg bg-[#0F172A] text-white text-[11px] leading-snug px-2.5 py-2 shadow-lg text-left border border-[#334155]"
+        >
+          {disabledReason}
+        </div>
+      )}
+    </div>
+  );
 }

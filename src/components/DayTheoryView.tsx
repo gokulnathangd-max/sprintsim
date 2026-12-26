@@ -1,4 +1,4 @@
-import { useEffect, useState, useTheme, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -69,12 +69,6 @@ export function DayTheoryView({
 
   const activeLesson = lessons.find((l) => l.waveNumber === selectedWave) || lessons[0] || null;
   const completedCount = lessons.filter((l) => completedWaves[l.waveNumber]).length;
-
-  const { theme } = useTheme();
-  /* Design system: active lesson bg highlight */
-  const activeLessonBg = theme === 'dark'
-    ? 'bg-[#1E293B]/50 border-[#475569]'
-    : 'bg-[#F8FAFC]/50 border-[#CBD5E1]';
 
   function startEdit() {
     if (!activeLesson) return;
