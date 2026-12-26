@@ -76,7 +76,7 @@ export function CertificationView({ roomId, user }: CertificationViewProps) {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-ink">15-Task Certification Progress</h2>
+          <h3 className="text-sm font-semibold text-ink">15-Task Certification Progress</h2>
           <p className="text-xs text-ink-muted mt-0.5">
             Unreviewed self-merged work counts as 0. Requires 15/15 peer-verified tasks and at least 1 rejection caught or fixed.
           </p>

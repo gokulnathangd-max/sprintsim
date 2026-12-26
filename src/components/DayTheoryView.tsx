@@ -70,6 +70,11 @@ export function DayTheoryView({
   const activeLesson = lessons.find((l) => l.waveNumber === selectedWave) || lessons[0] || null;
   const completedCount = lessons.filter((l) => completedWaves[l.waveNumber]).length;
 
+  /* Design system: active lesson bg highlight */
+  const activeLessonBg = theme === 'dark'
+    ? 'bg-[#1E293B]/50 border-[#475569]'
+    : 'bg-[#F8FAFC]/50 border-[#CBD5E1]';
+
   function startEdit() {
     if (!activeLesson) return;
     setEditTitle(activeLesson.title);

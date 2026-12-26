@@ -46,6 +46,17 @@ const MODAL_ACTIONS: TransitionAction[] = [
   'FORCE_OVERRIDE',
 ];
 
+/* Design system: tab navigation */
+const tabStyles = {
+  board: 'rounded-lg bg-subtle text-ink hover:bg-inset transition-colors',
+  theory: 'rounded-lg bg-subtle text-ink hover:bg-inset transition-colors',
+  steps: 'rounded-lg bg-subtle text-ink hover:bg-inset transition-colers',
+  certification: 'rounded-lg bg-subtle text-ink hover:bg-inset transition-colors',
+  lab: 'rounded-lg bg-subtle text-ink hover:bg-inset transition-colors',
+  oversight: 'rounded-lg bg-subtle text-ink hover:bg-inset transition-colors',
+  performance: 'rounded-lg bg-subtle text-ink hover:bg-inset transition-colors',
+};
+
 export function RoomView({ user }: { user: User }) {
   const { roomId } = useParams<{ roomId: string }>();
   const navigate = useNavigate();
