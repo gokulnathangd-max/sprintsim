@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useTheme } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { 
   FolderKanban, Compass, LogOut, Menu, X 
@@ -15,6 +15,7 @@ import type { User } from '../types';
 export function Navbar({ user, onLogout }: { user: User; onLogout: () => void }) {
   const { pathname } = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { theme } = useTheme();
   
   const isPaths = pathname.startsWith('/paths') || pathname.startsWith('/guided-rooms');
   const isRooms = !isPaths;
