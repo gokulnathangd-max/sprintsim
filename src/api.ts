@@ -205,6 +205,26 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
+    labWorkspaceRead: (roomId: string, params: { dayNumber: number; filePath: string }) =>
+      request<{ filePath: string; content: string }>(
+        `/api/rooms/${roomId}/lab-workspace/read?dayNumber=${params.dayNumber}&filePath=${encodeURIComponent(params.filePath)}`
+      ),
+    labWorkspaceCreate: (
+      roomId: string,
+      payload: { dayNumber: number; filePath: string; type: 'file' | 'directory'; content?: string }
+    ) =>
+      request<{ ok: boolean; filePath: string; type: string }>(`/api/rooms/${roomId}/lab-workspace/create`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    labWorkspaceExec: (roomId: string, payload: { dayNumber: number; command: string }) =>
+      request<{ ok: boolean; exitCode: number; stdout: string; stderr: string; output: string; cwd: string }>(
+        `/api/rooms/${roomId}/lab-workspace/exec`,
+        {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        }
+      ),
     setLabContent: (roomId: string, dayNumber: number, labContent: {
       readme: string;
       starterCode: string;

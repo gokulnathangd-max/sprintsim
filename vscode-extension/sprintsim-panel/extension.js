@@ -11,15 +11,14 @@ const SUB_EXERCISES = [
     shortLabel: '1.1 Setup',
     title: '1.1 Environment Setup',
     objective:
-      'Verify your Python 3 runtime and inspect README.md and fixtures/sample_grievances.csv in your isolated workspace.',
+      'Create an isolated Python virtual environment (venv/ or .venv/) and add a requirements.txt file listing pytest.',
     rationale:
-      'Reproducible environments prevent "works on my machine" failures before any feature code is written.',
+      'Virtual environments isolate dependencies per project so builds stay reproducible across developer machines and CI.',
     acceptanceCriteria: [
-      'Workspace contains starter.py, README.md, and fixtures/sample_grievances.csv.',
-      'python3 --version runs cleanly in the integrated terminal.',
-      'fixtures/sample_grievances.csv remains unmodified read-only input.',
+      'Create venv/ (or .venv/) using python3 -m venv venv.',
+      'Create requirements.txt containing pytest.',
     ],
-    commands: ['python3 --version', 'ls -la'],
+    commands: ['python3 -m venv venv', 'echo "pytest" > requirements.txt'],
   },
   {
     id: '1.2',
@@ -27,18 +26,14 @@ const SUB_EXERCISES = [
     shortLabel: '1.2 Scaffold',
     title: '1.2 Project Scaffolding',
     objective:
-      'Open starter.py and implement init_project_spec() to return the validated CivicFlow project specification dictionary.',
+      'Create the standard package and test layout: app/__init__.py, app/formatter.py, tests/__init__.py, and tests/test_formatter.py.',
     rationale:
-      'Consistent slug naming, semantic versioning (0.1.0), standard folders, and secret exclusions keep squad repositories clean.',
+      'Separating application modules (app/) from test suites (tests/) keeps imports clean and scales across sprint tasks.',
     acceptanceCriteria: [
-      'Return dict with keys: name, version, folders, read_only.',
-      'name is lowercase hyphenated slug >= 3 chars (e.g. "civicflow-lab").',
-      'version equals "0.1.0".',
-      'folders includes "src", "data", "tests" (lowercase, no spaces).',
-      'read_only includes "README.md" and "sample_grievances.csv".',
-      'Never include passwords.txt, temp.tmp, or .env.',
+      'Create app/__init__.py and app/formatter.py.',
+      'Create tests/__init__.py and tests/test_formatter.py.',
     ],
-    commands: ['python3 starter.py'],
+    commands: ['mkdir -p app tests', 'touch app/__init__.py app/formatter.py tests/__init__.py tests/test_formatter.py'],
   },
   {
     id: '1.3',
@@ -46,14 +41,14 @@ const SUB_EXERCISES = [
     shortLabel: '1.3 Git Init',
     title: '1.3 Git Initialization',
     objective:
-      'Initialize Git in your lab workspace so your scaffolding changes are tracked for PR review.',
+      'Initialize Git in your workspace and create an initial commit for your project scaffold.',
     rationale:
-      'SprintSim enforces PR-based peer review and clean commit hygiene without leaking secrets.',
+      'SprintSim enforces PR-based peer review and clean commit history from day one.',
     acceptanceCriteria: [
       'Run git init in the integrated terminal.',
-      'Verify .git directory exists in the workspace root.',
+      'Stage and commit your initial files (git add . && git commit -m "chore: initial scaffold").',
     ],
-    commands: ['git init', 'git status'],
+    commands: ['git init', 'git add .', 'git commit -m "chore: initial scaffold"'],
   },
   {
     id: '1.4',
@@ -61,15 +56,15 @@ const SUB_EXERCISES = [
     shortLabel: '1.4 Tests',
     title: '1.4 Core Build & Tests',
     objective:
-      'Run the automated Day 01 verification gate and confirm all 6 checks pass with a 20/20 score.',
+      'Implement format_ticket_id(prefix: str, number: int) -> str in app/formatter.py and write unit tests in tests/test_formatter.py.',
     rationale:
-      'Automated gate checks mirror CI/CD pipelines: every check must pass deterministically before review.',
+      'Pure, well-tested utility functions with explicit input validation (ValueError) prevent silent data corruption.',
     acceptanceCriteria: [
-      'Save starter.py (Ctrl+S or Auto Save).',
-      'Click "Run & Evaluate Test Cases" below.',
-      'All 6 checks report PASS and score reaches 20/20.',
+      'format_ticket_id("ACM", 7) returns "ACM-007"; format_ticket_id("civic", 42) returns "CIVIC-042".',
+      'Raises ValueError for empty/non-string prefix or negative/non-int number.',
+      'Unit tests in tests/test_formatter.py pass under pytest.',
     ],
-    commands: ['python3 test_gate.py'],
+    commands: ['python3 -m pytest tests -v'],
   },
 ];
 
@@ -208,14 +203,14 @@ class SprintSimLabViewProvider {
           let codeSnippet = '';
           const folders = vscode.workspace.workspaceFolders;
           if (folders && folders.length > 0) {
-            const starterPath = path.join(folders[0].uri.fsPath, 'starter.py');
-            if (fs.existsSync(starterPath)) {
-              codeSnippet = fs.readFileSync(starterPath, 'utf-8').slice(0, 3500);
+            const formatterPath = path.join(folders[0].uri.fsPath, 'app', 'formatter.py');
+            if (fs.existsSync(formatterPath)) {
+              codeSnippet = fs.readFileSync(formatterPath, 'utf-8').slice(0, 3500);
             }
           }
           const reply = await apiRequest('POST', `/api/rooms/${encodeURIComponent(cfg.roomId)}/ai/chat`, {
             message: String(msg.prompt || ''),
-            filePath: 'starter.py',
+            filePath: 'app/formatter.py',
             codeSnippet,
           });
           webviewView.webview.postMessage({
@@ -504,7 +499,7 @@ class SprintSimLabViewProvider {
       <div class="cmd-box" id="exCommands"></div>
     </div>
 
-    <button class="secondary-btn" id="openStarterBtn" type="button">Open starter.py in Editor</button>
+    <button class="secondary-btn" id="openStarterBtn" type="button">Open app/formatter.py</button>
     <button class="primary-btn" id="runTestsBtn" type="button">Run &amp; Evaluate Test Cases</button>
     <button class="secondary-btn" id="nextExBtn" type="button" style="display:none;">Next Exercise &rarr;</button>
 
@@ -641,7 +636,7 @@ class SprintSimLabViewProvider {
     });
 
     openStarterBtn.addEventListener('click', () => {
-      vscode.postMessage({ type: 'openFile', filePath: 'starter.py' });
+      vscode.postMessage({ type: 'openFile', filePath: 'app/formatter.py' });
     });
 
     runTestsBtn.addEventListener('click', () => {

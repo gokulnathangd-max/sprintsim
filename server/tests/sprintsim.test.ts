@@ -1326,37 +1326,89 @@ def create_grievance():
 
     const content = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-content/1');
     assert.equal(content.status, 200);
-    assert.ok(content.data.starterCode.includes('init_project_spec'));
+    assert.ok(content.data.readmeMarkdown.includes('format_ticket_id'));
 
     const files = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-workspace/files?dayNumber=1');
     assert.equal(files.status, 200);
     assert.ok(Array.isArray(files.data.files));
-    assert.ok(files.data.files.some((f: { name: string }) => f.name === 'starter.py'));
+    assert.ok(!files.data.files.some((f: { name: string }) => f.name === 'starter.py'));
 
-    const validStarter = `def init_project_spec():
-    return {
-        "name": "civicflow-lab",
-        "version": "0.1.0",
-        "folders": ["src", "data", "tests"],
-        "read_only": ["README.md", "sample_grievances.csv"],
-    }
-`;
-    const saveRes = await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
+    // 1.1 Environment Setup: create venv/ directory and requirements.txt
+    const venvDirRes = await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/create', {
       dayNumber: 1,
-      filePath: 'starter.py',
-      content: validStarter,
+      filePath: 'venv',
+      type: 'directory',
     });
-    assert.equal(saveRes.status, 200);
-    assert.equal(saveRes.data.ok, true);
+    assert.equal(venvDirRes.status, 200);
+    await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
+      dayNumber: 1,
+      filePath: 'requirements.txt',
+      content: 'pytest\n',
+    });
+
+    // 1.2 & 1.4 Project Scaffolding + format_ticket_id + unit tests
+    await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
+      dayNumber: 1,
+      filePath: 'app/__init__.py',
+      content: '',
+    });
+    await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
+      dayNumber: 1,
+      filePath: 'app/formatter.py',
+      content: `def format_ticket_id(prefix: str, number: int) -> str:
+    if not isinstance(prefix, str) or not prefix.strip():
+        raise ValueError("prefix must be a non-empty string")
+    if isinstance(number, bool) or not isinstance(number, int) or number < 0:
+        raise ValueError("number must be a non-negative integer")
+    return f"{prefix.strip().upper()}-{number:03d}"
+`,
+    });
+    await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
+      dayNumber: 1,
+      filePath: 'tests/__init__.py',
+      content: '',
+    });
+    await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
+      dayNumber: 1,
+      filePath: 'tests/test_formatter.py',
+      content: `import pytest
+from app.formatter import format_ticket_id
+
+def test_format_ticket_id():
+    assert format_ticket_id("ACM", 7) == "ACM-007"
+    assert format_ticket_id("civic", 42) == "CIVIC-042"
+    with pytest.raises(ValueError):
+        format_ticket_id("", 1)
+    with pytest.raises(ValueError):
+        format_ticket_id("ACM", -1)
+`,
+    });
+
+    const readRes = await aarav.request(
+      'GET',
+      '/api/rooms/room_acme_billing/lab-workspace/read?dayNumber=1&filePath=app%2Fformatter.py'
+    );
+    assert.equal(readRes.status, 200);
+    assert.ok(readRes.data.content.includes('format_ticket_id'));
+
+    // 1.3 Git Initialization + commit via fallback terminal exec endpoint
+    const gitRes = await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/exec', {
+      dayNumber: 1,
+      command:
+        'git init && git config user.email "aarav@sprintsim.io" && git config user.name "Aarav" && git add . && git commit -m "chore: initial scaffold"',
+    });
+    assert.equal(gitRes.status, 200);
+    assert.equal(gitRes.data.ok, true);
 
     const gateRes = await aarav.request('POST', '/api/rooms/room_acme_billing/lab-gate/1', {});
     assert.equal(gateRes.status, 200);
     assert.equal(gateRes.data.passed, true);
     assert.equal(gateRes.data.score, 20);
     assert.equal(gateRes.data.maxScore, 20);
-    assert.ok(Array.isArray(gateRes.data.checks) && gateRes.data.checks.length >= 6);
+    assert.ok(Array.isArray(gateRes.data.checks) && gateRes.data.checks.length >= 7);
     assert.ok(gateRes.data.checks.every((c: { passed: boolean }) => c.passed));
     assert.ok(Array.isArray(gateRes.data.exercises) && gateRes.data.exercises.length === 4);
+    assert.ok(gateRes.data.exercises.every((e: { completed: boolean }) => e.completed));
 
     // Verify progress persisted in room_lab_progress
     const progRes = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-progress/my');

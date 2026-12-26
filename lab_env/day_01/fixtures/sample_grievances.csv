@@ -1,6 +1,0 @@
-text,severity,ward_id
-"Pothole on Main Street near Ward 3",HIGH,3
-"",LOW,1
-"Streetlight flickering",URGENT,2
-"Trash not collected",MEDIUM,0
-"Graffiti on park wall",LOW,-1

@@ -85,6 +85,12 @@ function copyDirectoryRecursive(srcDir: string, destDir: string): void {
  */
 export function ensureStudentWorkspace(roomId: string, userId: string, dayNumber: number): string {
   const workspaceDir = getStudentWorkspaceDir(roomId, userId, dayNumber);
+
+  // Clear stale Day 01 workspaces that still contain legacy starter.py
+  if (dayNumber === 1 && fs.existsSync(path.join(workspaceDir, 'starter.py'))) {
+    fs.rmSync(workspaceDir, { recursive: true, force: true });
+  }
+
   if (!fs.existsSync(workspaceDir)) {
     const labEnvDir = getLabEnvDir(dayNumber);
     if (fs.existsSync(labEnvDir)) {
@@ -138,14 +144,22 @@ function ensureUserDataDir(roomId: string, userId: string): string {
   return userDataDir;
 }
 
-function isPortAvailable(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
+function allocatePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
     const tester = net.createServer();
-    tester.once('error', () => resolve(false));
-    tester.once('listening', () => {
-      tester.close(() => resolve(true));
+    tester.once('error', (err) => reject(err));
+    tester.listen(0, '127.0.0.1', () => {
+      const addr = tester.address();
+      if (!addr || typeof addr === 'string') {
+        tester.close(() => reject(new Error('Failed to allocate ephemeral port.')));
+        return;
+      }
+      const allocated = addr.port;
+      tester.close((closeErr) => {
+        if (closeErr) reject(closeErr);
+        else resolve(allocated);
+      });
     });
-    tester.listen(port, '127.0.0.1');
   });
 }
 
@@ -166,8 +180,8 @@ function waitForPortReady(
     };
 
     const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
-      const stderrTail = getStderr().trim();
-      const detail = stderrTail ? ` | stderr: ${stderrTail.slice(-600)}` : '';
+      const stderrTail = getStderr().trim().slice(-500);
+      const detail = stderrTail ? ` | stderr (last 500 chars): ${stderrTail}` : '';
       console.error(`[vscodeManager] code-server exited prematurely (code=${code}, signal=${signal})${detail}`);
       fail(
         new VscodeUnavailableError(
@@ -255,11 +269,11 @@ class VscodeSessionManager {
 
   private async allocatePort(): Promise<number> {
     const usedPorts = new Set(Array.from(this.sessions.values()).map((s) => s.port));
-    for (let port = VSCODE_PORT_MIN; port <= VSCODE_PORT_MAX; port++) {
-      if (usedPorts.has(port)) continue;
-      if (await isPortAvailable(port)) return port;
+    for (let attempt = 0; attempt < 15; attempt++) {
+      const port = await allocatePort();
+      if (!usedPorts.has(port)) return port;
     }
-    throw new VscodeUnavailableError('No free ports available in 10000-10999 for code-server.');
+    throw new VscodeUnavailableError('Unable to allocate an available ephemeral port for code-server.');
   }
 
   getSession(userId: string, roomId: string, dayNumber: number): VscodeSession | undefined {
@@ -314,9 +328,22 @@ class VscodeSessionManager {
     const codeServerBin = process.env.CODE_SERVER_BIN || 'code-server';
     const extensionsDir =
       process.env.CODE_SERVER_EXTENSIONS_DIR || '/app/.vscode-server/extensions';
+    const baseDataDir =
+      process.env.CODE_SERVER_DATA_DIR || path.resolve(getWorkspacesRoot(), '.vscode-server', 'data');
+    const serverBaseDir = path.dirname(baseDataDir);
+    fs.mkdirSync(serverBaseDir, { recursive: true });
     fs.mkdirSync(extensionsDir, { recursive: true });
 
+    const configPath = path.join(serverBaseDir, 'config.yaml');
+    fs.writeFileSync(
+      configPath,
+      `bind-addr: 127.0.0.1:${port}\nauth: none\ncert: false\n`,
+      'utf-8'
+    );
+
     const args = [
+      '--config',
+      configPath,
       '--bind-addr',
       `127.0.0.1:${port}`,
       '--auth',
