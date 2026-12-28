@@ -1508,32 +1508,17 @@ def test_format_ticket_id_invalid():
     assert.equal(vscodeManager.makeKey('usr_1', 'room_1', 2), 'room_1_usr_1_day_2');
     assert.equal(vscodeManager.makeKey('usr_1', 'room_1', 3), 'room_1_usr_1_day_3');
 
-    // Verify Day 2 & Day 3 dynamic curriculum + isolated workspace evaluation
+    // Verify Day 2 (2.1 -> 2.3 feat/hello + greet) & Day 3 (3.1 -> 3.3 notes.txt + count_lines)
     const day2Content = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-content/2');
     assert.equal(day2Content.status, 200);
     assert.equal(day2Content.data.curriculum.moduleKey, 'DAY_02_GIT_SCHEMA_VALIDATION');
+    assert.equal(day2Content.data.curriculum.exercises.length, 3);
     assert.equal(day2Content.data.curriculum.exercises[0].id, '2.1');
-    assert.ok(Array.isArray(day2Content.data.days) && day2Content.data.days.length >= 3);
 
-    await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
-      dayNumber: 2,
-      filePath: 'venv/bin/python',
-      content: '',
-    });
-    await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
-      dayNumber: 2,
-      filePath: 'requirements.txt',
-      content: 'pytest\n',
-    });
-    await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
-      dayNumber: 2,
-      filePath: '.gitignore',
-      content: 'venv/\n__pycache__/\n.pytest_cache/\n',
-    });
     await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/exec', {
       dayNumber: 2,
       command:
-        'git init -b main && git config user.email "aarav@sprintsim.io" && git config user.name "Aarav" && git add . && git commit -m "chore: init main" && git checkout -b feat/payload-validator',
+        'git init -b main && git config user.email "aarav@sprintsim.io" && git config user.name "Aarav" && git add . && git commit -m "chore: init main" && git checkout -b feat/hello',
     });
     await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
       dayNumber: 2,
@@ -1542,68 +1527,62 @@ def test_format_ticket_id_invalid():
     });
     await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
       dayNumber: 2,
-      filePath: 'app/validator.py',
-      content: `ALLOWED_ROLES = {"ADMIN", "MENTOR", "STUDENT"}
-
-def validate_user_payload(payload: dict) -> dict:
-    if not isinstance(payload, dict):
-        raise ValueError("payload must be a dict")
-    name = payload.get("name")
-    email = payload.get("email")
-    role = payload.get("role")
-    if not isinstance(name, str) or not name.strip():
-        raise ValueError("name is required")
-    if not isinstance(email, str) or "@" not in email or "." not in email or " " in email.strip():
-        raise ValueError("valid email is required")
-    if not isinstance(role, str) or role.strip().upper() not in ALLOWED_ROLES:
-        raise ValueError("invalid role")
-    return {
-        "name": name.strip(),
-        "email": email.strip().lower(),
-        "role": role.strip().upper(),
-    }
-`,
+      filePath: 'app/hello.py',
+      content: 'def greet(name: str) -> str:\n    return f"Hello, {name}"\n',
     });
     await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
       dayNumber: 2,
-      filePath: 'tests/test_validator.py',
-      content: `import pytest
-from app.validator import validate_user_payload
-
-def test_valid_payload():
-    res = validate_user_payload({"name": " Maya ", "email": "Maya@SprintSim.io", "role": "student"})
-    assert res == {"name": "Maya", "email": "maya@sprintsim.io", "role": "STUDENT"}
-
-def test_bad_email():
-    with pytest.raises(ValueError):
-        validate_user_payload({"name": "Maya", "email": "bad", "role": "STUDENT"})
-
-def test_bad_role():
-    with pytest.raises(ValueError):
-        validate_user_payload({"name": "Maya", "email": "m@b.com", "role": "ROOT"})
-`,
+      filePath: 'tests/test_hello.py',
+      content: 'from app.hello import greet\n\ndef test_greet():\n    assert greet("Aarav") == "Hello, Aarav"\n',
     });
     await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/exec', {
       dayNumber: 2,
-      command: 'git add . && git commit -m "feat: add validator and tests"',
+      command: 'git add . && git commit -m "feat: add greet function and test"',
     });
     const day2Gate = await aarav.request('POST', '/api/rooms/room_acme_billing/lab-gate/2', {});
     assert.equal(day2Gate.status, 200);
     assert.equal(day2Gate.data.passed, true, day2Gate.data.output);
+    assert.equal(day2Gate.data.exercises.length, 3);
     assert.equal(day2Gate.data.exercises[0].id, '2.1');
-    assert.equal(day2Gate.data.exercises[3].id, '2.4');
+    assert.equal(day2Gate.data.exercises[2].id, '2.3');
 
     const day3Content = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-content/3');
     assert.equal(day3Content.status, 200);
     assert.equal(day3Content.data.curriculum.moduleKey, 'DAY_03_LOG_PARSER_TRIAGE');
+    assert.equal(day3Content.data.curriculum.exercises.length, 3);
     assert.equal(day3Content.data.curriculum.exercises[0].id, '3.1');
 
     const day3Files = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-workspace/files?dayNumber=3');
     assert.equal(day3Files.status, 200);
     assert.ok(
-      day3Files.data.files.some((f: { path: string }) => f.path.replace(/\\/g, '/') === 'logs/app.log'),
-      'Expected logs/app.log to be seeded in Day 3 workspace'
+      day3Files.data.files.some((f: { path: string }) => f.path.replace(/\\/g, '/') === 'notes.txt'),
+      'Expected notes.txt to be seeded in Day 3 workspace'
     );
+
+    await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
+      dayNumber: 3,
+      filePath: 'app/__init__.py',
+      content: '',
+    });
+    await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
+      dayNumber: 3,
+      filePath: 'app/counter.py',
+      content: 'def count_lines(text: str) -> int:\n    return len([l for l in text.splitlines() if l.strip()])\n',
+    });
+    await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
+      dayNumber: 3,
+      filePath: 'tests/test_counter.py',
+      content: 'from app.counter import count_lines\n\ndef test_count_lines():\n    assert count_lines("one\\ntwo") == 2\n',
+    });
+    await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/exec', {
+      dayNumber: 3,
+      command:
+        'git init && git config user.email "aarav@sprintsim.io" && git config user.name "Aarav" && git add . && git commit -m "feat: add count_lines and test"',
+    });
+    const day3Gate = await aarav.request('POST', '/api/rooms/room_acme_billing/lab-gate/3', {});
+    assert.equal(day3Gate.status, 200);
+    assert.equal(day3Gate.data.passed, true, day3Gate.data.output);
+    assert.equal(day3Gate.data.exercises.length, 3);
 
     // Verify idempotent reopening + SQLite snapshot/restore across container restarts
     await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {

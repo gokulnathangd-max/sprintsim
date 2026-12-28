@@ -1,63 +1,59 @@
 {
   "dayNumber": 3,
   "moduleKey": "DAY_03_LOG_PARSER_TRIAGE",
-  "title": "Bug Triage, Log Parser & Pull Request Readiness",
+  "title": "Reading a File & 2-Line count_lines() Function",
   "exercises": [
     {
       "id": "3.1",
-      "key": "log_workspace_setup",
-      "shortLabel": "3.1 Logs & Env",
-      "title": "3.1 — Seeded Log Inspection & Environment Setup",
-      "objective": "Verify the seeded server log file (logs/app.log), create a Python virtual environment (venv/), and declare pytest in requirements.txt.",
-      "rationale": "Incident triage begins by reproducing and inspecting raw production logs inside an isolated environment.",
+      "key": "create_counter_files",
+      "shortLabel": "3.1 Files",
+      "title": "3.1 — Create app/counter.py & tests/test_counter.py",
+      "objective": "Create app/__init__.py, app/counter.py, and tests/test_counter.py alongside the seeded notes.txt file.",
+      "rationale": "Consistent module and test file placement lets pytest discover and import your code automatically.",
       "acceptanceCriteria": [
-        "logs/app.log exists in your workspace.",
-        "Create venv/ (python3 -m venv venv) and requirements.txt containing pytest."
+        "Create app/__init__.py and app/counter.py.",
+        "Create tests/test_counter.py."
       ],
-      "commands": ["cat logs/app.log", "python3 -m venv venv", "echo \"pytest\" > requirements.txt"],
-      "targetFile": "logs/app.log"
+      "commands": [
+        "mkdir -p app tests",
+        "touch app/__init__.py app/counter.py tests/test_counter.py"
+      ],
+      "targetFile": "app/counter.py"
     },
     {
       "id": "3.2",
-      "key": "log_parser_impl",
-      "shortLabel": "3.2 Log Parser",
-      "title": "3.2 — Incident Log Parser (app/log_parser.py)",
-      "objective": "Create app/__init__.py and app/log_parser.py implementing parse_incident_log(log_text: str) -> dict.",
-      "rationale": "Structured log aggregation turns noisy text streams into actionable per-service incident metrics.",
+      "key": "count_lines_impl",
+      "shortLabel": "3.2 count_lines()",
+      "title": "3.2 — Write count_lines(text) in app/counter.py",
+      "objective": "Implement count_lines(text: str) -> int returning the number of non-empty lines, and verify it on notes.txt.",
+      "rationale": "Ignoring blank lines prevents off-by-one bugs when counting records in text or log files.",
       "acceptanceCriteria": [
-        "Parse lines matching '<TIMESTAMP> <LEVEL> <SERVICE>: <MESSAGE>'.",
-        "Count ERROR and WARN entries per service and ignore empty/malformed lines safely.",
-        "Return dict with 'totals' ({'ERROR': int, 'WARN': int}) and 'by_service' ({service: {'ERROR': int, 'WARN': int}})."
+        "Implement def count_lines(text: str) -> int: return len([l for l in text.splitlines() if l.strip()]).",
+        "count_lines(\"a\\nb\\nc\") returns 3.",
+        "count_lines(open(\"notes.txt\").read()) returns 4."
       ],
-      "commands": ["mkdir -p app", "touch app/__init__.py app/log_parser.py"],
-      "targetFile": "app/log_parser.py"
+      "commands": [
+        "python3 -c \"from app.counter import count_lines; print(count_lines(open('notes.txt').read()))\""
+      ],
+      "targetFile": "app/counter.py"
     },
     {
       "id": "3.3",
-      "key": "json_incident_report",
-      "shortLabel": "3.3 JSON Export",
-      "title": "3.3 — Export Structured Incident Report",
-      "objective": "Generate output/incident_summary.json from logs/app.log using your parser.",
-      "rationale": "Machine-readable JSON artifacts feed SprintSim dashboards and automated PR triage checks.",
+      "key": "counter_test_commit",
+      "shortLabel": "3.3 Test & Commit",
+      "title": "3.3 — Run 1 Unit Test & Commit",
+      "objective": "Add test_count_lines() in tests/test_counter.py, pass pytest, and make a Git commit.",
+      "rationale": "Combining a passing unit test with a clean Git commit completes the daily engineering workflow.",
       "acceptanceCriteria": [
-        "Create output/incident_summary.json containing valid JSON with 'totals' and 'by_service' keys matching logs/app.log."
+        "Add def test_count_lines(): assert count_lines(\"one\\ntwo\") == 2 in tests/test_counter.py.",
+        "Run pytest and confirm it passes.",
+        "Initialize Git (if needed) and commit your changes."
       ],
-      "commands": ["mkdir -p output", "python3 -c \"import json; from app.log_parser import parse_incident_log; open('output/incident_summary.json','w').write(json.dumps(parse_incident_log(open('logs/app.log').read()), indent=2))\""],
-      "targetFile": "output/incident_summary.json"
-    },
-    {
-      "id": "3.4",
-      "key": "edge_case_tests",
-      "shortLabel": "3.4 Edge Tests",
-      "title": "3.4 — Edge-Case Unit Tests (tests/test_log_parser.py)",
-      "objective": "Write unit tests in tests/test_log_parser.py covering normal logs, empty log input, and malformed lines, and pass pytest.",
-      "rationale": "Log parsers must never crash on blank or corrupted log lines during a production outage.",
-      "acceptanceCriteria": [
-        "Write >= 2 test_* functions in tests/test_log_parser.py covering empty log and malformed lines.",
-        "python3 -m pytest tests/test_log_parser.py passes."
+      "commands": [
+        "pytest tests/test_counter.py -v",
+        "git init && git add . && git commit -m \"feat: add count_lines and test\""
       ],
-      "commands": ["python3 -m pytest tests/test_log_parser.py -v"],
-      "targetFile": "tests/test_log_parser.py"
+      "targetFile": "tests/test_counter.py"
     }
   ]
 }

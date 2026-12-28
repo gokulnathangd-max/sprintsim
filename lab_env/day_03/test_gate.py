@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """
-DAY 03 — Bug Triage, Log Parser & Pull Request Readiness Gate
-Evaluates sequential sub-labs 3.1 -> 3.4 in the student's workspace directory.
+DAY 03 — Reading a File & 2-Line count_lines() Function Gate
+Evaluates sequential sub-labs 3.1 -> 3.3 in the student's workspace directory.
 """
 
 import importlib.util
-import json
 import os
 import subprocess
 import sys
@@ -23,92 +22,66 @@ def check(condition, message, hint=""):
 
 
 def main():
-    print("=== DAY 03 LOG PARSER & TRIAGE (3.1 -> 3.4) — Auto-Check Gate ===\n")
+    print("=== DAY 03 FILE READING & COUNT_LINES (3.1 -> 3.3) — Auto-Check Gate ===\n")
 
-    # 3.1 — Seeded Log & Environment
-    log_path = os.path.join(WORKSPACE_DIR, "logs", "app.log")
-    check(os.path.isfile(log_path), "3.1 Seeded log file logs/app.log exists.", "Ensure logs/app.log is present.")
+    # 3.1 — Create app/counter.py & tests/test_counter.py
+    init_path = os.path.join(WORKSPACE_DIR, "app", "__init__.py")
+    counter_path = os.path.join(WORKSPACE_DIR, "app", "counter.py")
+    test_file = os.path.join(WORKSPACE_DIR, "tests", "test_counter.py")
+    files_ok = os.path.isfile(init_path) and os.path.isfile(counter_path) and os.path.isfile(test_file)
+    check(
+        files_ok,
+        "3.1 app/__init__.py, app/counter.py, and tests/test_counter.py exist.",
+        "Create app/__init__.py, app/counter.py, and tests/test_counter.py.",
+    )
 
-    venv_bins = [
-        os.path.join(WORKSPACE_DIR, "venv", "bin", "python"),
-        os.path.join(WORKSPACE_DIR, "venv", "bin", "python3"),
-        os.path.join(WORKSPACE_DIR, "venv", "Scripts", "python.exe"),
-    ]
-    check(any(os.path.isfile(p) for p in venv_bins), "3.1 Virtual environment binary exists in venv/.", "Run: python3 -m venv venv")
-
-    req_path = os.path.join(WORKSPACE_DIR, "requirements.txt")
-    req_ok = os.path.isfile(req_path) and "pytest" in open(req_path, encoding="utf-8").read().lower()
-    check(req_ok, "3.1 requirements.txt exists and declares pytest.", 'Create requirements.txt with "pytest".')
-
-    # 3.2 — Log Parser Implementation
-    parser_path = os.path.join(WORKSPACE_DIR, "app", "log_parser.py")
-    parser_ok = False
-    if os.path.isfile(parser_path):
+    # 3.2 — Write count_lines(text) in app/counter.py
+    notes_path = os.path.join(WORKSPACE_DIR, "notes.txt")
+    count_ok = False
+    if os.path.isfile(counter_path):
         try:
-            spec = importlib.util.spec_from_file_location("day03_parser", parser_path)
+            spec = importlib.util.spec_from_file_location("day03_counter", counter_path)
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)
-            fn = getattr(mod, "parse_incident_log", None)
+            fn = getattr(mod, "count_lines", None)
             if callable(fn):
-                sample = open(log_path, encoding="utf-8").read() if os.path.isfile(log_path) else ""
-                parsed = fn(sample)
-                empty_res = fn("")
-                malformed_res = fn("BAD LINE\n\n")
-                parser_ok = (
-                    isinstance(parsed, dict)
-                    and parsed.get("totals", {}).get("ERROR") == 3
-                    and parsed.get("totals", {}).get("WARN") == 2
-                    and parsed.get("by_service", {}).get("billing-api", {}).get("ERROR") == 2
-                    and empty_res.get("totals", {}).get("ERROR") == 0
-                    and malformed_res.get("totals", {}).get("ERROR") == 0
-                )
+                r1 = fn("a\nb\nc") == 3
+                notes_text = open(notes_path, encoding="utf-8").read() if os.path.isfile(notes_path) else "Task 1\nTask 2\nTask 3\nTask 4"
+                r2 = fn(notes_text) == 4
+                count_ok = r1 and r2
         except Exception as exc:
-            check(False, f"3.2 app/log_parser.py failed to load: {exc}", "Fix syntax/import errors in app/log_parser.py.")
+            check(False, f"3.2 app/counter.py failed to load: {exc}", "Fix syntax errors in app/counter.py.")
     check(
-        parser_ok,
-        "3.2 app/log_parser.py parses ERROR/WARN counts by service and handles empty/malformed lines.",
-        "Implement parse_incident_log(log_text: str) -> dict in app/log_parser.py.",
+        count_ok,
+        '3.2 count_lines("a\\nb\\nc") == 3 and count_lines(notes.txt) == 4.',
+        'Implement def count_lines(text: str) -> int: return len([l for l in text.splitlines() if l.strip()])',
     )
 
-    # 3.3 — Exported JSON Report
-    report_path = os.path.join(WORKSPACE_DIR, "output", "incident_summary.json")
-    report_ok = False
-    if os.path.isfile(report_path):
-        try:
-            data = json.load(open(report_path, encoding="utf-8"))
-            report_ok = (
-                isinstance(data, dict)
-                and data.get("totals", {}).get("ERROR") == 3
-                and data.get("totals", {}).get("WARN") == 2
-                and data.get("by_service", {}).get("billing-api", {}).get("ERROR") == 2
-            )
-        except Exception:
-            report_ok = False
-    check(
-        report_ok,
-        "3.3 output/incident_summary.json contains valid incident summary JSON.",
-        "Export parsed logs/app.log summary to output/incident_summary.json.",
-    )
-
-    # 3.4 — Edge-Case Unit Tests
-    test_file = os.path.join(WORKSPACE_DIR, "tests", "test_log_parser.py")
+    # 3.3 — Run 1 Unit Test & Commit
     tests_ok = False
     if os.path.isfile(test_file):
-        src = open(test_file, encoding="utf-8").read()
-        test_count = sum(1 for l in src.splitlines() if l.lstrip().startswith("def test_"))
-        if test_count >= 2:
-            py_res = subprocess.run(
-                [sys.executable, "-m", "pytest", "tests/test_log_parser.py", "-q"],
-                cwd=WORKSPACE_DIR,
-                capture_output=True,
-                text=True,
-                env={**os.environ, "PYTHONPATH": WORKSPACE_DIR},
-            )
-            tests_ok = py_res.returncode == 0
+        py_res = subprocess.run(
+            [sys.executable, "-m", "pytest", "tests/test_counter.py", "-q"],
+            cwd=WORKSPACE_DIR,
+            capture_output=True,
+            text=True,
+            env={**os.environ, "PYTHONPATH": WORKSPACE_DIR},
+        )
+        tests_ok = py_res.returncode == 0
     check(
         tests_ok,
-        "3.4 tests/test_log_parser.py has 2+ passing pytest edge-case tests.",
-        "Write 2+ test_* functions in tests/test_log_parser.py and pass pytest.",
+        "3.3 tests/test_counter.py passes under pytest.",
+        'Add def test_count_lines(): assert count_lines("one\\ntwo") == 2 in tests/test_counter.py.',
+    )
+
+    has_git = os.path.isdir(os.path.join(WORKSPACE_DIR, ".git"))
+    has_commit = False
+    if has_git:
+        has_commit = subprocess.run(["git", "log", "-n", "1"], cwd=WORKSPACE_DIR, capture_output=True).returncode == 0
+    check(
+        has_git and has_commit,
+        "3.3 Changes are committed in Git.",
+        'Run: git init && git add . && git commit -m "feat: add count_lines and test"',
     )
 
     passed = sum(1 for ok, _, _ in results if ok)

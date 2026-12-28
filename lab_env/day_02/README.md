@@ -1,25 +1,32 @@
-# DAY 02 — Git Branching & REST API Schema Validation
+# DAY 02 — Branching & 2-Line `greet()` Function
 
-Complete the four sequential sub-labs in your isolated Day 02 workspace:
+## 2.1 — Create a Feature Branch
+Initialize Git on `main` and switch to `feat/hello`:
+```bash
+git init -b main
+git add .
+git commit -m "chore: init main"
+git checkout -b feat/hello
+```
 
-## 2.1 — Environment & Main Branch Setup
-- Run `python3 -m venv venv`
-- Create `requirements.txt` declaring `pytest`
-- Create `.gitignore` ignoring `venv/`
-- Initialize Git on `main` (`git init -b main`) and make an initial commit
+## 2.2 — Write `greet(name)` in `app/hello.py`
+Create `app/__init__.py` and `app/hello.py`:
+```python
+def greet(name: str) -> str:
+    return f"Hello, {name}"
+```
 
-## 2.2 — Feature Branch (`feat/payload-validator`)
-- Create and switch to `feat/payload-validator`: `git checkout -b feat/payload-validator`
+## 2.3 — Run 1 Unit Test & Commit
+Create `tests/test_hello.py`:
+```python
+from app.hello import greet
 
-## 2.3 — User Payload Schema Validator (`app/validator.py`)
-Implement `validate_user_payload(payload: dict) -> dict`:
-- `payload` must be a `dict`
-- `name`: non-empty string after `.strip()`
-- `email`: string containing `@` and `.` (no spaces)
-- `role`: case-insensitive match in `{"ADMIN", "MENTOR", "STUDENT"}`
-- Raise `ValueError` on any invalid field; otherwise return `{"name": clean_name, "email": clean_email_lower, "role": upper_role}`
-
-## 2.4 — Unit Tests & Feature Branch Commit
-- Write at least 3 `test_*` functions in `tests/test_validator.py`
-- Run `pytest tests/test_validator.py`
-- Commit your work cleanly on `feat/payload-validator`
+def test_greet():
+    assert greet("Aarav") == "Hello, Aarav"
+```
+Run `pytest`, then commit on `feat/hello`:
+```bash
+pytest tests/test_hello.py -v
+git add .
+git commit -m "feat: add greet function and test"
+```

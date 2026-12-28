@@ -1,65 +1,64 @@
 {
   "dayNumber": 2,
   "moduleKey": "DAY_02_GIT_SCHEMA_VALIDATION",
-  "title": "Git Branching & REST API Schema Validation",
+  "title": "Branching & 2-Line greet() Function",
   "exercises": [
     {
       "id": "2.1",
-      "key": "env_main_repo",
-      "shortLabel": "2.1 Env & Main",
-      "title": "2.1 — Environment & Main Branch Setup",
-      "objective": "Initialize a Python virtual environment (venv/), create requirements.txt declaring pytest, and initialize a Git repository on main with an initial commit.",
-      "rationale": "Feature branches should always fork from a clean, reproducible main branch.",
-      "acceptanceCriteria": [
-        "Create venv/ (python3 -m venv venv) and requirements.txt containing pytest.",
-        "Create .gitignore ignoring venv/.",
-        "Initialize Git on branch main with at least one commit."
-      ],
-      "commands": ["python3 -m venv venv", "echo \"pytest\" > requirements.txt", "echo \"venv/\" > .gitignore", "git init -b main", "git add .", "git commit -m \"chore: init main\""],
-      "targetFile": "requirements.txt"
-    },
-    {
-      "id": "2.2",
       "key": "feature_branch",
-      "shortLabel": "2.2 Branching",
-      "title": "2.2 — Feature Branch (feat/payload-validator)",
-      "objective": "Create and switch to the feature branch feat/payload-validator.",
-      "rationale": "Isolating schema changes on a dedicated feature branch enables clean peer PR review.",
+      "shortLabel": "2.1 Branch",
+      "title": "2.1 — Create a Feature Branch",
+      "objective": "Initialize Git on main with an initial commit, then create and switch to a new branch feat/hello.",
+      "rationale": "Feature branches isolate new changes from main so teammates can review them cleanly.",
       "acceptanceCriteria": [
-        "Run git checkout -b feat/payload-validator.",
-        "Active Git branch equals feat/payload-validator."
+        "Run git init -b main && git add . && git commit -m \"chore: init main\".",
+        "Run git checkout -b feat/hello.",
+        "Active Git branch equals feat/hello."
       ],
-      "commands": ["git checkout -b feat/payload-validator", "git branch --show-current"],
+      "commands": [
+        "git init -b main",
+        "git add .",
+        "git commit -m \"chore: init main\"",
+        "git checkout -b feat/hello"
+      ],
       "targetFile": "README.md"
     },
     {
-      "id": "2.3",
-      "key": "schema_validator",
-      "shortLabel": "2.3 Validator",
-      "title": "2.3 — User Payload Schema Validator",
-      "objective": "Create app/__init__.py and app/validator.py implementing validate_user_payload(payload: dict) -> dict.",
-      "rationale": "Strict server-side schema validation blocks malformed emails, missing fields, and unauthorized role escalation.",
+      "id": "2.2",
+      "key": "greet_function",
+      "shortLabel": "2.2 greet()",
+      "title": "2.2 — Write greet(name) in app/hello.py",
+      "objective": "Create app/__init__.py and app/hello.py with a 2-line function greet(name: str) -> str.",
+      "rationale": "Organizing functions inside an app/ package keeps application code separate from tests.",
       "acceptanceCriteria": [
-        "Require non-empty string name, valid email containing '@' and '.', and role in {'ADMIN', 'MENTOR', 'STUDENT'}.",
-        "Return normalized dict (trimmed name, lowercase email, uppercase role) or raise ValueError on invalid input."
+        "Create app/__init__.py and app/hello.py.",
+        "Implement def greet(name: str) -> str: return f\"Hello, {name}\"."
       ],
-      "commands": ["mkdir -p app", "touch app/__init__.py app/validator.py"],
-      "targetFile": "app/validator.py"
+      "commands": [
+        "mkdir -p app",
+        "touch app/__init__.py app/hello.py"
+      ],
+      "targetFile": "app/hello.py"
     },
     {
-      "id": "2.4",
-      "key": "validator_tests_commit",
-      "shortLabel": "2.4 Tests & Commit",
-      "title": "2.4 — Unit Tests & Feature Branch Commit",
-      "objective": "Write at least 3 unit tests in tests/test_validator.py, pass pytest, and commit your changes cleanly on feat/payload-validator.",
-      "rationale": "Verified unit tests plus clean feature branch commits satisfy SprintSim PR readiness gates.",
+      "id": "2.3",
+      "key": "greet_test_commit",
+      "shortLabel": "2.3 Test & Commit",
+      "title": "2.3 — Run 1 Unit Test & Commit",
+      "objective": "Create tests/test_hello.py with test_greet(), run pytest, and commit your work on feat/hello.",
+      "rationale": "Running pytest before committing ensures your feature branch passes automated checks.",
       "acceptanceCriteria": [
-        "Write >= 3 test_* functions in tests/test_validator.py covering valid payloads, bad email, and disallowed role.",
-        "python3 -m pytest tests/test_validator.py passes.",
-        "Commit all changes on feat/payload-validator (working tree clean)."
+        "Create tests/test_hello.py with def test_greet(): assert greet(\"Aarav\") == \"Hello, Aarav\".",
+        "Run pytest and confirm it passes.",
+        "Commit all changes on feat/hello (clean working tree)."
       ],
-      "commands": ["python3 -m pytest tests/test_validator.py -v", "git add .", "git commit -m \"feat: add user payload validator and tests\""],
-      "targetFile": "tests/test_validator.py"
+      "commands": [
+        "mkdir -p tests",
+        "pytest tests/test_hello.py -v",
+        "git add .",
+        "git commit -m \"feat: add greet function and test\""
+      ],
+      "targetFile": "tests/test_hello.py"
     }
   ]
 }

@@ -1,28 +1,32 @@
-# DAY 03 — Bug Triage, Log Parser & Pull Request Readiness
+# DAY 03 — Reading a File & 2-Line `count_lines()` Function
 
-Complete the four sequential sub-labs in your isolated Day 03 workspace:
+## 3.1 — Create `app/counter.py` & `tests/test_counter.py`
+Create the package and test files:
+```bash
+mkdir -p app tests
+touch app/__init__.py app/counter.py tests/test_counter.py
+```
 
-## 3.1 — Seeded Log Inspection & Environment Setup
-- Inspect `logs/app.log`
-- Create `venv/` (`python3 -m venv venv`) and `requirements.txt` declaring `pytest`
+## 3.2 — Write `count_lines(text)` in `app/counter.py`
+Implement `count_lines(text: str) -> int` returning the number of non-empty lines:
+```python
+def count_lines(text: str) -> int:
+    return len([l for l in text.splitlines() if l.strip()])
+```
+Test it on `notes.txt` (4 lines: `Task 1` .. `Task 4`).
 
-## 3.2 — Incident Log Parser (`app/log_parser.py`)
-Implement `parse_incident_log(log_text: str) -> dict`:
-- Parse lines formatted as `<TIMESTAMP> <LEVEL> <SERVICE>: <MESSAGE>` (e.g. `2026-12-28T09:10:00Z ERROR billing-api: Timeout on charge`)
-- Count `ERROR` and `WARN` entries overall and per service (ignore `INFO` and malformed/blank lines)
-- Return:
-  ```python
-  {
-      "totals": {"ERROR": ..., "WARN": ...},
-      "by_service": {
-          "billing-api": {"ERROR": ..., "WARN": ...},
-      },
-  }
-  ```
+## 3.3 — Run 1 Unit Test & Commit
+In `tests/test_counter.py`:
+```python
+from app.counter import count_lines
 
-## 3.3 — Export Structured Incident Report
-- Write the parsed JSON output for `logs/app.log` to `output/incident_summary.json`
-
-## 3.4 — Edge-Case Unit Tests (`tests/test_log_parser.py`)
-- Write at least 2 `test_*` functions covering empty logs and malformed lines
-- Run `pytest tests/test_log_parser.py`
+def test_count_lines():
+    assert count_lines("one\ntwo") == 2
+```
+Run `pytest` and commit:
+```bash
+pytest tests/test_counter.py -v
+git init
+git add .
+git commit -m "feat: add count_lines and test"
+```
