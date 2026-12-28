@@ -8,5 +8,7 @@ workspaces/
 .env
 .env.local
 *.log
+!lab_env/**/logs/*.log
+!lab_env/day_03/logs/app.log
 .git/
 .github/

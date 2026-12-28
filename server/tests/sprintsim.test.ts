@@ -1598,6 +1598,13 @@ def test_bad_role():
     assert.equal(day3Content.data.curriculum.moduleKey, 'DAY_03_LOG_PARSER_TRIAGE');
     assert.equal(day3Content.data.curriculum.exercises[0].id, '3.1');
 
+    const day3Files = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-workspace/files?dayNumber=3');
+    assert.equal(day3Files.status, 200);
+    assert.ok(
+      day3Files.data.files.some((f: { path: string }) => f.path.replace(/\\/g, '/') === 'logs/app.log'),
+      'Expected logs/app.log to be seeded in Day 3 workspace'
+    );
+
     // Cleanup generated workspace directory for Aarav
     try {
       fs.rmSync(path.join(process.cwd(), 'workspaces', 'room_acme_billing', 'usr_student_aarav'), {

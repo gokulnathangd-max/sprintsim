@@ -1,0 +1,8 @@
+2026-12-28T09:00:01Z INFO auth-service: Healthcheck passed
+2026-12-28T09:01:14Z WARN billing-api: Slow response from payment gateway (1420ms)
+2026-12-28T09:02:33Z ERROR billing-api: Timeout on charge endpoint
+2026-12-28T09:03:05Z ERROR auth-service: Invalid HMAC signature on session cookie
+2026-12-28T09:04:19Z WARN queue-worker: Retry attempt 2 for job_8841
+2026-12-28T09:05:42Z ERROR billing-api: Database connection pool exhausted
+MALFORMED_LINE_WITHOUT_TIMESTAMP
+2026-12-28T09:06:00Z CORRUPTED_ENTRY_MISSING_COLON

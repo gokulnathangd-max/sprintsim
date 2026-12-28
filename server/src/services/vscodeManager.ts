@@ -76,7 +76,7 @@ function copyDirectoryRecursive(srcDir: string, destDir: string): void {
     const destPath = path.join(destDir, entry.name);
     if (entry.isDirectory()) {
       copyDirectoryRecursive(srcPath, destPath);
-    } else {
+    } else if (!fs.existsSync(destPath)) {
       fs.copyFileSync(srcPath, destPath);
     }
   }
@@ -84,7 +84,7 @@ function copyDirectoryRecursive(srcDir: string, destDir: string): void {
 
 /**
  * Ensures the student's isolated day workspace exists on disk, seeding from lab_env/day_NN
- * if this is the first time the student opens that day's lab.
+ * and filling in any missing subdirectories/files (e.g. logs/app.log) without overwriting edits.
  */
 export function ensureStudentWorkspace(roomId: string, userId: string, dayNumber: number): string {
   const workspaceDir = getStudentWorkspaceDir(roomId, userId, dayNumber);
@@ -98,30 +98,39 @@ export function ensureStudentWorkspace(roomId: string, userId: string, dayNumber
     fs.rmSync(workspaceDir, { recursive: true, force: true });
   }
 
-  if (!fs.existsSync(workspaceDir)) {
-    const labEnvDir = getLabEnvDir(dayNumber);
-    if (fs.existsSync(labEnvDir)) {
-      copyDirectoryRecursive(labEnvDir, workspaceDir);
-    } else {
-      fs.mkdirSync(workspaceDir, { recursive: true });
-    }
+  const labEnvDir = getLabEnvDir(dayNumber);
+  if (fs.existsSync(labEnvDir)) {
+    copyDirectoryRecursive(labEnvDir, workspaceDir);
+  } else {
+    fs.mkdirSync(workspaceDir, { recursive: true });
   }
 
-  // Seed default .vscode/settings.json for Dark+ theme & immediate SprintSim panel UX
+  // Seed/merge .vscode/settings.json for Dark+ theme & disable Copilot/GitHub/AgentHost noise
   const vscodeDir = path.join(workspaceDir, '.vscode');
   fs.mkdirSync(vscodeDir, { recursive: true });
   const wsSettingsPath = path.join(vscodeDir, 'settings.json');
-  if (!fs.existsSync(wsSettingsPath)) {
-    const wsSettings = {
-      'workbench.colorTheme': 'Default Dark Modern',
-      'workbench.startupEditor': 'none',
-      'security.workspace.trust.enabled': false,
-      'python.defaultInterpreterPath': 'python3',
-      'files.autoSave': 'afterDelay',
-      'files.autoSaveDelay': 1000,
-    };
-    fs.writeFileSync(wsSettingsPath, JSON.stringify(wsSettings, null, 2), 'utf-8');
+  let existingWsSettings: Record<string, unknown> = {};
+  if (fs.existsSync(wsSettingsPath)) {
+    try {
+      existingWsSettings = JSON.parse(fs.readFileSync(wsSettingsPath, 'utf-8'));
+    } catch {
+      existingWsSettings = {};
+    }
   }
+  const mergedWsSettings = {
+    'workbench.colorTheme': 'Default Dark Modern',
+    'workbench.startupEditor': 'none',
+    'security.workspace.trust.enabled': false,
+    'python.defaultInterpreterPath': 'python3',
+    'files.autoSave': 'afterDelay',
+    'files.autoSaveDelay': 1000,
+    ...existingWsSettings,
+    'chat.agent.enabled': false,
+    'chat.commandCenter.enabled': false,
+    'github.copilot.enable': false,
+    'extensions.autoUpdate': false,
+  };
+  fs.writeFileSync(wsSettingsPath, JSON.stringify(mergedWsSettings, null, 2), 'utf-8');
 
   return workspaceDir;
 }
@@ -137,19 +146,30 @@ function ensureUserDataDir(roomId: string, userId: string, dayNumber: number): s
   fs.mkdirSync(path.join(userDataDir, '.cache'), { recursive: true });
 
   const settingsPath = path.join(userSettingsDir, 'settings.json');
-  if (!fs.existsSync(settingsPath)) {
-    const defaultSettings = {
-      'workbench.colorTheme': 'Default Dark Modern',
-      'telemetry.telemetryLevel': 'off',
-      'workbench.startupEditor': 'none',
-      'security.workspace.trust.enabled': false,
-      'python.defaultInterpreterPath': 'python3',
-      'files.autoSave': 'afterDelay',
-      'files.autoSaveDelay': 1000,
-      'terminal.integrated.defaultProfile.linux': 'bash',
-    };
-    fs.writeFileSync(settingsPath, JSON.stringify(defaultSettings, null, 2), 'utf-8');
+  let existingUserSettings: Record<string, unknown> = {};
+  if (fs.existsSync(settingsPath)) {
+    try {
+      existingUserSettings = JSON.parse(fs.readFileSync(settingsPath, 'utf-8'));
+    } catch {
+      existingUserSettings = {};
+    }
   }
+  const mergedUserSettings = {
+    'workbench.colorTheme': 'Default Dark Modern',
+    'telemetry.telemetryLevel': 'off',
+    'workbench.startupEditor': 'none',
+    'security.workspace.trust.enabled': false,
+    'python.defaultInterpreterPath': 'python3',
+    'files.autoSave': 'afterDelay',
+    'files.autoSaveDelay': 1000,
+    'terminal.integrated.defaultProfile.linux': 'bash',
+    ...existingUserSettings,
+    'chat.agent.enabled': false,
+    'chat.commandCenter.enabled': false,
+    'github.copilot.enable': false,
+    'extensions.autoUpdate': false,
+  };
+  fs.writeFileSync(settingsPath, JSON.stringify(mergedUserSettings, null, 2), 'utf-8');
 
   return userDataDir;
 }
@@ -385,6 +405,17 @@ class VscodeSessionManager {
       'none',
       '--disable-telemetry',
       '--ignore-last-opened',
+      '--disable-workspace-trust',
+      '--disable-extension',
+      'vscode.github',
+      '--disable-extension',
+      'vscode.github-authentication',
+      '--disable-extension',
+      'vscode.microsoft-authentication',
+      '--disable-extension',
+      'vscode.markdown-language-features',
+      '--disable-extension',
+      'vscode.typescript-language-features',
       '--user-data-dir',
       userDataDir,
       '--extensions-dir',
@@ -397,6 +428,7 @@ class VscodeSessionManager {
     delete childEnv.PORT;
     delete childEnv.ADDRESS;
     delete childEnv.BIND_ADDR;
+    delete childEnv.NODE_OPTIONS;
     for (const key of Object.keys(childEnv)) {
       if (key.startsWith('CODE_SERVER_')) {
         delete childEnv[key];
@@ -596,7 +628,14 @@ export function proxyVscodeWebSocket(
 ): void {
   session.lastActivityAt = Date.now();
 
+  if ('setKeepAlive' in clientSocket && typeof (clientSocket as net.Socket).setKeepAlive === 'function') {
+    (clientSocket as net.Socket).setKeepAlive(true, 30000);
+    (clientSocket as net.Socket).setTimeout(0);
+  }
+
   const upstreamSocket = net.connect(session.port, '127.0.0.1', () => {
+    upstreamSocket.setKeepAlive(true, 30000);
+    upstreamSocket.setTimeout(0);
     const lines: string[] = [`${req.method || 'GET'} ${upstreamPath} HTTP/${req.httpVersion || '1.1'}`];
     const rawHeaders = req.rawHeaders;
     let hasForwardedHost = false;
