@@ -12,6 +12,7 @@ import {
   getLabEnvDir,
   getStudentWorkspaceDir,
   isSafeIdentifier,
+  saveWorkspaceSnapshot,
   vscodeManager,
 } from '../services/vscodeManager.ts';
 import { getDb } from '../db.ts';
@@ -2303,6 +2304,7 @@ router.post('/:roomId/lab-workspace/save', (req: AuthedRequest, res) => {
 
   fs.mkdirSync(path.dirname(targetPath), { recursive: true });
   fs.writeFileSync(targetPath, content, 'utf-8');
+  saveWorkspaceSnapshot(user.id, roomId, dayNumber, workspacePath);
 
   res.json({ ok: true, filePath, dayNumber, message: 'File saved to workspace.' });
 });
@@ -2331,6 +2333,7 @@ router.post('/:roomId/lab-gate/:dayNumber', async (req: AuthedRequest, res) => {
   try {
     const workspacePath = ensureStudentWorkspace(roomId, user.id, dayNumber);
     vscodeManager.touchSession(user.id, roomId, dayNumber);
+    saveWorkspaceSnapshot(user.id, roomId, dayNumber, workspacePath);
 
     const gatePath = path.join(getLabEnvPath(dayNumber), 'test_gate.py');
     if (!fs.existsSync(gatePath)) {

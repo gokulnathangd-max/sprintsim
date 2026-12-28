@@ -8,6 +8,7 @@ import type { Duplex } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import type { Request, Response } from 'express';
 import { signSessionToken } from '../auth.ts';
+import { getDb } from '../db.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -17,6 +18,17 @@ export const VSCODE_PORT_MIN = 10000;
 export const VSCODE_PORT_MAX = 10999;
 export const VSCODE_IDLE_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes
 export const VSCODE_CLEANUP_INTERVAL_MS = 60 * 1000; // 1 minute
+export const VSCODE_SNAPSHOT_INTERVAL_MS = 30 * 1000; // 30 seconds
+
+const SNAPSHOT_SKIP_DIRS = new Set([
+  'venv',
+  '.venv',
+  'node_modules',
+  '__pycache__',
+  '.pytest_cache',
+  '.git',
+]);
+const SNAPSHOT_MAX_FILE_BYTES = 256 * 1024;
 
 export class VscodeUnavailableError extends Error {
   constructor(message: string) {
@@ -82,20 +94,143 @@ function copyDirectoryRecursive(srcDir: string, destDir: string): void {
   }
 }
 
+function collectWorkspaceFiles(rootDir: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  if (!fs.existsSync(rootDir)) return result;
+
+  function walk(currentDir: string, relBase: string): void {
+    const entries = fs.readdirSync(currentDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (SNAPSHOT_SKIP_DIRS.has(entry.name)) continue;
+      const fullPath = path.join(currentDir, entry.name);
+      const relPath = relBase ? `${relBase}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        walk(fullPath, relPath);
+      } else if (entry.isFile()) {
+        try {
+          const stat = fs.statSync(fullPath);
+          if (stat.size > SNAPSHOT_MAX_FILE_BYTES) continue;
+          const buf = fs.readFileSync(fullPath);
+          if (buf.includes(0)) continue; // skip binary files
+          result[relPath] = buf.toString('utf-8');
+        } catch {
+          // Ignore unreadable transient files
+        }
+      }
+    }
+  }
+
+  walk(rootDir, '');
+  return result;
+}
+
 /**
- * Ensures the student's isolated day workspace exists on disk, seeding from lab_env/day_NN
- * and filling in any missing subdirectories/files (e.g. logs/app.log) without overwriting edits.
+ * Persists a JSON snapshot of the student's workspace files into SQLite
+ * so their work survives Railway container restarts / redeploys.
+ */
+export function saveWorkspaceSnapshot(
+  userId: string,
+  roomId: string,
+  dayNumber: number,
+  workspaceDir?: string
+): number {
+  const targetDir = workspaceDir || getStudentWorkspaceDir(roomId, userId, dayNumber);
+  if (!fs.existsSync(targetDir)) return 0;
+
+  const filesMap = collectWorkspaceFiles(targetDir);
+  const fileCount = Object.keys(filesMap).length;
+  if (fileCount === 0) return 0;
+
+  try {
+    const db = getDb();
+    const now = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO workspace_snapshots (user_id, room_id, day_number, files_json, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(user_id, room_id, day_number)
+       DO UPDATE SET files_json = excluded.files_json, updated_at = excluded.updated_at`
+    ).run(userId, roomId, dayNumber, JSON.stringify(filesMap), now);
+    return fileCount;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Restores saved workspace files from SQLite when the workspace directory
+ * is missing on disk (e.g., after a Railway redeploy).
+ */
+export function restoreWorkspaceSnapshot(
+  userId: string,
+  roomId: string,
+  dayNumber: number,
+  workspaceDir?: string
+): boolean {
+  const targetDir = workspaceDir || getStudentWorkspaceDir(roomId, userId, dayNumber);
+  try {
+    const db = getDb();
+    const row = db
+      .prepare(
+        `SELECT files_json FROM workspace_snapshots
+         WHERE user_id = ? AND room_id = ? AND day_number = ?`
+      )
+      .get(userId, roomId, dayNumber) as { files_json: string } | undefined;
+    if (!row?.files_json) return false;
+
+    const filesMap = JSON.parse(row.files_json) as Record<string, string>;
+    const resolvedRoot = path.resolve(targetDir);
+    fs.mkdirSync(resolvedRoot, { recursive: true });
+
+    let hasRequirements = false;
+    for (const [relPath, content] of Object.entries(filesMap)) {
+      if (typeof content !== 'string') continue;
+      const destPath = path.resolve(resolvedRoot, relPath);
+      if (!destPath.startsWith(resolvedRoot + path.sep)) continue;
+      if (!fs.existsSync(destPath)) {
+        fs.mkdirSync(path.dirname(destPath), { recursive: true });
+        fs.writeFileSync(destPath, content, 'utf-8');
+      }
+      if (relPath === 'requirements.txt') {
+        hasRequirements = true;
+      }
+    }
+
+    // If requirements.txt was restored and venv is missing, recreate venv in the background
+    if (
+      hasRequirements &&
+      !fs.existsSync(path.join(resolvedRoot, 'venv')) &&
+      !fs.existsSync(path.join(resolvedRoot, '.venv'))
+    ) {
+      const pyBin = process.platform === 'win32' ? 'python' : 'python3';
+      try {
+        const child = spawn(pyBin, ['-m', 'venv', 'venv'], {
+          cwd: resolvedRoot,
+          stdio: 'ignore',
+          detached: false,
+        });
+        child.on('error', () => {});
+        child.unref();
+      } catch {
+        // Ignore if python is unavailable in host environment
+      }
+    }
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ensures the student's isolated day workspace exists on disk:
+ * 1) If missing on disk, restores from SQLite workspace_snapshots first.
+ * 2) Idempotently seeds any missing template files from lab_env/day_NN (never overwriting existing files).
  */
 export function ensureStudentWorkspace(roomId: string, userId: string, dayNumber: number): string {
   const workspaceDir = getStudentWorkspaceDir(roomId, userId, dayNumber);
 
-  // Clear stale Day 01 workspaces that still contain legacy starter.py or test_gate.py
-  if (
-    dayNumber === 1 &&
-    (fs.existsSync(path.join(workspaceDir, 'starter.py')) ||
-      fs.existsSync(path.join(workspaceDir, 'test_gate.py')))
-  ) {
-    fs.rmSync(workspaceDir, { recursive: true, force: true });
+  if (!fs.existsSync(workspaceDir)) {
+    restoreWorkspaceSnapshot(userId, roomId, dayNumber, workspaceDir);
   }
 
   const labEnvDir = getLabEnvDir(dayNumber);
@@ -271,11 +406,13 @@ class VscodeSessionManager {
   private sessions = new Map<string, VscodeSession>();
   private starting = new Map<string, Promise<VscodeSession>>();
   private cleanupTimer: NodeJS.Timeout | null = null;
+  private snapshotTimer: NodeJS.Timeout | null = null;
   private idleTimeoutMs = VSCODE_IDLE_TIMEOUT_MS;
 
   constructor() {
     this.cleanupOrphanedProcesses();
     this.startCleanupLoop();
+    this.startSnapshotLoop();
   }
 
   private cleanupOrphanedProcesses(): void {
@@ -305,6 +442,18 @@ class VscodeSessionManager {
       this.cleanupIdleSessions();
     }, VSCODE_CLEANUP_INTERVAL_MS);
     this.cleanupTimer.unref();
+  }
+
+  private startSnapshotLoop(): void {
+    if (this.snapshotTimer) return;
+    this.snapshotTimer = setInterval(() => {
+      for (const session of this.sessions.values()) {
+        if (!session.process.killed && session.process.exitCode === null) {
+          saveWorkspaceSnapshot(session.userId, session.roomId, session.dayNumber, session.workspaceDir);
+        }
+      }
+    }, VSCODE_SNAPSHOT_INTERVAL_MS);
+    this.snapshotTimer.unref();
   }
 
   private async allocatePort(): Promise<number> {
@@ -509,6 +658,7 @@ class VscodeSessionManager {
     const key = this.makeKey(userId, roomId, dayNumber);
     const session = this.sessions.get(key);
     if (!session) return false;
+    saveWorkspaceSnapshot(session.userId, session.roomId, session.dayNumber, session.workspaceDir);
     this.sessions.delete(key);
     this.terminateProcess(session.process);
     return true;
@@ -517,12 +667,13 @@ class VscodeSessionManager {
   /**
    * Idle Auto-Shutdown (Memory Protection):
    * Terminates any student's code-server process inactive for > 15 minutes
-   * while preserving all files on disk in workspaces/<roomId>/<userId>/day_NN/.
+   * while preserving all files on disk in workspaces/<roomId>/<userId>/day_NN/ and SQLite.
    */
   cleanupIdleSessions(now = Date.now()): string[] {
     const evictedKeys: string[] = [];
     for (const [key, session] of this.sessions.entries()) {
       if (now - session.lastActivityAt >= this.idleTimeoutMs) {
+        saveWorkspaceSnapshot(session.userId, session.roomId, session.dayNumber, session.workspaceDir);
         this.sessions.delete(key);
         this.terminateProcess(session.process);
         evictedKeys.push(key);
@@ -533,6 +684,7 @@ class VscodeSessionManager {
 
   stopAllSessions(): void {
     for (const [key, session] of this.sessions.entries()) {
+      saveWorkspaceSnapshot(session.userId, session.roomId, session.dayNumber, session.workspaceDir);
       this.sessions.delete(key);
       this.terminateProcess(session.process);
     }

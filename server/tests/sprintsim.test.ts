@@ -1605,6 +1605,42 @@ def test_bad_role():
       'Expected logs/app.log to be seeded in Day 3 workspace'
     );
 
+    // Verify idempotent reopening + SQLite snapshot/restore across container restarts
+    await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
+      dayNumber: 1,
+      filePath: 'README.md',
+      content: '# Custom Student Notes\nDo not overwrite me.\n',
+    });
+    // Reopen lab-content & lab-vscode/status: custom README.md and app/main.py must remain intact
+    await aarav.request('GET', '/api/rooms/room_acme_billing/lab-content/1');
+    const reopenedStatus = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-vscode/1/status');
+    assert.equal(reopenedStatus.status, 200);
+    const readmeAfterReopen = await aarav.request(
+      'GET',
+      '/api/rooms/room_acme_billing/lab-workspace/read?dayNumber=1&filePath=README.md'
+    );
+    assert.equal(readmeAfterReopen.data.content, '# Custom Student Notes\nDo not overwrite me.\n');
+
+    // Simulate Railway container restart: delete the Day 1 workspace directory from disk
+    const day1DiskDir = path.join(process.cwd(), 'workspaces', 'room_acme_billing', 'usr_student_aarav', 'day_01');
+    fs.rmSync(day1DiskDir, { recursive: true, force: true });
+    assert.equal(fs.existsSync(day1DiskDir), false);
+
+    // Reopen lab: should auto-restore from SQLite workspace_snapshots
+    const restoredFiles = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-workspace/files?dayNumber=1');
+    assert.equal(restoredFiles.status, 200);
+    const restoredMain = await aarav.request(
+      'GET',
+      '/api/rooms/room_acme_billing/lab-workspace/read?dayNumber=1&filePath=app%2Fmain.py'
+    );
+    assert.equal(restoredMain.status, 200);
+    assert.ok(restoredMain.data.content.includes('format_ticket_id'));
+    const restoredReadme = await aarav.request(
+      'GET',
+      '/api/rooms/room_acme_billing/lab-workspace/read?dayNumber=1&filePath=README.md'
+    );
+    assert.equal(restoredReadme.data.content, '# Custom Student Notes\nDo not overwrite me.\n');
+
     // Cleanup generated workspace directory for Aarav
     try {
       fs.rmSync(path.join(process.cwd(), 'workspaces', 'room_acme_billing', 'usr_student_aarav'), {

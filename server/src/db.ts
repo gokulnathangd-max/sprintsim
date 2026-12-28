@@ -418,6 +418,15 @@ export function initSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_room_lab_progress_room_user ON room_lab_progress(room_id, user_id);
     CREATE INDEX IF NOT EXISTS idx_room_lab_progress_user_day ON room_lab_progress(user_id, day_number);
 
+    CREATE TABLE IF NOT EXISTS workspace_snapshots (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+      day_number INTEGER NOT NULL,
+      files_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, room_id, day_number)
+    );
+
     CREATE INDEX IF NOT EXISTS idx_room_members_room ON room_members(room_id);
     CREATE INDEX IF NOT EXISTS idx_room_members_user ON room_members(user_id);
     CREATE INDEX IF NOT EXISTS idx_tickets_room ON tickets(room_id);
