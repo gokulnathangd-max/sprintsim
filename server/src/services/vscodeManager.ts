@@ -16,14 +16,13 @@ const PROJECT_ROOT = path.resolve(__dirname, '..', '..', '..');
 
 export const VSCODE_PORT_MIN = 10000;
 export const VSCODE_PORT_MAX = 10999;
-export const VSCODE_IDLE_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes
+export const VSCODE_IDLE_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
 export const VSCODE_CLEANUP_INTERVAL_MS = 60 * 1000; // 1 minute
 export const VSCODE_SNAPSHOT_INTERVAL_MS = 30 * 1000; // 30 seconds
-export const MAX_CODE_SERVER_INSTANCES = 3;
-export const CODE_SERVER_MAX_MEMORY_RATIO = 0.75;
+export const CODE_SERVER_MIN_FREE_RAM_BYTES = 250 * 1024 * 1024; // 250 MB
 
 export function isCodeServerEnabled(): boolean {
-  return process.env.ENABLE_CODE_SERVER === 'true';
+  return process.env.ENABLE_CODE_SERVER !== 'false';
 }
 
 const SNAPSHOT_SKIP_DIRS = new Set([
@@ -526,7 +525,7 @@ class VscodeSessionManager {
     const workspaceDir = ensureStudentWorkspace(roomId, userId, dayNumber);
     if (!isCodeServerEnabled()) {
       throw new VscodeUnavailableError(
-        'Built-in VS Code Dark+ Workbench is active (ENABLE_CODE_SERVER is not enabled).'
+        'code-server is disabled via ENABLE_CODE_SERVER=false.'
       );
     }
 
@@ -548,21 +547,11 @@ class VscodeSessionManager {
       return pending;
     }
 
-    const activeCount = Array.from(this.sessions.values()).filter(
-      (s) => !s.process.killed && s.process.exitCode === null
-    ).length;
-    if (activeCount >= MAX_CODE_SERVER_INSTANCES) {
-      throw new VscodeUnavailableError(
-        `code-server concurrency cap (${MAX_CODE_SERVER_INSTANCES}) reached; falling back to built-in VS Code Workbench.`
-      );
-    }
-
-    const totalMem = os.totalmem();
     const freeMem = os.freemem();
-    const usedRatio = totalMem > 0 ? (totalMem - freeMem) / totalMem : 0;
-    if (usedRatio > CODE_SERVER_MAX_MEMORY_RATIO) {
+    if (freeMem > 0 && freeMem < CODE_SERVER_MIN_FREE_RAM_BYTES) {
+      const freeMb = Math.round(freeMem / (1024 * 1024));
       throw new VscodeUnavailableError(
-        `Host memory usage (${Math.round(usedRatio * 100)}%) exceeds 75% threshold; falling back to built-in VS Code Workbench.`
+        `Container free RAM (${freeMb} MB) is below 250 MB; falling back to built-in VS Code Workbench.`
       );
     }
 

@@ -200,6 +200,11 @@ export const api = {
       request<LabVscodeStatus>(
         `/api/rooms/${roomId}/lab-vscode/${dayNumber}/status${warm ? '?warm=true' : ''}`
       ),
+    vscodeHeartbeat: (roomId: string, dayNumber: number) =>
+      request<{ ok: boolean; running: boolean }>(
+        `/api/rooms/${roomId}/lab-vscode/${dayNumber}/heartbeat`,
+        { method: 'POST' }
+      ),
     vscodePrewarm: (roomId: string, dayNumber = 1) =>
       request<{ ok: boolean; running: boolean; warming: boolean; workspacePath: string }>(
         `/api/rooms/${roomId}/vscode-prewarm`,

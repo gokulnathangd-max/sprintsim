@@ -254,6 +254,17 @@ export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps
     loadLab();
   }, [loadLab]);
 
+  // Keep active code-server session alive while browser tab is visible (5m idle auto-sleep otherwise)
+  useEffect(() => {
+    if (!vscodeStatus?.available) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) {
+        api.rooms.vscodeHeartbeat(roomId, dayNumber).catch(() => {});
+      }
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [roomId, dayNumber, vscodeStatus?.available]);
+
   useEffect(() => {
     if (termScrollRef.current) {
       termScrollRef.current.scrollTop = termScrollRef.current.scrollHeight;

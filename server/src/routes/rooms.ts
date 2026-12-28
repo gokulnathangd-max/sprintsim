@@ -1859,6 +1859,25 @@ router.post('/:roomId/vscode-prewarm', (req: AuthedRequest, res) => {
   res.json({ ok: true, running: false, warming: true, workspacePath });
 });
 
+router.post('/:roomId/lab-vscode/:dayNumber/heartbeat', (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const db = getDb();
+
+  const access = verifyRoomAccess(db, roomId, user.id, user.accountType);
+  if ('errorStatus' in access) {
+    res.status(access.errorStatus!).json({ error: access.error });
+    return;
+  }
+
+  const existing = vscodeManager.getSession(user.id);
+  const running = Boolean(existing && !existing.process.killed && existing.process.exitCode === null);
+  if (running) {
+    vscodeManager.touchSession(user.id);
+  }
+  res.json({ ok: true, running });
+});
+
 router.get('/:roomId/lab-vscode/:dayNumber/status', async (req: AuthedRequest, res) => {
   const user = req.user!;
   const roomId = String(req.params.roomId);

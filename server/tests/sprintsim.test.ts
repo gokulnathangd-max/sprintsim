@@ -1484,8 +1484,8 @@ def test_format_ticket_id_invalid():
       workspaceDir: path.join(process.cwd(), 'workspaces', 'room_1', 'usr_idle', 'day_01'),
       userDataDir: path.join(process.cwd(), 'workspaces', '.vscode-userdata', 'room_1', 'usr_idle'),
       process: mockProcIdle,
-      createdAt: now - 20 * 60 * 1000,
-      lastActivityAt: now - 16 * 60 * 1000,
+      createdAt: now - 10 * 60 * 1000,
+      lastActivityAt: now - 6 * 60 * 1000,
       ready: true,
     });
     vscodeManager.registerSessionForTesting({
@@ -1517,12 +1517,14 @@ def test_format_ticket_id_invalid():
     const prewarmRes = await aarav.request('POST', '/api/rooms/room_acme_billing/vscode-prewarm', { dayNumber: 1 });
     assert.equal(prewarmRes.status, 200);
     assert.equal(prewarmRes.data.ok, true);
-    assert.equal(prewarmRes.data.disabled, true);
+
+    const hbRes = await aarav.request('POST', '/api/rooms/room_acme_billing/lab-vscode/1/heartbeat');
+    assert.equal(hbRes.status, 200);
+    assert.equal(hbRes.data.ok, true);
 
     const statusDay2 = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-vscode/2/status');
     assert.equal(statusDay2.status, 200);
-    assert.equal(statusDay2.data.available, false);
-    assert.equal(statusDay2.data.error, undefined);
+    assert.equal(statusDay2.data.available, true);
     assert.ok(String(statusDay2.data.iframeUrl).includes('?folder='));
     assert.ok(decodeURIComponent(String(statusDay2.data.iframeUrl)).includes('day_02'));
 
