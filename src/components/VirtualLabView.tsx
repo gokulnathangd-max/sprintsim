@@ -105,10 +105,14 @@ export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps
   const editorViewRef = useRef<EditorView | null>(null);
   const termScrollRef = useRef<HTMLDivElement>(null);
 
-  const vscodeIframeUrl = useMemo(
-    () => `/api/vscode/${encodeURIComponent(roomId)}/${dayNumber}/`,
-    [roomId, dayNumber]
-  );
+  const vscodeIframeUrl = useMemo(() => {
+    if (vscodeStatus?.iframeUrl) return vscodeStatus.iframeUrl;
+    const base = `/api/vscode/${encodeURIComponent(roomId)}/${dayNumber}/`;
+    if (vscodeStatus?.workspacePath) {
+      return `${base}?folder=${encodeURIComponent(vscodeStatus.workspacePath)}`;
+    }
+    return base;
+  }, [roomId, dayNumber, vscodeStatus?.iframeUrl, vscodeStatus?.workspacePath]);
 
   const refreshWorkspaceFiles = useCallback(async () => {
     const filesRes = await api.rooms.getLabWorkspaceFiles(roomId, { dayNumber }).catch(() => null);

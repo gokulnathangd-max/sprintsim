@@ -1,4 +1,5 @@
 import express from 'express';
+import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -29,6 +30,7 @@ export function createApp() {
 
   const app = express();
   app.set('trust proxy', 1);
+  app.use(compression());
   app.use(cookieParser());
 
   // Mount VS Code HTTP proxy before express.json() so raw request streams forward untouched

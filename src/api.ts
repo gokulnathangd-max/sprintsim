@@ -200,6 +200,14 @@ export const api = {
       request<LabVscodeStatus>(
         `/api/rooms/${roomId}/lab-vscode/${dayNumber}/status${warm ? '?warm=true' : ''}`
       ),
+    vscodePrewarm: (roomId: string, dayNumber = 1) =>
+      request<{ ok: boolean; running: boolean; warming: boolean; workspacePath: string }>(
+        `/api/rooms/${roomId}/vscode-prewarm`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ dayNumber }),
+        }
+      ),
     getLabWorkspaceFiles: (roomId: string, params: { dayNumber: number }) =>
       request<{ files: Array<{ name: string; path: string; type: 'file' | 'directory'; size: number }>; workspacePath: string }>(
         `/api/rooms/${roomId}/lab-workspace/files?dayNumber=${params.dayNumber}`

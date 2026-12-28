@@ -264,16 +264,40 @@ export function ensureStudentWorkspace(roomId: string, userId: string, dayNumber
     'chat.commandCenter.enabled': false,
     'github.copilot.enable': false,
     'extensions.autoUpdate': false,
+    'files.watcherExclude': {
+      '**/.git/objects/**': true,
+      '**/venv/**': true,
+      '**/.venv/**': true,
+      '**/__pycache__/**': true,
+    },
+    'search.exclude': {
+      '**/venv': true,
+      '**/.venv': true,
+      '**/__pycache__': true,
+    },
   };
   fs.writeFileSync(wsSettingsPath, JSON.stringify(mergedWsSettings, null, 2), 'utf-8');
 
   return workspaceDir;
 }
 
-function ensureUserDataDir(roomId: string, userId: string, dayNumber: number): string {
+export function getStudentRootDir(roomId: string, userId: string): string {
+  if (!isSafeIdentifier(roomId) || !isSafeIdentifier(userId)) {
+    throw new Error('Invalid roomId or userId.');
+  }
+  const root = getWorkspacesRoot();
+  const target = path.resolve(root, roomId, userId);
+  if (!target.startsWith(root + path.sep)) {
+    throw new Error('Student workspace root escapes workspaces directory.');
+  }
+  fs.mkdirSync(target, { recursive: true });
+  return target;
+}
+
+function ensureUserDataDir(userId: string): string {
   const baseDataDir =
     process.env.CODE_SERVER_DATA_DIR || path.resolve(getWorkspacesRoot(), '.vscode-server', 'data');
-  const userDataDir = path.resolve(baseDataDir, `${roomId}_${userId}_day_${dayNumber}`);
+  const userDataDir = path.resolve(baseDataDir, userId);
   const userSettingsDir = path.join(userDataDir, 'User');
   fs.mkdirSync(userSettingsDir, { recursive: true });
   fs.mkdirSync(path.join(userDataDir, '.config', 'code-server'), { recursive: true });
@@ -303,6 +327,17 @@ function ensureUserDataDir(roomId: string, userId: string, dayNumber: number): s
     'chat.commandCenter.enabled': false,
     'github.copilot.enable': false,
     'extensions.autoUpdate': false,
+    'files.watcherExclude': {
+      '**/.git/objects/**': true,
+      '**/venv/**': true,
+      '**/.venv/**': true,
+      '**/__pycache__/**': true,
+    },
+    'search.exclude': {
+      '**/venv': true,
+      '**/.venv': true,
+      '**/__pycache__': true,
+    },
   };
   fs.writeFileSync(settingsPath, JSON.stringify(mergedUserSettings, null, 2), 'utf-8');
 
@@ -424,8 +459,8 @@ class VscodeSessionManager {
     }
   }
 
-  makeKey(userId: string, roomId: string, dayNumber: number): string {
-    return `${roomId}_${userId}_day_${dayNumber}`;
+  makeKey(userId: string, _roomId?: string, _dayNumber?: number): string {
+    return userId;
   }
 
   getIdleTimeoutMs(): number {
@@ -465,8 +500,8 @@ class VscodeSessionManager {
     throw new VscodeUnavailableError('Unable to allocate an available ephemeral port for code-server.');
   }
 
-  getSession(userId: string, roomId: string, dayNumber: number): VscodeSession | undefined {
-    const key = this.makeKey(userId, roomId, dayNumber);
+  getSession(userId: string, _roomId?: string, _dayNumber?: number): VscodeSession | undefined {
+    const key = this.makeKey(userId);
     return this.sessions.get(key);
   }
 
@@ -474,17 +509,21 @@ class VscodeSessionManager {
     return Array.from(this.sessions.values());
   }
 
-  touchSession(userId: string, roomId: string, dayNumber: number): void {
-    const session = this.getSession(userId, roomId, dayNumber);
+  touchSession(userId: string, _roomId?: string, _dayNumber?: number): void {
+    const session = this.getSession(userId);
     if (session) {
       session.lastActivityAt = Date.now();
     }
   }
 
   async ensureSession(userId: string, roomId: string, dayNumber: number): Promise<VscodeSession> {
-    const key = this.makeKey(userId, roomId, dayNumber);
+    const workspaceDir = ensureStudentWorkspace(roomId, userId, dayNumber);
+    const key = this.makeKey(userId);
     const existing = this.sessions.get(key);
     if (existing && !existing.process.killed && existing.process.exitCode === null) {
+      existing.roomId = roomId;
+      existing.dayNumber = dayNumber;
+      existing.workspaceDir = workspaceDir;
       existing.lastActivityAt = Date.now();
       return existing;
     }
@@ -511,7 +550,8 @@ class VscodeSessionManager {
     dayNumber: number
   ): Promise<VscodeSession> {
     const workspaceDir = ensureStudentWorkspace(roomId, userId, dayNumber);
-    const userDataDir = ensureUserDataDir(roomId, userId, dayNumber);
+    const studentRootDir = getStudentRootDir(roomId, userId);
+    const userDataDir = ensureUserDataDir(userId);
     const port = await this.allocatePort();
 
     const codeServerBin = process.env.CODE_SERVER_BIN || 'code-server';
@@ -530,6 +570,7 @@ class VscodeSessionManager {
     fs.mkdirSync(dataHome, { recursive: true });
     fs.mkdirSync(cacheHome, { recursive: true });
     fs.mkdirSync(extensionsDir, { recursive: true });
+    fs.mkdirSync(studentRootDir, { recursive: true });
     fs.mkdirSync(workspaceDir, { recursive: true });
     fs.mkdirSync(runtimeDir, { recursive: true, mode: 0o700 });
     try {
@@ -559,7 +600,7 @@ class VscodeSessionManager {
       userDataDir,
       '--extensions-dir',
       extensionsDir,
-      workspaceDir,
+      studentRootDir,
     ];
 
     const internalPort = Number(process.env.PORT) || 3001;

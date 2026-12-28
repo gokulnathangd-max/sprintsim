@@ -1503,10 +1503,19 @@ def test_format_ticket_id_invalid():
     assert.equal(mockProcActive.killed, false);
     vscodeManager.stopAllSessions();
 
-    // Verify per-day session keys isolate Day 1, Day 2, and Day 3
-    assert.equal(vscodeManager.makeKey('usr_1', 'room_1', 1), 'room_1_usr_1_day_1');
-    assert.equal(vscodeManager.makeKey('usr_1', 'room_1', 2), 'room_1_usr_1_day_2');
-    assert.equal(vscodeManager.makeKey('usr_1', 'room_1', 3), 'room_1_usr_1_day_3');
+    // Verify one code-server process per student (keyed by userId) + prewarm + ?folder= URL
+    assert.equal(vscodeManager.makeKey('usr_1', 'room_1', 1), 'usr_1');
+    assert.equal(vscodeManager.makeKey('usr_1', 'room_1', 2), 'usr_1');
+    assert.equal(vscodeManager.makeKey('usr_1', 'room_1', 3), 'usr_1');
+
+    const prewarmRes = await aarav.request('POST', '/api/rooms/room_acme_billing/vscode-prewarm', { dayNumber: 1 });
+    assert.equal(prewarmRes.status, 200);
+    assert.equal(prewarmRes.data.ok, true);
+
+    const statusDay2 = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-vscode/2/status');
+    assert.equal(statusDay2.status, 200);
+    assert.ok(String(statusDay2.data.iframeUrl).includes('?folder='));
+    assert.ok(decodeURIComponent(String(statusDay2.data.iframeUrl)).includes('day_02'));
 
     // Verify Day 2 (2.1 -> 2.3 feat/hello + greet) & Day 3 (3.1 -> 3.3 notes.txt + count_lines)
     const day2Content = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-content/2');

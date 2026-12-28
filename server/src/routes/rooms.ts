@@ -1823,6 +1823,36 @@ function parseGateChecks(output: string): LabGateCheck[] {
   return checks;
 }
 
+router.post('/:roomId/vscode-prewarm', (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const dayNumber = Math.min(15, Math.max(1, Number(req.body?.dayNumber || 1) || 1));
+  const db = getDb();
+
+  const access = verifyRoomAccess(db, roomId, user.id, user.accountType);
+  if ('errorStatus' in access) {
+    res.status(access.errorStatus!).json({ error: access.error });
+    return;
+  }
+
+  if (!isSafeIdentifier(roomId)) {
+    res.status(400).json({ error: 'Invalid roomId.' });
+    return;
+  }
+
+  const workspacePath = ensureStudentWorkspace(roomId, user.id, dayNumber);
+  const existing = vscodeManager.getSession(user.id);
+  if (existing && !existing.process.killed && existing.process.exitCode === null) {
+    vscodeManager.touchSession(user.id);
+    res.json({ ok: true, running: true, warming: false, port: existing.port, workspacePath });
+    return;
+  }
+
+  // Trigger background boot without blocking RoomView load
+  void vscodeManager.ensureSession(user.id, roomId, dayNumber).catch(() => {});
+  res.json({ ok: true, running: false, warming: true, workspacePath });
+});
+
 router.get('/:roomId/lab-vscode/:dayNumber/status', async (req: AuthedRequest, res) => {
   const user = req.user!;
   const roomId = String(req.params.roomId);
@@ -1842,15 +1872,16 @@ router.get('/:roomId/lab-vscode/:dayNumber/status', async (req: AuthedRequest, r
   }
 
   const workspacePath = ensureStudentWorkspace(roomId, user.id, dayNumber);
-  const existing = vscodeManager.getSession(user.id, roomId, dayNumber);
+  const iframeUrl = `/api/vscode/${encodeURIComponent(roomId)}/${dayNumber}/?folder=${encodeURIComponent(workspacePath)}`;
+  const existing = vscodeManager.getSession(user.id);
   if (existing && !existing.process.killed && existing.process.exitCode === null) {
-    vscodeManager.touchSession(user.id, roomId, dayNumber);
+    vscodeManager.touchSession(user.id);
     res.json({
       available: true,
       running: true,
       port: existing.port,
       workspacePath,
-      iframeUrl: `/api/vscode/${encodeURIComponent(roomId)}/${dayNumber}/`,
+      iframeUrl,
       idleTimeoutMinutes: Math.round(vscodeManager.getIdleTimeoutMs() / 60000),
     });
     return;
@@ -1861,20 +1892,21 @@ router.get('/:roomId/lab-vscode/:dayNumber/status', async (req: AuthedRequest, r
       available: true,
       running: false,
       workspacePath,
-      iframeUrl: `/api/vscode/${encodeURIComponent(roomId)}/${dayNumber}/`,
+      iframeUrl,
       idleTimeoutMinutes: Math.round(vscodeManager.getIdleTimeoutMs() / 60000),
     });
     return;
   }
 
   try {
-    const session = await vscodeManager.ensureSession(user.id, roomId, dayNumber);
+    await vscodeManager.ensureSession(user.id, roomId, dayNumber);
+    const session = vscodeManager.getSession(user.id)!;
     res.json({
       available: true,
       running: true,
       port: session.port,
-      workspacePath: session.workspaceDir,
-      iframeUrl: `/api/vscode/${encodeURIComponent(roomId)}/${dayNumber}/`,
+      workspacePath,
+      iframeUrl,
       idleTimeoutMinutes: Math.round(vscodeManager.getIdleTimeoutMs() / 60000),
     });
   } catch (err) {
@@ -1883,7 +1915,7 @@ router.get('/:roomId/lab-vscode/:dayNumber/status', async (req: AuthedRequest, r
         available: false,
         running: false,
         workspacePath,
-        iframeUrl: `/api/vscode/${encodeURIComponent(roomId)}/${dayNumber}/`,
+        iframeUrl,
         error: err.message,
         idleTimeoutMinutes: Math.round(vscodeManager.getIdleTimeoutMs() / 60000),
       });

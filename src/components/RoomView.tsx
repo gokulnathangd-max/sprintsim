@@ -91,6 +91,12 @@ export function RoomView({ user }: { user: User }) {
     return () => clearInterval(timer);
   }, [loadRoom]);
 
+  // Silently pre-warm code-server when a student enters a room
+  useEffect(() => {
+    if (!roomId || user.accountType !== 'STUDENT') return;
+    api.rooms.vscodePrewarm(roomId, detail?.room.activeWaveNumber || 1).catch(() => {});
+  }, [roomId, user.accountType]);
+
   async function executeTransition(
     ticketId: string,
     action: TransitionAction,
