@@ -1,6 +1,6 @@
 FROM node:22-slim
 
-# Install Python 3, venv, pytest, git, curl, and CA certificates
+# Install Python 3, pip, venv, pytest, git, curl, and CA certificates
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     ca-certificates \
@@ -8,7 +8,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 \
     python-is-python3 \
     python3-venv \
+    python3-pip \
     python3-pytest \
+    && ln -sf /usr/bin/pip3 /usr/local/bin/pip \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
