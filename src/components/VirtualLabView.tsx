@@ -411,7 +411,7 @@ export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps
 
   if (loading) {
     return (
-      <div className="w-screen h-screen bg-[#1e1e1e] text-[#e4e4e7] flex flex-col items-center justify-center gap-3">
+      <div className="fixed inset-0 z-40 h-screen w-screen bg-[#1e1e1e] text-[#e4e4e7] flex flex-col items-center justify-center gap-3">
         <Loader2 className="w-6 h-6 animate-spin text-[#3b82f6]" />
         <div className="text-xs font-mono text-[#94a3b8]">
           Initializing {moduleId} workspace...
@@ -495,15 +495,14 @@ export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps
   // Production / Docker: 48px Top Bar + Full-Viewport Real VS Code Iframe
   if (vscodeStatus?.available) {
     return (
-      <div className="w-screen h-screen bg-[#1e1e1e] text-[#e4e4e7] flex flex-col overflow-hidden">
+      <div className="fixed inset-0 z-40 h-screen w-screen bg-[#1e1e1e] text-[#e4e4e7] flex flex-col overflow-hidden">
         {topBar}
         <div className="relative flex-1 min-h-0">
           <iframe
             src={vscodeIframeUrl}
             title={`SprintSim VS Code — ${moduleId}`}
             allow="clipboard-read; clipboard-write"
-            className="w-full border-0 block bg-[#1e1e1e]"
-            style={{ width: '100vw', height: 'calc(100vh - 48px)' }}
+            className="w-full h-full border-0 block bg-[#1e1e1e]"
           />
           {showLiveDrawer && (
             <div className="absolute bottom-3 right-3 w-[440px] max-w-[calc(100vw-24px)] max-h-72 bg-[#18181b] border border-[#334155] rounded shadow-xl flex flex-col overflow-hidden z-20">
@@ -552,12 +551,12 @@ export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps
   const activeEx = exercises[activeExerciseIdx] || exercises[0];
 
   return (
-    <div className="w-screen h-screen bg-[#1e1e1e] text-[#e4e4e7] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-40 h-screen w-screen bg-[#1e1e1e] text-[#e4e4e7] flex flex-col overflow-hidden">
       {topBar}
 
       {vscodeStatus?.error && (
-        <div className="shrink-0 bg-[#18181b] border-b border-[#27272a] px-4 py-1 text-[11px] font-mono text-[#fbbf24] truncate">
-          Local Fallback Workbench active ({vscodeStatus.error})
+        <div className="shrink-0 max-h-24 overflow-y-auto bg-[#18181b] border-b border-[#27272a] px-4 py-1.5 text-[11px] font-mono text-[#fbbf24] whitespace-pre-wrap break-all">
+          Local Fallback Workbench active ({vscodeStatus.error.slice(-1000)})
         </div>
       )}
 
@@ -767,7 +766,7 @@ export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps
           </div>
 
           {/* Bottom Integrated Terminal / Test Matrix / Socratic AI */}
-          <section className="h-64 shrink-0 border-t border-[#27272a] bg-[#0f172a] flex flex-col">
+          <section className="h-52 shrink-0 border-t border-[#27272a] bg-[#0f172a] flex flex-col">
             <div className="px-3 py-1.5 border-b border-[#27272a] bg-[#18181b] flex items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-1.5">
                 <button

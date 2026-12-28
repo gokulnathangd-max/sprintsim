@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import type { Duplex } from 'node:stream';
 import { fileURLToPath } from 'node:url';
@@ -131,7 +132,7 @@ function ensureUserDataDir(roomId: string, userId: string): string {
   const userDataDir = path.resolve(baseDataDir, `${roomId}_${userId}`);
   const userSettingsDir = path.join(userDataDir, 'User');
   fs.mkdirSync(userSettingsDir, { recursive: true });
-  fs.mkdirSync(path.join(userDataDir, '.config'), { recursive: true });
+  fs.mkdirSync(path.join(userDataDir, '.config', 'code-server'), { recursive: true });
   fs.mkdirSync(path.join(userDataDir, '.local', 'share'), { recursive: true });
   fs.mkdirSync(path.join(userDataDir, '.cache'), { recursive: true });
 
@@ -189,7 +190,7 @@ function waitForPortReady(
     };
 
     const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
-      const fullStderr = getStderr().trim();
+      const fullStderr = getStderr().trim().slice(-1000);
       const detail = fullStderr ? `\n${fullStderr}` : '';
       console.error(`[vscodeManager] code-server exited prematurely (code=${code}, signal=${signal})${detail}`);
       fail(
@@ -337,14 +338,43 @@ class VscodeSessionManager {
     const codeServerBin = process.env.CODE_SERVER_BIN || 'code-server';
     const extensionsDir =
       process.env.CODE_SERVER_EXTENSIONS_DIR || '/app/.vscode-server/extensions';
+
+    const configDir = path.join(userDataDir, '.config', 'code-server');
+    const dataHome = path.join(userDataDir, '.local', 'share');
+    const cacheHome = path.join(userDataDir, '.cache');
+    const runtimeDir =
+      process.platform === 'win32'
+        ? path.join(os.tmpdir(), `vscode-runtime-${userId}`)
+        : `/tmp/vscode-runtime-${userId}`;
+
+    fs.mkdirSync(configDir, { recursive: true });
+    fs.mkdirSync(dataHome, { recursive: true });
+    fs.mkdirSync(cacheHome, { recursive: true });
     fs.mkdirSync(extensionsDir, { recursive: true });
+    fs.mkdirSync(workspaceDir, { recursive: true });
+    fs.mkdirSync(runtimeDir, { recursive: true, mode: 0o700 });
+    try {
+      fs.chmodSync(runtimeDir, 0o700);
+    } catch {
+      // Ignore chmod issues on non-POSIX filesystems
+    }
+
+    const configPath = path.join(configDir, 'config.yaml');
+    fs.writeFileSync(
+      configPath,
+      `bind-addr: 127.0.0.1:${port}\nauth: none\ncert: false\n`,
+      'utf-8'
+    );
 
     const args = [
+      '--config',
+      configPath,
       '--bind-addr',
       `127.0.0.1:${port}`,
       '--auth',
       'none',
       '--disable-telemetry',
+      '--ignore-last-opened',
       '--user-data-dir',
       userDataDir,
       '--extensions-dir',
@@ -359,8 +389,9 @@ class VscodeSessionManager {
         ...process.env,
         HOME: userDataDir,
         XDG_CONFIG_HOME: path.join(userDataDir, '.config'),
-        XDG_DATA_HOME: path.join(userDataDir, '.local', 'share'),
-        XDG_CACHE_HOME: path.join(userDataDir, '.cache'),
+        XDG_DATA_HOME: dataHome,
+        XDG_CACHE_HOME: cacheHome,
+        XDG_RUNTIME_DIR: runtimeDir,
         SPRINTSIM_API_URL: `http://127.0.0.1:${internalPort}`,
         SPRINTSIM_ROOM_ID: roomId,
         SPRINTSIM_DAY_NUMBER: String(dayNumber),
