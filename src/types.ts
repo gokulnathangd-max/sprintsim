@@ -561,6 +561,31 @@ export interface LabProgressEntry {
   updatedAt: string;
 }
 
+export interface LabExerciseSpec {
+  id: string;
+  key: string;
+  shortLabel: string;
+  title: string;
+  objective: string;
+  rationale: string;
+  acceptanceCriteria: string[];
+  commands: string[];
+  targetFile?: string;
+}
+
+export interface LabDayCurriculum {
+  dayNumber: number;
+  moduleKey: string;
+  title: string;
+  exercises: LabExerciseSpec[];
+}
+
+export interface LabDaySummary {
+  dayNumber: number;
+  moduleKey: string;
+  title: string;
+}
+
 export interface LabGateCheck {
   id: string;
   name: string;

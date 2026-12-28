@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   BookOpen,
@@ -25,7 +25,7 @@ import { python } from '@codemirror/lang-python';
 import { markdown } from '@codemirror/lang-markdown';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { api } from '../api';
-import type { LabExerciseStatus, LabGateCheck, LabVscodeStatus, User } from '../types';
+import type { LabDayCurriculum, LabDaySummary, LabExerciseStatus, LabGateCheck, LabVscodeStatus, User } from '../types';
 import { AiAssistantPanel } from './AiAssistantPanel';
 
 interface VirtualLabViewProps {
@@ -40,44 +40,34 @@ interface TerminalLine {
   text: string;
 }
 
-const DEFAULT_EXERCISES: LabExerciseStatus[] = [
-  {
-    id: '1.1',
-    key: 'env_setup',
-    title: '1.1 — Virtual Environment & Dependency Manifest',
+function buildDefaultExercises(dayNumber: number): LabExerciseStatus[] {
+  return [1, 2, 3, 4].map((step) => ({
+    id: `${dayNumber}.${step}`,
+    key: `step_${dayNumber}_${step}`,
+    title: `${dayNumber}.${step} — Engineering Milestone`,
     completed: false,
-    unlocked: true,
-    detail: 'Run python3 -m venv venv and create requirements.txt declaring pytest.',
-  },
-  {
-    id: '1.2',
-    key: 'project_scaffolding',
-    title: '1.2 — Project Scaffolding & Filenames',
-    completed: false,
-    unlocked: false,
-    detail: 'Create app/__init__.py, app/main.py, tests/test_main.py, README.md, and .gitignore (ignoring venv/).',
-  },
-  {
-    id: '1.3',
-    key: 'git_init',
-    title: '1.3 — Git Initialization & Clean Commit',
-    completed: false,
-    unlocked: false,
-    detail: 'Run git init, stage files, and commit without tracking venv/.',
-  },
-  {
-    id: '1.4',
-    key: 'core_build_tests',
-    title: '1.4 — Core Implementation & Unit Tests',
-    completed: false,
-    unlocked: false,
-    detail: 'Implement format_ticket_id() in app/main.py and 2+ passing tests in tests/test_main.py.',
-  },
-];
+    unlocked: step === 1,
+    detail: `Complete sub-lab ${dayNumber}.${step} for Day ${dayNumber}.`,
+  }));
+}
 
 export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps) {
-  const dayNumber = activeWaveNumber || 1;
-  const moduleId = `DAY_${String(dayNumber).padStart(2, '0')}_PROJECT_INIT`;
+  const navigate = useNavigate();
+  const [dayNumber, setDayNumber] = useState<number>(activeWaveNumber || 1);
+  const [curriculum, setCurriculum] = useState<LabDayCurriculum | null>(null);
+  const [availableDays, setAvailableDays] = useState<LabDaySummary[]>([
+    { dayNumber: 1, moduleKey: 'DAY_01_PROJECT_INIT', title: '0-to-1 Python Project Creation' },
+    { dayNumber: 2, moduleKey: 'DAY_02_GIT_SCHEMA_VALIDATION', title: 'Git Branching & REST API Schema Validation' },
+    { dayNumber: 3, moduleKey: 'DAY_03_LOG_PARSER_TRIAGE', title: 'Bug Triage, Log Parser & Pull Request Readiness' },
+  ]);
+  const [dayProgressMap, setDayProgressMap] = useState<Record<number, { cleared: boolean; score: number }>>({});
+
+  useEffect(() => {
+    setDayNumber(activeWaveNumber || 1);
+  }, [activeWaveNumber]);
+
+  const moduleId =
+    curriculum?.moduleKey || `DAY_${String(dayNumber).padStart(2, '0')}_PROJECT_INIT`;
 
   const [vscodeStatus, setVscodeStatus] = useState<LabVscodeStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -85,7 +75,7 @@ export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps
   const [score, setScore] = useState(0);
   const [passed, setPassed] = useState(false);
   const [checks, setChecks] = useState<LabGateCheck[]>([]);
-  const [exercises, setExercises] = useState<LabExerciseStatus[]>(DEFAULT_EXERCISES);
+  const [exercises, setExercises] = useState<LabExerciseStatus[]>(() => buildDefaultExercises(dayNumber));
   const [gateError, setGateError] = useState<string | null>(null);
   const [showLiveDrawer, setShowLiveDrawer] = useState(false);
 
@@ -129,65 +119,115 @@ export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps
 
   const loadLab = useCallback(async () => {
     setLoading(true);
+    setChecks([]);
+    setGateError(null);
+    setShowLiveDrawer(false);
+    setFileContents({});
+    setDirtyFiles({});
+    setOpenTabs(['README.md']);
+    setActiveFile('README.md');
+    setActiveExerciseIdx(0);
+
     try {
-      const [status, progressRes] = await Promise.all([
+      const [status, contentRes, progressRes] = await Promise.all([
         api.rooms.getLabVscodeStatus(roomId, dayNumber, true),
+        api.rooms.getLabContent(roomId, dayNumber).catch(() => null),
         api.rooms.labProgressMy(roomId).catch(() => null),
       ]);
       setVscodeStatus(status);
 
-      if (progressRes?.labProgress) {
-        const list = progressRes.labProgress;
-        const mainProg = list.find((p: { moduleKey?: string; module_key?: string }) => {
-          const mk = p.moduleKey || p.module_key;
-          return mk === `DAY_${String(dayNumber).padStart(2, '0')}_PROJECT_INIT`;
-        }) as { status: string; bestScore?: number; best_score?: number } | undefined;
-
-        if (mainProg) {
-          setScore(mainProg.bestScore ?? mainProg.best_score ?? 0);
-          setPassed(mainProg.status === 'CLEARED');
-        }
-
-        const stepKeys = ['DAY_01_STEP_1_1', 'DAY_01_STEP_1_2', 'DAY_01_STEP_1_3', 'DAY_01_STEP_1_4'];
-        setExercises((prev) =>
-          prev.map((ex, i) => {
-            const hit = list.find(
-              (p: { moduleKey?: string; module_key?: string; status: string }) =>
-                (p.moduleKey || p.module_key) === stepKeys[i]
-            );
-            const completed = hit?.status === 'CLEARED' || mainProg?.status === 'CLEARED';
-            const prevCompleted =
-              i === 0 ||
-              list.some(
-                (p: { moduleKey?: string; module_key?: string; status: string }) =>
-                  (p.moduleKey || p.module_key) === stepKeys[i - 1] && p.status === 'CLEARED'
-              );
-            return { ...ex, completed, unlocked: i === 0 || prevCompleted || mainProg?.status === 'CLEARED' };
-          })
-        );
+      if (contentRes?.days && contentRes.days.length > 0) {
+        setAvailableDays(contentRes.days);
       }
+      const loadedCurr = contentRes?.curriculum || null;
+      setCurriculum(loadedCurr);
+
+      const baseExercises: LabExerciseStatus[] = loadedCurr?.exercises?.length
+        ? loadedCurr.exercises.map((ex, i) => ({
+            id: ex.id,
+            key: ex.key,
+            title: ex.title,
+            completed: false,
+            unlocked: i === 0,
+            detail: ex.objective,
+          }))
+        : buildDefaultExercises(dayNumber);
+
+      const progList = progressRes?.labProgress || [];
+      const dayStr = String(dayNumber).padStart(2, '0');
+      const expectedMainKey = loadedCurr?.moduleKey || `DAY_${dayStr}_PROJECT_INIT`;
+
+      // Build completion map for Day Selector dropdown
+      const nextDayMap: Record<number, { cleared: boolean; score: number }> = {};
+      for (const p of progList as Array<{
+        dayNumber?: number;
+        day_number?: number;
+        moduleKey?: string;
+        module_key?: string;
+        status: string;
+        bestScore?: number;
+        best_score?: number;
+      }>) {
+        const dn = p.dayNumber ?? p.day_number ?? 1;
+        const mk = p.moduleKey || p.module_key || '';
+        if (!mk.includes('_STEP_')) {
+          nextDayMap[dn] = {
+            cleared: p.status === 'CLEARED',
+            score: p.bestScore ?? p.best_score ?? 0,
+          };
+        }
+      }
+      setDayProgressMap(nextDayMap);
+
+      const dayProgList = progList.filter(
+        (p: { dayNumber?: number; day_number?: number }) => (p.dayNumber ?? p.day_number) === dayNumber
+      );
+      const mainProg = dayProgList.find(
+        (p: { moduleKey?: string; module_key?: string }) =>
+          (p.moduleKey || p.module_key) === expectedMainKey
+      ) as { status: string; bestScore?: number; best_score?: number } | undefined;
+
+      setScore(mainProg ? mainProg.bestScore ?? mainProg.best_score ?? 0 : 0);
+      setPassed(mainProg?.status === 'CLEARED');
+
+      setExercises(
+        baseExercises.map((ex, i) => {
+          const stepKey = `DAY_${dayStr}_STEP_${dayNumber}_${i + 1}`;
+          const hit = dayProgList.find(
+            (p: { moduleKey?: string; module_key?: string }) =>
+              (p.moduleKey || p.module_key) === stepKey
+          ) as { status: string } | undefined;
+          const completed = hit?.status === 'CLEARED' || mainProg?.status === 'CLEARED';
+          const prevCompleted =
+            i === 0 ||
+            dayProgList.some(
+              (p: { moduleKey?: string; module_key?: string; status: string }) =>
+                (p.moduleKey || p.module_key) === `DAY_${dayStr}_STEP_${dayNumber}_${i}` &&
+                p.status === 'CLEARED'
+            );
+          return { ...ex, completed, unlocked: i === 0 || prevCompleted || mainProg?.status === 'CLEARED' };
+        })
+      );
 
       if (!status.available) {
-        const [contentRes, filesRes] = await Promise.all([
-          api.rooms.getLabContent(roomId, dayNumber).catch(() => null),
-          api.rooms.getLabWorkspaceFiles(roomId, { dayNumber }).catch(() => null),
-        ]);
+        const filesRes = await api.rooms.getLabWorkspaceFiles(roomId, { dayNumber }).catch(() => null);
         if (filesRes?.files) {
           setFiles(filesRes.files);
           const preferred =
             filesRes.files.find((f) => f.path === 'app/main.py') ||
+            filesRes.files.find((f) => f.path === 'app/validator.py') ||
+            filesRes.files.find((f) => f.path === 'app/log_parser.py') ||
             filesRes.files.find((f) => f.path === 'README.md') ||
             filesRes.files.find((f) => f.type === 'file');
           if (preferred) {
             setActiveFile(preferred.path);
-            setOpenTabs((prev) => (prev.includes(preferred.path) ? prev : [...prev, preferred.path]));
+            setOpenTabs([preferred.path]);
           }
         }
         if (contentRes) {
-          setFileContents((prev) => ({
-            ...prev,
+          setFileContents({
             'README.md': contentRes.readmeMarkdown || contentRes.readme || '',
-          }));
+          });
         }
       }
     } catch (err) {
@@ -432,10 +472,35 @@ export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps
           <span>Back to Room</span>
         </Link>
         <span className="h-4 w-px bg-[#27272a] shrink-0" />
-        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#18181b] border border-[#27272a] text-[#93c5fd] text-[11px] font-mono font-semibold shrink-0">
-          <Code2 className="w-3.5 h-3.5" />
-          <span>Day {dayNumber}: 1.1 -&gt; 1.4</span>
-        </span>
+        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#18181b] border border-[#27272a] shrink-0">
+          <Code2 className="w-3.5 h-3.5 text-[#93c5fd]" />
+          <select
+            aria-label="Select Lab Day"
+            value={dayNumber}
+            onChange={(e) => {
+              const nextDay = Number(e.target.value);
+              setDayNumber(nextDay);
+              navigate(`/rooms/${encodeURIComponent(roomId)}/lab/${nextDay}`);
+            }}
+            className="bg-[#18181b] text-[#e4e4e7] text-[11px] font-mono font-semibold border-0 focus:outline-none cursor-pointer"
+          >
+            {availableDays.map((d) => {
+              const prog = dayProgressMap[d.dayNumber];
+              const isCleared = prog?.cleared;
+              const prevCleared = d.dayNumber === 1 || dayProgressMap[d.dayNumber - 1]?.cleared;
+              const statusLabel = isCleared
+                ? 'Completed'
+                : prevCleared || d.dayNumber === dayNumber
+                ? 'Active'
+                : 'Locked';
+              return (
+                <option key={d.dayNumber} value={d.dayNumber}>
+                  Day {d.dayNumber}: {d.title} ({statusLabel})
+                </option>
+              );
+            })}
+          </select>
+        </div>
         <div className="hidden md:flex items-center gap-1.5">
           {exercises.map((ex) => {
             const badgeStyle = ex.completed

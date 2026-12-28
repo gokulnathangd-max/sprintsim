@@ -70,8 +70,8 @@ function copyDirectoryRecursive(srcDir: string, destDir: string): void {
   fs.mkdirSync(destDir, { recursive: true });
   const entries = fs.readdirSync(srcDir, { withFileTypes: true });
   for (const entry of entries) {
-    // Keep server-side test_gate.py out of student workspaces so students start 0-to-1
-    if (entry.name === 'test_gate.py') continue;
+    // Keep server-side test_gate.py and exercises.json out of student workspaces
+    if (entry.name === 'test_gate.py' || entry.name === 'exercises.json') continue;
     const srcPath = path.join(srcDir, entry.name);
     const destPath = path.join(destDir, entry.name);
     if (entry.isDirectory()) {
@@ -126,10 +126,10 @@ export function ensureStudentWorkspace(roomId: string, userId: string, dayNumber
   return workspaceDir;
 }
 
-function ensureUserDataDir(roomId: string, userId: string): string {
+function ensureUserDataDir(roomId: string, userId: string, dayNumber: number): string {
   const baseDataDir =
     process.env.CODE_SERVER_DATA_DIR || path.resolve(getWorkspacesRoot(), '.vscode-server', 'data');
-  const userDataDir = path.resolve(baseDataDir, `${roomId}_${userId}`);
+  const userDataDir = path.resolve(baseDataDir, `${roomId}_${userId}_day_${dayNumber}`);
   const userSettingsDir = path.join(userDataDir, 'User');
   fs.mkdirSync(userSettingsDir, { recursive: true });
   fs.mkdirSync(path.join(userDataDir, '.config', 'code-server'), { recursive: true });
@@ -268,7 +268,7 @@ class VscodeSessionManager {
   }
 
   makeKey(userId: string, roomId: string, dayNumber: number): string {
-    return `${userId}::${roomId}::${dayNumber}`;
+    return `${roomId}_${userId}_day_${dayNumber}`;
   }
 
   getIdleTimeoutMs(): number {
@@ -342,7 +342,7 @@ class VscodeSessionManager {
     dayNumber: number
   ): Promise<VscodeSession> {
     const workspaceDir = ensureStudentWorkspace(roomId, userId, dayNumber);
-    const userDataDir = ensureUserDataDir(roomId, userId);
+    const userDataDir = ensureUserDataDir(roomId, userId, dayNumber);
     const port = await this.allocatePort();
 
     const codeServerBin = process.env.CODE_SERVER_BIN || 'code-server';

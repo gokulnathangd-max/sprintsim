@@ -1703,6 +1703,79 @@ function runPythonGateCommand(
   return lastResult!;
 }
 
+export interface LabExerciseSpec {
+  id: string;
+  key: string;
+  shortLabel: string;
+  title: string;
+  objective: string;
+  rationale: string;
+  acceptanceCriteria: string[];
+  commands: string[];
+  targetFile?: string;
+}
+
+export interface LabDayCurriculum {
+  dayNumber: number;
+  moduleKey: string;
+  title: string;
+  exercises: LabExerciseSpec[];
+}
+
+function loadDayCurriculum(dayNumber: number): LabDayCurriculum {
+  const exPath = path.join(getLabEnvPath(dayNumber), 'exercises.json');
+  if (fs.existsSync(exPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(exPath, 'utf-8')) as LabDayCurriculum;
+      if (parsed && Array.isArray(parsed.exercises)) {
+        return parsed;
+      }
+    } catch {
+      // Fall back to default curriculum shape
+    }
+  }
+  const dayStr = String(dayNumber).padStart(2, '0');
+  return {
+    dayNumber,
+    moduleKey: `DAY_${dayStr}_PROJECT_INIT`,
+    title: `Day ${dayNumber} Engineering Lab`,
+    exercises: [
+      {
+        id: `${dayNumber}.1`,
+        key: 'env_setup',
+        shortLabel: `${dayNumber}.1 Setup`,
+        title: `${dayNumber}.1 — Environment Setup`,
+        objective: `Set up your isolated Day ${dayNumber} Python environment and inspect README.md.`,
+        rationale: 'Reproducible environments prevent dependency drift across sprints.',
+        acceptanceCriteria: ['Create venv/ and requirements.txt.'],
+        commands: ['python3 -m venv venv'],
+        targetFile: 'README.md',
+      },
+    ],
+  };
+}
+
+function listAvailableLabDays(): Array<{ dayNumber: number; moduleKey: string; title: string }> {
+  const labRoot = path.dirname(getLabEnvPath(1));
+  if (!fs.existsSync(labRoot)) return [];
+  const entries = fs.readdirSync(labRoot, { withFileTypes: true });
+  const days: Array<{ dayNumber: number; moduleKey: string; title: string }> = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const m = entry.name.match(/^day_(\d{2})$/);
+    if (!m) continue;
+    const dayNum = Number(m[1]);
+    const curr = loadDayCurriculum(dayNum);
+    days.push({
+      dayNumber: dayNum,
+      moduleKey: curr.moduleKey,
+      title: curr.title,
+    });
+  }
+  days.sort((a, b) => a.dayNumber - b.dayNumber);
+  return days;
+}
+
 export interface LabGateCheck {
   id: string;
   name: string;
@@ -1868,6 +1941,8 @@ router.get('/:roomId/lab-content/:dayNumber', async (req: AuthedRequest, res) =>
     }
 
     const readmeHtml = await marked.parse(readmeMarkdown);
+    const curriculum = loadDayCurriculum(dayNumber);
+    const days = listAvailableLabDays();
 
     res.json({
       readme: readmeHtml,
@@ -1875,6 +1950,8 @@ router.get('/:roomId/lab-content/:dayNumber', async (req: AuthedRequest, res) =>
       starterCode,
       testGateOutput,
       fixtures,
+      curriculum,
+      days,
       workspacePath: readFromWorkspace ? workspacePath : null,
     });
   } catch (err) {
@@ -2298,57 +2375,26 @@ router.post('/:roomId/lab-gate/:dayNumber', async (req: AuthedRequest, res) => {
       }
     }
 
+    const curriculum = loadDayCurriculum(dayNumber);
     const checkPassed = (prefix: string) =>
       checks.filter((c) => c.detail.startsWith(prefix)).every((c) => c.passed) &&
       checks.some((c) => c.detail.startsWith(prefix));
 
-    const step11Done = checkPassed('1.1');
-    const step12Done = step11Done && checkPassed('1.2');
-    const step13Done = step12Done && checkPassed('1.3');
-    const step14Done = step13Done && checkPassed('1.4') && passed;
-
-    const exercises: LabExerciseStatus[] = [
-      {
-        id: '1.1',
-        key: 'env_setup',
-        title: '1.1 — Virtual Environment & Dependency Manifest',
-        completed: step11Done,
-        unlocked: true,
-        detail: step11Done
-          ? 'Virtual environment binary and requirements.txt (pytest) verified.'
-          : 'Run python3 -m venv venv and create requirements.txt declaring pytest.',
-      },
-      {
-        id: '1.2',
-        key: 'project_scaffolding',
-        title: '1.2 — Project Scaffolding & Filenames',
-        completed: step12Done,
-        unlocked: step11Done,
-        detail: step12Done
-          ? 'app/__init__.py, app/main.py, tests/test_main.py, README.md, and .gitignore verified.'
-          : 'Create app/__init__.py, app/main.py, tests/test_main.py, README.md, and .gitignore (ignoring venv/).',
-      },
-      {
-        id: '1.3',
-        key: 'git_init',
-        title: '1.3 — Git Initialization & Clean Commit',
-        completed: step13Done,
-        unlocked: step12Done,
-        detail: step13Done
-          ? 'Git repository initialized, initial commit present, and venv/ untracked.'
-          : 'Run git init, stage files, and commit without tracking venv/.',
-      },
-      {
-        id: '1.4',
-        key: 'core_build_tests',
-        title: '1.4 — Core Implementation & Unit Tests',
-        completed: step14Done,
-        unlocked: step13Done,
-        detail: step14Done
-          ? `All gate checks passed (${score}/${MAX_SCORE}).`
-          : 'Implement format_ticket_id() in app/main.py and 2+ passing tests in tests/test_main.py.',
-      },
-    ];
+    let prevDone = true;
+    const exercises: LabExerciseStatus[] = curriculum.exercises.map((ex, idx) => {
+      const unlocked = idx === 0 || prevDone;
+      const stepPassed = checkPassed(ex.id) && (idx < curriculum.exercises.length - 1 || passed);
+      const completed = unlocked && stepPassed;
+      prevDone = completed;
+      return {
+        id: ex.id,
+        key: ex.key,
+        title: ex.title,
+        completed,
+        unlocked,
+        detail: completed ? `${ex.title} verified.` : ex.objective,
+      };
+    });
 
     const now = new Date().toISOString();
     const upsertLabProgress = (mKey: string, isCleared: boolean, mScore: number) => {
@@ -2396,11 +2442,12 @@ router.post('/:roomId/lab-gate/:dayNumber', async (req: AuthedRequest, res) => {
     };
 
     const dayPrefix = `DAY_${String(dayNumber).padStart(2, '0')}`;
-    upsertLabProgress(`${dayPrefix}_PROJECT_INIT`, passed, score);
-    upsertLabProgress(`${dayPrefix}_STEP_1_1`, step11Done, step11Done ? 5 : 0);
-    if (step11Done) upsertLabProgress(`${dayPrefix}_STEP_1_2`, step12Done, step12Done ? 5 : 0);
-    if (step12Done) upsertLabProgress(`${dayPrefix}_STEP_1_3`, step13Done, step13Done ? 5 : 0);
-    if (step13Done) upsertLabProgress(`${dayPrefix}_STEP_1_4`, step14Done, step14Done ? 5 : 0);
+    upsertLabProgress(curriculum.moduleKey, passed, score);
+    exercises.forEach((ex, idx) => {
+      if (ex.unlocked) {
+        upsertLabProgress(`${dayPrefix}_STEP_${dayNumber}_${idx + 1}`, ex.completed, ex.completed ? 5 : 0);
+      }
+    });
 
     try {
       fs.rmSync(tempDir, { recursive: true, force: true });

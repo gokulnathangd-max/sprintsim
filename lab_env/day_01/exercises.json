@@ -1,0 +1,66 @@
+{
+  "dayNumber": 1,
+  "moduleKey": "DAY_01_PROJECT_INIT",
+  "title": "0-to-1 Python Project Creation",
+  "exercises": [
+    {
+      "id": "1.1",
+      "key": "env_setup",
+      "shortLabel": "1.1 Env & Manifest",
+      "title": "1.1 — Virtual Environment & Dependency Manifest",
+      "objective": "Create an isolated Python virtual environment (venv/) and declare pytest in requirements.txt.",
+      "rationale": "Isolated virtual environments prevent dependency conflicts across machines and CI pipelines.",
+      "acceptanceCriteria": [
+        "Run python3 -m venv venv in the integrated terminal.",
+        "Create requirements.txt containing pytest."
+      ],
+      "commands": ["python3 -m venv venv", "echo \"pytest\" > requirements.txt"],
+      "targetFile": "requirements.txt"
+    },
+    {
+      "id": "1.2",
+      "key": "project_scaffolding",
+      "shortLabel": "1.2 Scaffolding",
+      "title": "1.2 — Project Scaffolding & Filenames",
+      "objective": "Create app/__init__.py, app/main.py, tests/test_main.py, README.md, and .gitignore ignoring venv/.",
+      "rationale": "Standardized package/test separation and .gitignore hygiene keep sprint repositories clean.",
+      "acceptanceCriteria": [
+        "Create app/__init__.py and app/main.py.",
+        "Create tests/test_main.py and README.md.",
+        "Create .gitignore with venv/ listed."
+      ],
+      "commands": ["mkdir -p app tests", "touch app/__init__.py app/main.py tests/test_main.py .gitignore"],
+      "targetFile": "app/main.py"
+    },
+    {
+      "id": "1.3",
+      "key": "git_init",
+      "shortLabel": "1.3 Git Commit",
+      "title": "1.3 — Git Initialization & Clean Commit",
+      "objective": "Initialize Git, stage the project scaffold, and commit without tracking venv/.",
+      "rationale": "Clean commits without virtual environment binaries are mandatory for peer code review.",
+      "acceptanceCriteria": [
+        "Run git init in the workspace root.",
+        "Stage and commit files (git log -n 1 succeeds).",
+        "Confirm git ls-files venv returns empty."
+      ],
+      "commands": ["git init", "git add .", "git commit -m \"chore: initial scaffold\"", "git ls-files venv"],
+      "targetFile": ".gitignore"
+    },
+    {
+      "id": "1.4",
+      "key": "core_build_tests",
+      "shortLabel": "1.4 Core & Tests",
+      "title": "1.4 — Core Implementation & Unit Tests",
+      "objective": "Implement format_ticket_id(prefix: str, number: int) -> str in app/main.py and write at least 2 unit tests in tests/test_main.py.",
+      "rationale": "Explicit input validation (ValueError) and automated pytest coverage prevent silent runtime defects.",
+      "acceptanceCriteria": [
+        "format_ticket_id(\"SPR\", 1) returns \"SPR-001\".",
+        "Raises ValueError for empty/non-string prefix, negative numbers, or booleans.",
+        "At least 2 unit tests in tests/test_main.py pass under pytest."
+      ],
+      "commands": ["python3 -m pytest tests/test_main.py -v"],
+      "targetFile": "app/main.py"
+    }
+  ]
+}

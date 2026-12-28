@@ -1,0 +1,63 @@
+{
+  "dayNumber": 3,
+  "moduleKey": "DAY_03_LOG_PARSER_TRIAGE",
+  "title": "Bug Triage, Log Parser & Pull Request Readiness",
+  "exercises": [
+    {
+      "id": "3.1",
+      "key": "log_workspace_setup",
+      "shortLabel": "3.1 Logs & Env",
+      "title": "3.1 — Seeded Log Inspection & Environment Setup",
+      "objective": "Verify the seeded server log file (logs/app.log), create a Python virtual environment (venv/), and declare pytest in requirements.txt.",
+      "rationale": "Incident triage begins by reproducing and inspecting raw production logs inside an isolated environment.",
+      "acceptanceCriteria": [
+        "logs/app.log exists in your workspace.",
+        "Create venv/ (python3 -m venv venv) and requirements.txt containing pytest."
+      ],
+      "commands": ["cat logs/app.log", "python3 -m venv venv", "echo \"pytest\" > requirements.txt"],
+      "targetFile": "logs/app.log"
+    },
+    {
+      "id": "3.2",
+      "key": "log_parser_impl",
+      "shortLabel": "3.2 Log Parser",
+      "title": "3.2 — Incident Log Parser (app/log_parser.py)",
+      "objective": "Create app/__init__.py and app/log_parser.py implementing parse_incident_log(log_text: str) -> dict.",
+      "rationale": "Structured log aggregation turns noisy text streams into actionable per-service incident metrics.",
+      "acceptanceCriteria": [
+        "Parse lines matching '<TIMESTAMP> <LEVEL> <SERVICE>: <MESSAGE>'.",
+        "Count ERROR and WARN entries per service and ignore empty/malformed lines safely.",
+        "Return dict with 'totals' ({'ERROR': int, 'WARN': int}) and 'by_service' ({service: {'ERROR': int, 'WARN': int}})."
+      ],
+      "commands": ["mkdir -p app", "touch app/__init__.py app/log_parser.py"],
+      "targetFile": "app/log_parser.py"
+    },
+    {
+      "id": "3.3",
+      "key": "json_incident_report",
+      "shortLabel": "3.3 JSON Export",
+      "title": "3.3 — Export Structured Incident Report",
+      "objective": "Generate output/incident_summary.json from logs/app.log using your parser.",
+      "rationale": "Machine-readable JSON artifacts feed SprintSim dashboards and automated PR triage checks.",
+      "acceptanceCriteria": [
+        "Create output/incident_summary.json containing valid JSON with 'totals' and 'by_service' keys matching logs/app.log."
+      ],
+      "commands": ["mkdir -p output", "python3 -c \"import json; from app.log_parser import parse_incident_log; open('output/incident_summary.json','w').write(json.dumps(parse_incident_log(open('logs/app.log').read()), indent=2))\""],
+      "targetFile": "output/incident_summary.json"
+    },
+    {
+      "id": "3.4",
+      "key": "edge_case_tests",
+      "shortLabel": "3.4 Edge Tests",
+      "title": "3.4 — Edge-Case Unit Tests (tests/test_log_parser.py)",
+      "objective": "Write unit tests in tests/test_log_parser.py covering normal logs, empty log input, and malformed lines, and pass pytest.",
+      "rationale": "Log parsers must never crash on blank or corrupted log lines during a production outage.",
+      "acceptanceCriteria": [
+        "Write >= 2 test_* functions in tests/test_log_parser.py covering empty log and malformed lines.",
+        "python3 -m pytest tests/test_log_parser.py passes."
+      ],
+      "commands": ["python3 -m pytest tests/test_log_parser.py -v"],
+      "targetFile": "tests/test_log_parser.py"
+    }
+  ]
+}

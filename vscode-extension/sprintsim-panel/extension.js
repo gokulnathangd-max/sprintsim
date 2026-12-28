@@ -186,18 +186,19 @@ class SprintSimLabViewProvider {
         } else if (msg.type === 'askAi') {
           let codeSnippet = '';
           const folders = vscode.workspace.workspaceFolders;
+          const targetRel = String(msg.targetFile || 'README.md');
           if (folders && folders.length > 0) {
-            const mainPath = path.join(folders[0].uri.fsPath, 'app', 'main.py');
-            if (fs.existsSync(mainPath)) {
-              codeSnippet = fs.readFileSync(mainPath, 'utf-8').slice(0, 3500);
+            const targetPath = path.join(folders[0].uri.fsPath, targetRel);
+            if (fs.existsSync(targetPath)) {
+              codeSnippet = fs.readFileSync(targetPath, 'utf-8').slice(0, 3500);
             }
           }
           const contextPrefix = msg.activeExerciseTitle
-            ? `[Sub-Lab: ${msg.activeExerciseTitle}]${msg.latestFailure ? ` [Latest Failed Check: ${msg.latestFailure}]` : ''}\n`
+            ? `[Day ${cfg.dayNumber} — ${msg.activeExerciseTitle}]${msg.latestFailure ? ` [Latest Failed Check: ${msg.latestFailure}]` : ''}\n`
             : '';
           const reply = await apiRequest('POST', `/api/rooms/${encodeURIComponent(cfg.roomId)}/ai/chat`, {
             message: `${contextPrefix}${String(msg.prompt || '')}`,
-            filePath: 'app/main.py',
+            filePath: targetRel,
             codeSnippet,
           });
           webviewView.webview.postMessage({ type: 'aiReply', reply });
@@ -644,25 +645,33 @@ class SprintSimLabViewProvider {
         prompt: text,
         activeExerciseTitle: ex?.title || '',
         latestFailure: failed?.detail || '',
+        targetFile: ex?.targetFile || 'README.md',
       });
     });
 
     window.addEventListener('message', (event) => {
       const msg = event.data;
       if (msg.type === 'initData') {
-        exercises = msg.exercises || [];
-        const dayStr = String(msg.config?.dayNumber || 1).padStart(2, '0');
-        document.getElementById('moduleBadge').textContent = 'DAY_' + dayStr + '_PROJECT_INIT';
-        const progList = msg.progress?.labProgress || [];
-        const stepKeys = ['DAY_01_STEP_1_1', 'DAY_01_STEP_1_2', 'DAY_01_STEP_1_3', 'DAY_01_STEP_1_4'];
-        stepKeys.forEach((sk, idx) => {
+        const curr = msg.content?.curriculum;
+        exercises = (curr && Array.isArray(curr.exercises) && curr.exercises.length > 0)
+          ? curr.exercises
+          : (msg.exercises || []);
+        const dayNum = Number(msg.config?.dayNumber || curr?.dayNumber || 1);
+        const dayStr = String(dayNum).padStart(2, '0');
+        const moduleKey = curr?.moduleKey || ('DAY_' + dayStr + '_PROJECT_INIT');
+        document.getElementById('moduleBadge').textContent = moduleKey;
+        const progList = (msg.progress?.labProgress || []).filter(
+          (p) => (p.dayNumber ?? p.day_number) === dayNum
+        );
+        exercises.forEach((ex, idx) => {
+          const sk = 'DAY_' + dayStr + '_STEP_' + dayNum + '_' + (idx + 1);
           const hit = progList.find((p) => (p.moduleKey || p.module_key) === sk && p.status === 'CLEARED');
-          if (hit && exercises[idx]) {
-            passedIds.add(exercises[idx].id);
+          if (hit) {
+            passedIds.add(ex.id);
             if (idx + 1 > unlockedIdx && idx + 1 < exercises.length) unlockedIdx = idx + 1;
           }
         });
-        const mainProg = progList.find((p) => (p.moduleKey || p.module_key) === 'DAY_01_PROJECT_INIT');
+        const mainProg = progList.find((p) => (p.moduleKey || p.module_key) === moduleKey);
         if (mainProg) {
           const best = mainProg.bestScore ?? mainProg.best_score ?? 0;
           document.getElementById('scorePill').textContent = 'Score: ' + best + '/20';

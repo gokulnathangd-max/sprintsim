@@ -18,6 +18,8 @@ import type {
   TicketWorkspaceData,
   TransitionAction,
   User,
+  LabDayCurriculum,
+  LabDaySummary,
   LabProgressEntry,
   LabGateResult,
   LabVscodeStatus,
@@ -190,6 +192,8 @@ export const api = {
         starterCode: string;
         testGateOutput: string;
         fixtures: Record<string, string>;
+        curriculum?: LabDayCurriculum;
+        days?: LabDaySummary[];
         workspacePath?: string | null;
       }>(`/api/rooms/${roomId}/lab-content/${dayNumber}`),
     getLabVscodeStatus: (roomId: string, dayNumber: number, warm = false) =>
