@@ -1335,7 +1335,7 @@ def create_grievance():
 
     const content = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-content/1');
     assert.equal(content.status, 200);
-    assert.ok(content.data.readmeMarkdown.includes('format_ticket_id'));
+    assert.ok(content.data.readmeMarkdown.includes('git init'));
 
     const files = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-workspace/files?dayNumber=1');
     assert.equal(files.status, 200);
@@ -1415,9 +1415,9 @@ def test_format_ticket_id_invalid():
     assert.equal(gateRes.data.passed, true, gateRes.data.output);
     assert.equal(gateRes.data.score, 20);
     assert.equal(gateRes.data.maxScore, 20);
-    assert.ok(Array.isArray(gateRes.data.checks) && gateRes.data.checks.length >= 9);
+    assert.ok(Array.isArray(gateRes.data.checks) && gateRes.data.checks.length >= 7);
     assert.ok(gateRes.data.checks.every((c: { passed: boolean }) => c.passed));
-    assert.ok(Array.isArray(gateRes.data.exercises) && gateRes.data.exercises.length === 4);
+    assert.ok(Array.isArray(gateRes.data.exercises) && gateRes.data.exercises.length === 3);
     assert.ok(gateRes.data.exercises.every((e: { completed: boolean; unlocked: boolean }) => e.completed && e.unlocked));
 
     // Verify file creation + deletion endpoints

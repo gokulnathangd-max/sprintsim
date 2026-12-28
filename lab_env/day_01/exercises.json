@@ -46,21 +46,6 @@
       ],
       "commands": ["git init", "git add .", "git commit -m \"chore: initial scaffold\"", "git ls-files venv"],
       "targetFile": ".gitignore"
-    },
-    {
-      "id": "1.4",
-      "key": "core_build_tests",
-      "shortLabel": "1.4 Core & Tests",
-      "title": "1.4 — Core Implementation & Unit Tests",
-      "objective": "Implement format_ticket_id(prefix: str, number: int) -> str in app/main.py and write at least 2 unit tests in tests/test_main.py.",
-      "rationale": "Explicit input validation (ValueError) and automated pytest coverage prevent silent runtime defects.",
-      "acceptanceCriteria": [
-        "format_ticket_id(\"SPR\", 1) returns \"SPR-001\".",
-        "Raises ValueError for empty/non-string prefix, negative numbers, or booleans.",
-        "At least 2 unit tests in tests/test_main.py pass under pytest."
-      ],
-      "commands": ["python3 -m pytest tests/test_main.py -v"],
-      "targetFile": "app/main.py"
     }
   ]
 }
