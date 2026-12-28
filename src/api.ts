@@ -217,6 +217,11 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
+    labWorkspaceDelete: (roomId: string, params: { dayNumber: number; filePath: string }) =>
+      request<{ ok: boolean; filePath: string }>(
+        `/api/rooms/${roomId}/lab-workspace/file?dayNumber=${params.dayNumber}&filePath=${encodeURIComponent(params.filePath)}`,
+        { method: 'DELETE' }
+      ),
     labWorkspaceExec: (roomId: string, payload: { dayNumber: number; command: string }) =>
       request<{ ok: boolean; exitCode: number; stdout: string; stderr: string; output: string; cwd: string }>(
         `/api/rooms/${roomId}/lab-workspace/exec`,

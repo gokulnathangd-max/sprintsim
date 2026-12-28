@@ -566,6 +566,7 @@ export interface LabGateCheck {
   name: string;
   passed: boolean;
   detail: string;
+  hint?: string;
 }
 
 export interface LabExerciseStatus {
@@ -573,6 +574,7 @@ export interface LabExerciseStatus {
   key: string;
   title: string;
   completed: boolean;
+  unlocked: boolean;
   detail: string;
 }
 

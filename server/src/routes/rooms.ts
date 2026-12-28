@@ -1708,6 +1708,7 @@ export interface LabGateCheck {
   name: string;
   passed: boolean;
   detail: string;
+  hint?: string;
 }
 
 export interface LabExerciseStatus {
@@ -1715,6 +1716,7 @@ export interface LabExerciseStatus {
   key: string;
   title: string;
   completed: boolean;
+  unlocked: boolean;
   detail: string;
 }
 
@@ -1722,16 +1724,25 @@ function parseGateChecks(output: string): LabGateCheck[] {
   const checks: LabGateCheck[] = [];
   const lines = output.split(/\r?\n/);
   let idx = 1;
-  for (const line of lines) {
-    const match = line.match(/^\[(PASS|FAIL)\]\s+(.+)$/);
+  for (let i = 0; i < lines.length; i++) {
+    const match = lines[i].match(/^\[(PASS|FAIL)\]\s+(.+)$/);
     if (match) {
       const passed = match[1] === 'PASS';
       const detail = match[2].trim();
+      let hint: string | undefined;
+      const nextLine = lines[i + 1];
+      if (!passed && nextLine) {
+        const hintMatch = nextLine.match(/^\s+HINT:\s+(.+)$/);
+        if (hintMatch) {
+          hint = hintMatch[1].trim();
+        }
+      }
       checks.push({
         id: `chk_${idx++}`,
         name: detail.split(':')[0].slice(0, 72),
         passed,
         detail,
+        hint,
       });
     }
   }
@@ -2076,6 +2087,46 @@ router.post('/:roomId/lab-workspace/create', (req: AuthedRequest, res) => {
 });
 
 /**
+ * DELETE /:roomId/lab-workspace/file
+ * Delete a file or directory from the student's isolated lab workspace.
+ */
+router.delete('/:roomId/lab-workspace/file', (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const dayNumber = Number(req.query.dayNumber);
+  const filePath = String(req.query.filePath || '').trim();
+
+  const db = getDb();
+  const access = verifyRoomAccess(db, roomId, user.id, user.accountType);
+  if ('errorStatus' in access) {
+    res.status(access.errorStatus!).json({ error: access.error });
+    return;
+  }
+
+  if (!isSafeIdentifier(roomId) || !Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 15) {
+    res.status(400).json({ error: 'Invalid dayNumber (1-15).' });
+    return;
+  }
+  if (!filePath || !isSafeFileName(filePath)) {
+    res.status(400).json({ error: 'Invalid or unsafe filePath.' });
+    return;
+  }
+
+  const workspacePath = getLabWorkspacePath(roomId, user.id, dayNumber);
+  const resolvedWorkspace = path.resolve(workspacePath);
+  const targetPath = path.resolve(path.join(workspacePath, filePath));
+  if (!targetPath.startsWith(resolvedWorkspace + path.sep)) {
+    res.status(403).json({ error: 'File path escapes workspace boundary.' });
+    return;
+  }
+
+  if (fs.existsSync(targetPath)) {
+    fs.rmSync(targetPath, { recursive: true, force: true });
+  }
+  res.json({ ok: true, filePath });
+});
+
+/**
  * POST /:roomId/lab-workspace/exec
  * Execute a shell command inside the student's isolated lab workspace (for Fallback IDE Terminal).
  */
@@ -2216,7 +2267,7 @@ router.post('/:roomId/lab-gate/:dayNumber', async (req: AuthedRequest, res) => {
     const tempGate = path.join(tempDir, 'test_gate.py');
     fs.writeFileSync(tempGate, gateCode, 'utf-8');
 
-    const usesPytest = /\bdef\s+test_/.test(gateCode);
+    const usesPytest = /^def\s+test_/m.test(gateCode);
     const gateArgs = usesPytest ? ['-m', 'pytest', tempGate, '-v', '--tb=short', '-q'] : [tempGate];
     const result = runPythonGateCommand(gateArgs, workspacePath, LAB_GATE_TIMEOUT_MS, LAB_GATE_OUTPUT_MAX, {
       LAB_WORKSPACE_DIR: workspacePath,
@@ -2251,89 +2302,105 @@ router.post('/:roomId/lab-gate/:dayNumber', async (req: AuthedRequest, res) => {
       checks.filter((c) => c.detail.startsWith(prefix)).every((c) => c.passed) &&
       checks.some((c) => c.detail.startsWith(prefix));
 
+    const step11Done = checkPassed('1.1');
+    const step12Done = step11Done && checkPassed('1.2');
+    const step13Done = step12Done && checkPassed('1.3');
+    const step14Done = step13Done && checkPassed('1.4') && passed;
+
     const exercises: LabExerciseStatus[] = [
       {
         id: '1.1',
         key: 'env_setup',
-        title: '1.1 Environment Setup',
-        completed: checkPassed('1.1'),
-        detail: checkPassed('1.1')
-          ? 'Virtual environment (venv/) and requirements.txt verified.'
-          : 'Create venv/ (python3 -m venv venv) and requirements.txt with pytest.',
+        title: '1.1 — Virtual Environment & Dependency Manifest',
+        completed: step11Done,
+        unlocked: true,
+        detail: step11Done
+          ? 'Virtual environment binary and requirements.txt (pytest) verified.'
+          : 'Run python3 -m venv venv and create requirements.txt declaring pytest.',
       },
       {
         id: '1.2',
         key: 'project_scaffolding',
-        title: '1.2 Project Scaffolding',
-        completed: checkPassed('1.2'),
-        detail: checkPassed('1.2')
-          ? 'app/__init__.py, app/formatter.py, tests/__init__.py, and tests/test_formatter.py verified.'
-          : 'Create app/__init__.py, app/formatter.py, tests/__init__.py, and tests/test_formatter.py.',
+        title: '1.2 — Project Scaffolding & Filenames',
+        completed: step12Done,
+        unlocked: step11Done,
+        detail: step12Done
+          ? 'app/__init__.py, app/main.py, tests/test_main.py, README.md, and .gitignore verified.'
+          : 'Create app/__init__.py, app/main.py, tests/test_main.py, README.md, and .gitignore (ignoring venv/).',
       },
       {
         id: '1.3',
         key: 'git_init',
-        title: '1.3 Git Initialization',
-        completed: checkPassed('1.3'),
-        detail: checkPassed('1.3')
-          ? 'Git repository and initial commit verified.'
-          : 'Run git init and create an initial commit (git add . && git commit -m "...").',
+        title: '1.3 — Git Initialization & Clean Commit',
+        completed: step13Done,
+        unlocked: step12Done,
+        detail: step13Done
+          ? 'Git repository initialized, initial commit present, and venv/ untracked.'
+          : 'Run git init, stage files, and commit without tracking venv/.',
       },
       {
         id: '1.4',
         key: 'core_build_tests',
-        title: '1.4 Core Build & Tests',
-        completed: checkPassed('1.4') && passed,
-        detail:
-          checkPassed('1.4') && passed
-            ? `All gate checks passed (${score}/${MAX_SCORE}).`
-            : 'Implement format_ticket_id() in app/formatter.py and passing tests in tests/test_formatter.py.',
+        title: '1.4 — Core Implementation & Unit Tests',
+        completed: step14Done,
+        unlocked: step13Done,
+        detail: step14Done
+          ? `All gate checks passed (${score}/${MAX_SCORE}).`
+          : 'Implement format_ticket_id() in app/main.py and 2+ passing tests in tests/test_main.py.',
       },
     ];
 
-    const moduleKey = `DAY_${String(dayNumber).padStart(2, '0')}_PROJECT_INIT`;
     const now = new Date().toISOString();
-    const existingProg = db
-      .prepare(
-        `SELECT id, status, attempts, best_score, cleared_at FROM room_lab_progress
-         WHERE room_id = ? AND user_id = ? AND day_number = ? AND module_key = ?`
-      )
-      .get(roomId, user.id, dayNumber, moduleKey) as
-      | { id: string; status: string; attempts: number; best_score: number; cleared_at: string | null }
-      | undefined;
+    const upsertLabProgress = (mKey: string, isCleared: boolean, mScore: number) => {
+      const existingProg = db
+        .prepare(
+          `SELECT id, status, attempts, best_score, cleared_at FROM room_lab_progress
+           WHERE room_id = ? AND user_id = ? AND day_number = ? AND module_key = ?`
+        )
+        .get(roomId, user.id, dayNumber, mKey) as
+        | { id: string; status: string; attempts: number; best_score: number; cleared_at: string | null }
+        | undefined;
 
-    const nextStatus = passed || existingProg?.status === 'CLEARED' ? 'CLEARED' : 'IN_PROGRESS';
-    if (existingProg) {
-      db.prepare(
-        `UPDATE room_lab_progress
-         SET status = ?, attempts = ?, best_score = ?, cleared_at = ?, updated_at = ?
-         WHERE id = ?`
-      ).run(
-        nextStatus,
-        (existingProg.attempts || 0) + 1,
-        Math.max(existingProg.best_score || 0, score),
-        passed && !existingProg.cleared_at ? now : existingProg.cleared_at,
-        now,
-        existingProg.id
-      );
-    } else {
-      db.prepare(
-        `INSERT INTO room_lab_progress
-         (id, room_id, user_id, day_number, module_key, status, attempts, best_score, cleared_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(
-        `rlp_${crypto.randomUUID().slice(0, 12)}`,
-        roomId,
-        user.id,
-        dayNumber,
-        moduleKey,
-        nextStatus,
-        1,
-        score,
-        passed ? now : null,
-        now
-      );
-    }
+      const nextStatus = isCleared || existingProg?.status === 'CLEARED' ? 'CLEARED' : 'IN_PROGRESS';
+      if (existingProg) {
+        db.prepare(
+          `UPDATE room_lab_progress
+           SET status = ?, attempts = ?, best_score = ?, cleared_at = ?, updated_at = ?
+           WHERE id = ?`
+        ).run(
+          nextStatus,
+          (existingProg.attempts || 0) + 1,
+          Math.max(existingProg.best_score || 0, mScore),
+          isCleared && !existingProg.cleared_at ? now : existingProg.cleared_at,
+          now,
+          existingProg.id
+        );
+      } else {
+        db.prepare(
+          `INSERT INTO room_lab_progress
+           (id, room_id, user_id, day_number, module_key, status, attempts, best_score, cleared_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          `rlp_${crypto.randomUUID().slice(0, 12)}`,
+          roomId,
+          user.id,
+          dayNumber,
+          mKey,
+          nextStatus,
+          1,
+          mScore,
+          isCleared ? now : null,
+          now
+        );
+      }
+    };
+
+    const dayPrefix = `DAY_${String(dayNumber).padStart(2, '0')}`;
+    upsertLabProgress(`${dayPrefix}_PROJECT_INIT`, passed, score);
+    upsertLabProgress(`${dayPrefix}_STEP_1_1`, step11Done, step11Done ? 5 : 0);
+    if (step11Done) upsertLabProgress(`${dayPrefix}_STEP_1_2`, step12Done, step12Done ? 5 : 0);
+    if (step12Done) upsertLabProgress(`${dayPrefix}_STEP_1_3`, step13Done, step13Done ? 5 : 0);
+    if (step13Done) upsertLabProgress(`${dayPrefix}_STEP_1_4`, step14Done, step14Done ? 5 : 0);
 
     try {
       fs.rmSync(tempDir, { recursive: true, force: true });

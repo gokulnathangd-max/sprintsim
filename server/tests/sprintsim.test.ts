@@ -1307,6 +1307,15 @@ def create_grievance():
   });
 
   it('supports Virtual Lab workspace files, Python gate evaluation, VS Code proxy auth, and 15m idle cleanup', async () => {
+    try {
+      fs.rmSync(path.join(process.cwd(), 'workspaces', 'room_acme_billing', 'usr_student_aarav'), {
+        recursive: true,
+        force: true,
+      });
+    } catch {
+      // Ignore cleanup errors
+    }
+
     const anon = new CookieClient(baseUrl);
     const unauthVscode = await anon.request('GET', '/api/vscode/room_acme_billing/1/');
     assert.equal(unauthVscode.status, 401);
@@ -1333,20 +1342,19 @@ def create_grievance():
     assert.ok(Array.isArray(files.data.files));
     assert.ok(!files.data.files.some((f: { name: string }) => f.name === 'starter.py'));
 
-    // 1.1 Environment Setup: create venv/ directory and requirements.txt
-    const venvDirRes = await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/create', {
+    // 1.1 Environment Setup: create venv binary and requirements.txt
+    await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
       dayNumber: 1,
-      filePath: 'venv',
-      type: 'directory',
+      filePath: 'venv/bin/python',
+      content: '',
     });
-    assert.equal(venvDirRes.status, 200);
     await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
       dayNumber: 1,
       filePath: 'requirements.txt',
       content: 'pytest\n',
     });
 
-    // 1.2 & 1.4 Project Scaffolding + format_ticket_id + unit tests
+    // 1.2 Project Scaffolding: app/__init__.py, app/main.py, tests/test_main.py, README.md, .gitignore
     await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
       dayNumber: 1,
       filePath: 'app/__init__.py',
@@ -1354,7 +1362,7 @@ def create_grievance():
     });
     await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
       dayNumber: 1,
-      filePath: 'app/formatter.py',
+      filePath: 'app/main.py',
       content: `def format_ticket_id(prefix: str, number: int) -> str:
     if not isinstance(prefix, str) or not prefix.strip():
         raise ValueError("prefix must be a non-empty string")
@@ -1365,33 +1373,35 @@ def create_grievance():
     });
     await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
       dayNumber: 1,
-      filePath: 'tests/__init__.py',
-      content: '',
-    });
-    await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
-      dayNumber: 1,
-      filePath: 'tests/test_formatter.py',
+      filePath: 'tests/test_main.py',
       content: `import pytest
-from app.formatter import format_ticket_id
+from app.main import format_ticket_id
 
-def test_format_ticket_id():
-    assert format_ticket_id("ACM", 7) == "ACM-007"
+def test_format_ticket_id_valid():
+    assert format_ticket_id("SPR", 1) == "SPR-001"
     assert format_ticket_id("civic", 42) == "CIVIC-042"
+
+def test_format_ticket_id_invalid():
     with pytest.raises(ValueError):
         format_ticket_id("", 1)
     with pytest.raises(ValueError):
-        format_ticket_id("ACM", -1)
+        format_ticket_id("SPR", -1)
 `,
+    });
+    await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
+      dayNumber: 1,
+      filePath: '.gitignore',
+      content: 'venv/\n__pycache__/\n.pytest_cache/\n',
     });
 
     const readRes = await aarav.request(
       'GET',
-      '/api/rooms/room_acme_billing/lab-workspace/read?dayNumber=1&filePath=app%2Fformatter.py'
+      '/api/rooms/room_acme_billing/lab-workspace/read?dayNumber=1&filePath=app%2Fmain.py'
     );
     assert.equal(readRes.status, 200);
     assert.ok(readRes.data.content.includes('format_ticket_id'));
 
-    // 1.3 Git Initialization + commit via fallback terminal exec endpoint
+    // 1.3 Git Initialization + clean commit without tracking venv/
     const gitRes = await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/exec', {
       dayNumber: 1,
       command:
@@ -1402,13 +1412,26 @@ def test_format_ticket_id():
 
     const gateRes = await aarav.request('POST', '/api/rooms/room_acme_billing/lab-gate/1', {});
     assert.equal(gateRes.status, 200);
-    assert.equal(gateRes.data.passed, true);
+    assert.equal(gateRes.data.passed, true, gateRes.data.output);
     assert.equal(gateRes.data.score, 20);
     assert.equal(gateRes.data.maxScore, 20);
-    assert.ok(Array.isArray(gateRes.data.checks) && gateRes.data.checks.length >= 7);
+    assert.ok(Array.isArray(gateRes.data.checks) && gateRes.data.checks.length >= 9);
     assert.ok(gateRes.data.checks.every((c: { passed: boolean }) => c.passed));
     assert.ok(Array.isArray(gateRes.data.exercises) && gateRes.data.exercises.length === 4);
-    assert.ok(gateRes.data.exercises.every((e: { completed: boolean }) => e.completed));
+    assert.ok(gateRes.data.exercises.every((e: { completed: boolean; unlocked: boolean }) => e.completed && e.unlocked));
+
+    // Verify file creation + deletion endpoints
+    await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/create', {
+      dayNumber: 1,
+      filePath: 'temp_note.txt',
+      type: 'file',
+      content: 'scratch',
+    });
+    const delRes = await aarav.request(
+      'DELETE',
+      '/api/rooms/room_acme_billing/lab-workspace/file?dayNumber=1&filePath=temp_note.txt'
+    );
+    assert.equal(delRes.status, 200);
 
     // Verify progress persisted in room_lab_progress
     const progRes = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-progress/my');

@@ -69,6 +69,8 @@ function copyDirectoryRecursive(srcDir: string, destDir: string): void {
   fs.mkdirSync(destDir, { recursive: true });
   const entries = fs.readdirSync(srcDir, { withFileTypes: true });
   for (const entry of entries) {
+    // Keep server-side test_gate.py out of student workspaces so students start 0-to-1
+    if (entry.name === 'test_gate.py') continue;
     const srcPath = path.join(srcDir, entry.name);
     const destPath = path.join(destDir, entry.name);
     if (entry.isDirectory()) {
@@ -86,8 +88,12 @@ function copyDirectoryRecursive(srcDir: string, destDir: string): void {
 export function ensureStudentWorkspace(roomId: string, userId: string, dayNumber: number): string {
   const workspaceDir = getStudentWorkspaceDir(roomId, userId, dayNumber);
 
-  // Clear stale Day 01 workspaces that still contain legacy starter.py
-  if (dayNumber === 1 && fs.existsSync(path.join(workspaceDir, 'starter.py'))) {
+  // Clear stale Day 01 workspaces that still contain legacy starter.py or test_gate.py
+  if (
+    dayNumber === 1 &&
+    (fs.existsSync(path.join(workspaceDir, 'starter.py')) ||
+      fs.existsSync(path.join(workspaceDir, 'test_gate.py')))
+  ) {
     fs.rmSync(workspaceDir, { recursive: true, force: true });
   }
 
@@ -100,7 +106,7 @@ export function ensureStudentWorkspace(roomId: string, userId: string, dayNumber
     }
   }
 
-  // Seed default .vscode/settings.json for dark theme & immediate SprintSim panel UX
+  // Seed default .vscode/settings.json for Dark+ theme & immediate SprintSim panel UX
   const vscodeDir = path.join(workspaceDir, '.vscode');
   fs.mkdirSync(vscodeDir, { recursive: true });
   const wsSettingsPath = path.join(vscodeDir, 'settings.json');
@@ -121,10 +127,13 @@ export function ensureStudentWorkspace(roomId: string, userId: string, dayNumber
 
 function ensureUserDataDir(roomId: string, userId: string): string {
   const baseDataDir =
-    process.env.CODE_SERVER_DATA_DIR || path.resolve(getWorkspacesRoot(), '.vscode-userdata');
-  const userDataDir = path.resolve(baseDataDir, roomId, userId);
+    process.env.CODE_SERVER_DATA_DIR || path.resolve(getWorkspacesRoot(), '.vscode-server', 'data');
+  const userDataDir = path.resolve(baseDataDir, `${roomId}_${userId}`);
   const userSettingsDir = path.join(userDataDir, 'User');
   fs.mkdirSync(userSettingsDir, { recursive: true });
+  fs.mkdirSync(path.join(userDataDir, '.config'), { recursive: true });
+  fs.mkdirSync(path.join(userDataDir, '.local', 'share'), { recursive: true });
+  fs.mkdirSync(path.join(userDataDir, '.cache'), { recursive: true });
 
   const settingsPath = path.join(userSettingsDir, 'settings.json');
   if (!fs.existsSync(settingsPath)) {
@@ -180,12 +189,12 @@ function waitForPortReady(
     };
 
     const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
-      const stderrTail = getStderr().trim().slice(-500);
-      const detail = stderrTail ? ` | stderr (last 500 chars): ${stderrTail}` : '';
+      const fullStderr = getStderr().trim();
+      const detail = fullStderr ? `\n${fullStderr}` : '';
       console.error(`[vscodeManager] code-server exited prematurely (code=${code}, signal=${signal})${detail}`);
       fail(
         new VscodeUnavailableError(
-          `code-server exited prematurely (code=${code}, signal=${signal}).${detail}`
+          `code-server exited prematurely (code=${code}, signal=${signal}).${fullStderr ? ` stderr: ${fullStderr}` : ''}`
         )
       );
     };
@@ -328,28 +337,14 @@ class VscodeSessionManager {
     const codeServerBin = process.env.CODE_SERVER_BIN || 'code-server';
     const extensionsDir =
       process.env.CODE_SERVER_EXTENSIONS_DIR || '/app/.vscode-server/extensions';
-    const baseDataDir =
-      process.env.CODE_SERVER_DATA_DIR || path.resolve(getWorkspacesRoot(), '.vscode-server', 'data');
-    const serverBaseDir = path.dirname(baseDataDir);
-    fs.mkdirSync(serverBaseDir, { recursive: true });
     fs.mkdirSync(extensionsDir, { recursive: true });
 
-    const configPath = path.join(serverBaseDir, 'config.yaml');
-    fs.writeFileSync(
-      configPath,
-      `bind-addr: 127.0.0.1:${port}\nauth: none\ncert: false\n`,
-      'utf-8'
-    );
-
     const args = [
-      '--config',
-      configPath,
       '--bind-addr',
       `127.0.0.1:${port}`,
       '--auth',
       'none',
       '--disable-telemetry',
-      '--disable-update-check',
       '--user-data-dir',
       userDataDir,
       '--extensions-dir',
@@ -363,6 +358,9 @@ class VscodeSessionManager {
       env: {
         ...process.env,
         HOME: userDataDir,
+        XDG_CONFIG_HOME: path.join(userDataDir, '.config'),
+        XDG_DATA_HOME: path.join(userDataDir, '.local', 'share'),
+        XDG_CACHE_HOME: path.join(userDataDir, '.cache'),
         SPRINTSIM_API_URL: `http://127.0.0.1:${internalPort}`,
         SPRINTSIM_ROOM_ID: roomId,
         SPRINTSIM_DAY_NUMBER: String(dayNumber),
@@ -374,10 +372,10 @@ class VscodeSessionManager {
 
     let stderrBuffer = '';
     proc.stderr?.on('data', (chunk) => {
-      stderrBuffer = (stderrBuffer + chunk.toString()).slice(-8192);
+      stderrBuffer = (stderrBuffer + chunk.toString()).slice(-16384);
     });
     proc.stdout?.on('data', (chunk) => {
-      stderrBuffer = (stderrBuffer + chunk.toString()).slice(-8192);
+      stderrBuffer = (stderrBuffer + chunk.toString()).slice(-16384);
     });
 
     const now = Date.now();

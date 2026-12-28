@@ -8,63 +8,69 @@ const SUB_EXERCISES = [
   {
     id: '1.1',
     key: 'env_setup',
-    shortLabel: '1.1 Setup',
-    title: '1.1 Environment Setup',
+    shortLabel: '1.1 Env & Manifest',
+    title: '1.1 — Virtual Environment & Dependency Manifest',
     objective:
-      'Create an isolated Python virtual environment (venv/ or .venv/) and add a requirements.txt file listing pytest.',
+      'Create an isolated Python virtual environment (venv/) and declare pytest in requirements.txt.',
     rationale:
-      'Virtual environments isolate dependencies per project so builds stay reproducible across developer machines and CI.',
+      'Isolated virtual environments prevent dependency conflicts across machines and CI pipelines.',
     acceptanceCriteria: [
-      'Create venv/ (or .venv/) using python3 -m venv venv.',
+      'Run python3 -m venv venv in the integrated terminal.',
       'Create requirements.txt containing pytest.',
     ],
     commands: ['python3 -m venv venv', 'echo "pytest" > requirements.txt'],
+    targetFile: 'requirements.txt',
   },
   {
     id: '1.2',
     key: 'project_scaffolding',
-    shortLabel: '1.2 Scaffold',
-    title: '1.2 Project Scaffolding',
+    shortLabel: '1.2 Scaffolding',
+    title: '1.2 — Project Scaffolding & Filenames',
     objective:
-      'Create the standard package and test layout: app/__init__.py, app/formatter.py, tests/__init__.py, and tests/test_formatter.py.',
+      'Create app/__init__.py, app/main.py, tests/test_main.py, README.md, and .gitignore ignoring venv/.',
     rationale:
-      'Separating application modules (app/) from test suites (tests/) keeps imports clean and scales across sprint tasks.',
+      'Standardized package/test separation and .gitignore hygiene keep sprint repositories clean.',
     acceptanceCriteria: [
-      'Create app/__init__.py and app/formatter.py.',
-      'Create tests/__init__.py and tests/test_formatter.py.',
+      'Create app/__init__.py and app/main.py.',
+      'Create tests/test_main.py and README.md.',
+      'Create .gitignore with venv/ listed.',
     ],
-    commands: ['mkdir -p app tests', 'touch app/__init__.py app/formatter.py tests/__init__.py tests/test_formatter.py'],
+    commands: ['mkdir -p app tests', 'touch app/__init__.py app/main.py tests/test_main.py .gitignore'],
+    targetFile: 'app/main.py',
   },
   {
     id: '1.3',
     key: 'git_init',
-    shortLabel: '1.3 Git Init',
-    title: '1.3 Git Initialization',
+    shortLabel: '1.3 Git Commit',
+    title: '1.3 — Git Initialization & Clean Commit',
     objective:
-      'Initialize Git in your workspace and create an initial commit for your project scaffold.',
+      'Initialize Git, stage the project scaffold, and commit without tracking venv/.',
     rationale:
-      'SprintSim enforces PR-based peer review and clean commit history from day one.',
+      'Clean commits without virtual environment binaries are mandatory for peer code review.',
     acceptanceCriteria: [
-      'Run git init in the integrated terminal.',
-      'Stage and commit your initial files (git add . && git commit -m "chore: initial scaffold").',
+      'Run git init in the workspace root.',
+      'Stage and commit files (git log -n 1 succeeds).',
+      'Confirm git ls-files venv returns empty.',
     ],
-    commands: ['git init', 'git add .', 'git commit -m "chore: initial scaffold"'],
+    commands: ['git init', 'git add .', 'git commit -m "chore: initial scaffold"', 'git ls-files venv'],
+    targetFile: '.gitignore',
   },
   {
     id: '1.4',
     key: 'core_build_tests',
-    shortLabel: '1.4 Tests',
-    title: '1.4 Core Build & Tests',
+    shortLabel: '1.4 Core & Tests',
+    title: '1.4 — Core Implementation & Unit Tests',
     objective:
-      'Implement format_ticket_id(prefix: str, number: int) -> str in app/formatter.py and write unit tests in tests/test_formatter.py.',
+      'Implement format_ticket_id(prefix: str, number: int) -> str in app/main.py and write at least 2 unit tests in tests/test_main.py.',
     rationale:
-      'Pure, well-tested utility functions with explicit input validation (ValueError) prevent silent data corruption.',
+      'Explicit input validation (ValueError) and automated pytest coverage prevent silent runtime defects.',
     acceptanceCriteria: [
-      'format_ticket_id("ACM", 7) returns "ACM-007"; format_ticket_id("civic", 42) returns "CIVIC-042".',
-      'Raises ValueError for empty/non-string prefix or negative/non-int number.',
-      'Unit tests in tests/test_formatter.py pass under pytest.',
+      'format_ticket_id("SPR", 1) returns "SPR-001".',
+      'Raises ValueError for empty/non-string prefix, negative numbers, or booleans.',
+      'At least 2 unit tests in tests/test_main.py pass under pytest.',
     ],
-    commands: ['python3 -m pytest tests -v'],
+    commands: ['python3 -m pytest tests/test_main.py -v'],
+    targetFile: 'app/main.py',
   },
 ];
 
@@ -96,9 +102,7 @@ function apiRequest(method, apiPath, body) {
   const client = targetUrl.protocol === 'https:' ? https : http;
   const payload = body !== undefined ? JSON.stringify(body) : null;
 
-  const headers = {
-    'Content-Type': 'application/json',
-  };
+  const headers = { 'Content-Type': 'application/json' };
   if (cfg.sessionToken) {
     headers.Cookie = `sprintsim_session=${encodeURIComponent(cfg.sessionToken)}`;
   }
@@ -107,36 +111,28 @@ function apiRequest(method, apiPath, body) {
   }
 
   return new Promise((resolve, reject) => {
-    const req = client.request(
-      targetUrl,
-      { method, headers, timeout: 15000 },
-      (res) => {
-        let raw = '';
-        res.on('data', (chunk) => {
-          raw += chunk.toString();
-        });
-        res.on('end', () => {
-          let parsed = {};
-          try {
-            parsed = raw ? JSON.parse(raw) : {};
-          } catch {
-            parsed = { raw };
-          }
-          if (res.statusCode >= 200 && res.statusCode < 300) {
-            resolve(parsed);
-          } else {
-            reject(new Error(parsed.error || `HTTP ${res.statusCode}`));
-          }
-        });
-      }
-    );
-    req.on('error', reject);
-    req.on('timeout', () => {
-      req.destroy(new Error('Request timed out'));
+    const req = client.request(targetUrl, { method, headers, timeout: 25000 }, (res) => {
+      let raw = '';
+      res.on('data', (chunk) => {
+        raw += chunk.toString();
+      });
+      res.on('end', () => {
+        let parsed = {};
+        try {
+          parsed = raw ? JSON.parse(raw) : {};
+        } catch {
+          parsed = { raw };
+        }
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          resolve(parsed);
+        } else {
+          reject(new Error(parsed.error || `HTTP ${res.statusCode}`));
+        }
+      });
     });
-    if (payload !== null) {
-      req.write(payload);
-    }
+    req.on('error', reject);
+    req.on('timeout', () => req.destroy(new Error('Request timed out')));
+    if (payload !== null) req.write(payload);
     req.end();
   });
 }
@@ -154,7 +150,7 @@ class SprintSimLabViewProvider {
       localResourceRoots: [this._extensionUri],
     };
 
-    webviewView.webview.html = this._getHtml(webviewView.webview);
+    webviewView.webview.html = this._getHtml();
 
     webviewView.webview.onDidReceiveMessage(async (msg) => {
       const cfg = getSprintSimConfig();
@@ -169,21 +165,12 @@ class SprintSimLabViewProvider {
       try {
         if (msg.type === 'init') {
           const [content, progress] = await Promise.all([
-            apiRequest('GET', `/api/rooms/${encodeURIComponent(cfg.roomId)}/lab-content/${cfg.dayNumber}`).catch(
-              () => null
-            ),
-            apiRequest('GET', `/api/rooms/${encodeURIComponent(cfg.roomId)}/lab-progress/my`).catch(
-              () => null
-            ),
+            apiRequest('GET', `/api/rooms/${encodeURIComponent(cfg.roomId)}/lab-content/${cfg.dayNumber}`).catch(() => null),
+            apiRequest('GET', `/api/rooms/${encodeURIComponent(cfg.roomId)}/lab-progress/my`).catch(() => null),
           ]);
-
           webviewView.webview.postMessage({
             type: 'initData',
-            config: {
-              roomId: cfg.roomId,
-              dayNumber: cfg.dayNumber,
-              dashboardUrl: cfg.publicUrl ? `${cfg.publicUrl}/rooms/${cfg.roomId}` : '',
-            },
+            config: { roomId: cfg.roomId, dayNumber: cfg.dayNumber },
             exercises: SUB_EXERCISES,
             content,
             progress,
@@ -195,42 +182,34 @@ class SprintSimLabViewProvider {
             `/api/rooms/${encodeURIComponent(cfg.roomId)}/lab-gate/${cfg.dayNumber}`,
             {}
           );
-          webviewView.webview.postMessage({
-            type: 'gateResult',
-            result,
-          });
+          webviewView.webview.postMessage({ type: 'gateResult', result });
         } else if (msg.type === 'askAi') {
           let codeSnippet = '';
           const folders = vscode.workspace.workspaceFolders;
           if (folders && folders.length > 0) {
-            const formatterPath = path.join(folders[0].uri.fsPath, 'app', 'formatter.py');
-            if (fs.existsSync(formatterPath)) {
-              codeSnippet = fs.readFileSync(formatterPath, 'utf-8').slice(0, 3500);
+            const mainPath = path.join(folders[0].uri.fsPath, 'app', 'main.py');
+            if (fs.existsSync(mainPath)) {
+              codeSnippet = fs.readFileSync(mainPath, 'utf-8').slice(0, 3500);
             }
           }
+          const contextPrefix = msg.activeExerciseTitle
+            ? `[Sub-Lab: ${msg.activeExerciseTitle}]${msg.latestFailure ? ` [Latest Failed Check: ${msg.latestFailure}]` : ''}\n`
+            : '';
           const reply = await apiRequest('POST', `/api/rooms/${encodeURIComponent(cfg.roomId)}/ai/chat`, {
-            message: String(msg.prompt || ''),
-            filePath: 'app/formatter.py',
+            message: `${contextPrefix}${String(msg.prompt || '')}`,
+            filePath: 'app/main.py',
             codeSnippet,
           });
-          webviewView.webview.postMessage({
-            type: 'aiReply',
-            reply,
-          });
+          webviewView.webview.postMessage({ type: 'aiReply', reply });
         } else if (msg.type === 'openFile') {
           const folders = vscode.workspace.workspaceFolders;
           if (folders && folders.length > 0) {
-            const target = path.join(folders[0].uri.fsPath, String(msg.filePath || 'starter.py'));
+            const target = path.join(folders[0].uri.fsPath, String(msg.filePath || 'app/main.py'));
             if (fs.existsSync(target)) {
               const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(target));
               await vscode.window.showTextDocument(doc, { preview: false });
             }
           }
-        } else if (msg.type === 'returnToDashboard') {
-          const url = cfg.publicUrl
-            ? `${cfg.publicUrl}/rooms/${cfg.roomId}`
-            : `${cfg.apiUrl}/rooms/${cfg.roomId}`;
-          await vscode.env.openExternal(vscode.Uri.parse(url));
         }
       } catch (err) {
         webviewView.webview.postMessage({
@@ -241,7 +220,7 @@ class SprintSimLabViewProvider {
     });
   }
 
-  _getHtml(webview) {
+  _getHtml() {
     const nonce = String(Date.now());
     return `<!DOCTYPE html>
 <html lang="en">
@@ -256,10 +235,10 @@ class SprintSimLabViewProvider {
       margin: 0;
       padding: 12px;
       font-family: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, sans-serif);
-      font-size: var(--vscode-font-size, 13px);
-      color: var(--vscode-foreground);
-      background: var(--vscode-sideBar-background);
-      line-height: 1.45;
+      font-size: 12px;
+      color: #e4e4e7;
+      background: #18181b;
+      line-height: 1.5;
     }
     .header {
       display: flex;
@@ -267,186 +246,184 @@ class SprintSimLabViewProvider {
       justify-content: space-between;
       gap: 8px;
       padding-bottom: 10px;
-      border-bottom: 1px solid var(--vscode-panel-border, #334155);
+      border-bottom: 1px solid #27272a;
       margin-bottom: 10px;
     }
     .badge {
-      font-family: var(--vscode-editor-font-family, monospace);
+      font-family: 'JetBrains Mono', 'Fira Code', monospace;
       font-size: 11px;
       font-weight: 600;
       padding: 2px 6px;
       border-radius: 4px;
-      background: var(--vscode-badge-background);
-      color: var(--vscode-badge-foreground);
+      background: #0f172a;
+      border: 1px solid #334155;
+      color: #93c5fd;
     }
     .score-pill {
+      font-family: 'JetBrains Mono', monospace;
       font-size: 11px;
       font-weight: 600;
-      font-variant-numeric: tabular-nums;
       padding: 2px 7px;
       border-radius: 4px;
-      background: rgba(16, 185, 129, 0.16);
-      color: #6ee7b7;
+      background: #052e16;
+      border: 1px solid #16a34a;
+      color: #86efac;
     }
     .stepper {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
       gap: 6px;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
     .step-btn {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 4px;
+      gap: 6px;
       padding: 6px 8px;
-      border-radius: 5px;
-      border: 1px solid var(--vscode-panel-border, #334155);
-      background: var(--vscode-editor-background);
-      color: var(--vscode-foreground);
+      border-radius: 4px;
+      border: 1px solid #27272a;
+      background: #1e1e1e;
+      color: #e4e4e7;
       font-size: 11px;
       font-weight: 600;
       cursor: pointer;
       text-align: left;
     }
-    .step-btn.active {
-      border-color: var(--vscode-focusBorder, #3b82f6);
-      background: var(--vscode-list-activeSelectionBackground, #1d4ed8);
-      color: var(--vscode-list-activeSelectionForeground, #ffffff);
+    .step-btn.active { border-color: #3b82f6; background: #1e3a8a; color: #ffffff; }
+    .step-btn.passed { border-color: #16a34a; }
+    .step-btn.locked { opacity: 0.45; border-color: #64748b; cursor: not-allowed; }
+    .state-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 9px;
+      padding: 1px 4px;
+      border-radius: 3px;
+      text-transform: uppercase;
     }
-    .step-btn.locked {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-    .step-btn.passed {
-      border-color: #10b981;
-    }
+    .state-pass { background: #16a34a; color: #ffffff; }
+    .state-active { background: #2563eb; color: #ffffff; }
+    .state-locked { background: #64748b; color: #ffffff; }
     .tabs {
       display: flex;
       gap: 6px;
       margin-bottom: 10px;
-      border-bottom: 1px solid var(--vscode-panel-border, #334155);
+      border-bottom: 1px solid #27272a;
       padding-bottom: 8px;
     }
     .tab-btn {
       flex: 1;
       padding: 6px 8px;
       border-radius: 4px;
-      border: 1px solid var(--vscode-panel-border, #334155);
-      background: transparent;
-      color: var(--vscode-foreground);
+      border: 1px solid #27272a;
+      background: #1e1e1e;
+      color: #a1a1aa;
       font-size: 11px;
       font-weight: 600;
       cursor: pointer;
     }
-    .tab-btn.active {
-      background: var(--vscode-button-secondaryBackground, #334155);
-      color: var(--vscode-button-secondaryForeground, #ffffff);
-    }
+    .tab-btn.active { background: #0f172a; color: #ffffff; border-color: #3b82f6; }
     .card {
-      background: var(--vscode-editor-background);
-      border: 1px solid var(--vscode-panel-border, #334155);
-      border-radius: 6px;
+      background: #1e1e1e;
+      border: 1px solid #27272a;
+      border-radius: 4px;
       padding: 10px;
       margin-bottom: 10px;
     }
     .card-title {
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--vscode-descriptionForeground);
-      margin-bottom: 6px;
+      letter-spacing: 0.05em;
+      color: #94a3b8;
+      margin-bottom: 4px;
     }
-    h3 {
-      margin: 0 0 8px;
-      font-size: 14px;
-      font-weight: 700;
-    }
-    ul.criteria {
-      margin: 0;
-      padding-left: 16px;
-      font-size: 12px;
-    }
-    ul.criteria li { margin-bottom: 4px; }
+    h3 { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: #f8fafc; }
+    ul.criteria { margin: 0; padding-left: 16px; }
+    ul.criteria li { margin-bottom: 4px; color: #d4d4d8; }
     .cmd-box {
-      font-family: var(--vscode-editor-font-family, monospace);
+      font-family: 'JetBrains Mono', 'Fira Code', monospace;
       font-size: 11px;
-      background: var(--vscode-terminal-background, #090d16);
-      padding: 6px 8px;
+      background: #090d16;
+      padding: 8px;
       border-radius: 4px;
-      border: 1px solid var(--vscode-panel-border, #334155);
-      color: #6ee7b7;
+      border: 1px solid #27272a;
+      color: #86efac;
+      white-space: pre-wrap;
     }
     .primary-btn {
       width: 100%;
       padding: 8px 12px;
-      border: none;
-      border-radius: 5px;
-      background: var(--vscode-button-background, #2563eb);
-      color: var(--vscode-button-foreground, #ffffff);
+      border: 1px solid #16a34a;
+      border-radius: 4px;
+      background: #16a34a;
+      color: #ffffff;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
       margin-bottom: 8px;
     }
-    .primary-btn:hover { background: var(--vscode-button-hoverBackground, #1d4ed8); }
     .primary-btn:disabled { opacity: 0.55; cursor: wait; }
     .secondary-btn {
       width: 100%;
       padding: 7px 10px;
-      border-radius: 5px;
-      border: 1px solid var(--vscode-panel-border, #334155);
-      background: var(--vscode-button-secondaryBackground, #1e293b);
-      color: var(--vscode-button-secondaryForeground, #e2e8f0);
+      border-radius: 4px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #e2e8f0;
       font-size: 11px;
       font-weight: 600;
       cursor: pointer;
       margin-bottom: 8px;
     }
     .check-row {
-      display: flex;
-      align-items: flex-start;
-      gap: 8px;
-      padding: 6px 8px;
+      padding: 7px 8px;
       border-radius: 4px;
-      border: 1px solid var(--vscode-panel-border, #334155);
+      border: 1px solid #27272a;
+      background: #1e1e1e;
       margin-bottom: 6px;
       font-size: 11px;
     }
+    .check-head { display: flex; align-items: flex-start; gap: 6px; }
     .tag-pass {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
       font-weight: 700;
-      color: #34d399;
+      padding: 1px 5px;
+      border-radius: 3px;
+      background: #16a34a;
+      color: #ffffff;
       flex-shrink: 0;
     }
     .tag-fail {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
       font-weight: 700;
-      color: #f87171;
+      padding: 1px 5px;
+      border-radius: 3px;
+      background: #dc2626;
+      color: #ffffff;
       flex-shrink: 0;
     }
-    .ai-messages {
-      max-height: 240px;
-      overflow-y: auto;
-      margin-bottom: 8px;
-    }
+    .hint { margin-top: 4px; color: #fca5a5; font-size: 11px; padding-left: 4px; }
+    .ai-messages { max-height: 240px; overflow-y: auto; margin-bottom: 8px; }
     .ai-msg {
       padding: 8px;
-      border-radius: 5px;
-      border: 1px solid var(--vscode-panel-border, #334155);
+      border-radius: 4px;
+      border: 1px solid #27272a;
       margin-bottom: 6px;
       font-size: 12px;
       white-space: pre-wrap;
     }
-    .ai-msg.user { background: rgba(59, 130, 246, 0.12); }
-    .ai-msg.assistant { background: var(--vscode-editor-background); }
+    .ai-msg.user { background: #0f172a; }
+    .ai-msg.assistant { background: #1e1e1e; }
     textarea {
       width: 100%;
       min-height: 60px;
       padding: 8px;
       border-radius: 4px;
-      border: 1px solid var(--vscode-input-border, #334155);
-      background: var(--vscode-input-background);
-      color: var(--vscode-input-foreground);
+      border: 1px solid #334155;
+      background: #090d16;
+      color: #f8fafc;
       font-family: inherit;
       font-size: 12px;
       margin-bottom: 6px;
@@ -455,16 +432,11 @@ class SprintSimLabViewProvider {
     .error-banner {
       padding: 8px;
       border-radius: 4px;
-      background: rgba(239, 68, 68, 0.15);
-      border: 1px solid rgba(239, 68, 68, 0.4);
-      color: #fca5a5;
+      background: #450a0a;
+      border: 1px solid #dc2626;
+      color: #fecaca;
       font-size: 11px;
       margin-bottom: 8px;
-    }
-    .footer-links {
-      display: flex;
-      gap: 6px;
-      margin-top: 10px;
     }
   </style>
 </head>
@@ -475,51 +447,43 @@ class SprintSimLabViewProvider {
   </div>
 
   <div id="errorBox" class="error-banner" style="display:none;"></div>
-
   <div class="stepper" id="stepper"></div>
 
   <div class="tabs">
-    <button class="tab-btn active" id="tabGuideBtn" type="button">Exercise &amp; Tests</button>
-    <button class="tab-btn" id="tabAiBtn" type="button">Socratic AI</button>
+    <button class="tab-btn active" id="tabGuideBtn" type="button">Exercise &amp; Gate</button>
+    <button class="tab-btn" id="tabAiBtn" type="button">Socratic AI Mentor</button>
   </div>
 
   <div id="guidePane">
     <div class="card">
       <h3 id="exTitle">Loading exercise...</h3>
       <div class="card-title">Objective</div>
-      <p id="exObjective" style="margin:0 0 8px;font-size:12px;"></p>
+      <p id="exObjective" style="margin:0 0 8px;"></p>
       <div class="card-title">Engineering Rationale</div>
-      <p id="exRationale" style="margin:0 0 8px;font-size:12px;opacity:0.85;"></p>
+      <p id="exRationale" style="margin:0 0 8px;color:#a1a1aa;"></p>
       <div class="card-title">Acceptance Criteria</div>
       <ul class="criteria" id="exCriteria"></ul>
     </div>
 
     <div class="card">
-      <div class="card-title">Suggested Commands</div>
+      <div class="card-title">Terminal Commands</div>
       <div class="cmd-box" id="exCommands"></div>
     </div>
 
-    <button class="secondary-btn" id="openStarterBtn" type="button">Open app/formatter.py</button>
+    <button class="secondary-btn" id="openTargetBtn" type="button">Open Target File in Editor</button>
     <button class="primary-btn" id="runTestsBtn" type="button">Run &amp; Evaluate Test Cases</button>
-    <button class="secondary-btn" id="nextExBtn" type="button" style="display:none;">Next Exercise &rarr;</button>
-
+    <button class="secondary-btn" id="nextExBtn" type="button" style="display:none;">Next Exercise -&gt;</button>
     <div id="resultsBox"></div>
   </div>
 
   <div id="aiPane" style="display:none;">
     <div class="card">
-      <div class="card-title">Advisory Socratic Mentor</div>
-      <div style="font-size:11px;opacity:0.8;">
-        Explains concepts and errors in English without writing full copy-paste solutions.
-      </div>
+      <div class="card-title">Context-Aware Socratic Mentor</div>
+      <div id="aiContextLabel" style="font-size:11px;color:#94a3b8;">Active exercise context attached automatically.</div>
     </div>
     <div class="ai-messages" id="aiMessages"></div>
-    <textarea id="aiInput" placeholder="Ask a question about starter.py or failing checks..."></textarea>
-    <button class="primary-btn" id="askAiBtn" type="button">Ask Socratic AI</button>
-  </div>
-
-  <div class="footer-links">
-    <button class="secondary-btn" id="dashboardBtn" type="button">Return to Dashboard</button>
+    <textarea id="aiInput" placeholder="Ask about your active exercise or failing check..."></textarea>
+    <button class="primary-btn" id="askAiBtn" type="button" style="background:#2563eb;border-color:#2563eb;">Ask Socratic AI</button>
   </div>
 
   <script nonce="${nonce}">
@@ -539,18 +503,14 @@ class SprintSimLabViewProvider {
     const tabAiBtn = document.getElementById('tabAiBtn');
     const runTestsBtn = document.getElementById('runTestsBtn');
     const nextExBtn = document.getElementById('nextExBtn');
-    const openStarterBtn = document.getElementById('openStarterBtn');
-    const dashboardBtn = document.getElementById('dashboardBtn');
+    const openTargetBtn = document.getElementById('openTargetBtn');
     const askAiBtn = document.getElementById('askAiBtn');
     const aiInput = document.getElementById('aiInput');
     const aiMessages = document.getElementById('aiMessages');
     const resultsBox = document.getElementById('resultsBox');
 
     function showError(msg) {
-      if (!msg) {
-        errorBox.style.display = 'none';
-        return;
-      }
+      if (!msg) { errorBox.style.display = 'none'; return; }
       errorBox.textContent = msg;
       errorBox.style.display = 'block';
     }
@@ -564,7 +524,9 @@ class SprintSimLabViewProvider {
         const isPassed = passedIds.has(ex.id);
         btn.className = 'step-btn' + (idx === activeIdx ? ' active' : '') + (isLocked ? ' locked' : '') + (isPassed ? ' passed' : '');
         btn.disabled = isLocked;
-        btn.innerHTML = '<span>' + ex.shortLabel + '</span><span>' + (isPassed ? '✓' : isLocked ? '🔒' : '•') + '</span>';
+        const badgeClass = isPassed ? 'state-pass' : isLocked ? 'state-locked' : 'state-active';
+        const badgeText = isPassed ? 'PASS' : isLocked ? 'LOCKED' : 'ACTIVE';
+        btn.innerHTML = '<span>' + ex.shortLabel + '</span><span class="state-tag ' + badgeClass + '">' + badgeText + '</span>';
         btn.addEventListener('click', () => {
           if (!isLocked) {
             activeIdx = idx;
@@ -590,22 +552,34 @@ class SprintSimLabViewProvider {
         ul.appendChild(li);
       });
       document.getElementById('exCommands').textContent = ex.commands.map((c) => '$ ' + c).join('\\n');
+      openTargetBtn.textContent = 'Open ' + (ex.targetFile || 'app/main.py');
       nextExBtn.style.display = (activeIdx < exercises.length - 1 && unlockedIdx > activeIdx) ? 'block' : 'none';
+      const failed = lastChecks.find((c) => !c.passed);
+      document.getElementById('aiContextLabel').textContent =
+        'Context: ' + ex.title + (failed ? ' | Failed: ' + failed.detail : '');
     }
 
     function renderChecks() {
       resultsBox.innerHTML = '';
-      if (!lastChecks.length) return;
       lastChecks.forEach((chk) => {
         const row = document.createElement('div');
         row.className = 'check-row';
+        const head = document.createElement('div');
+        head.className = 'check-head';
         const tag = document.createElement('span');
         tag.className = chk.passed ? 'tag-pass' : 'tag-fail';
-        tag.textContent = chk.passed ? '[PASS]' : '[FAIL]';
+        tag.textContent = chk.passed ? 'PASS' : 'FAIL';
         const detail = document.createElement('span');
         detail.textContent = chk.detail;
-        row.appendChild(tag);
-        row.appendChild(detail);
+        head.appendChild(tag);
+        head.appendChild(detail);
+        row.appendChild(head);
+        if (!chk.passed && chk.hint) {
+          const hint = document.createElement('div');
+          hint.className = 'hint';
+          hint.textContent = 'Hint: ' + chk.hint;
+          row.appendChild(hint);
+        }
         resultsBox.appendChild(row);
       });
     }
@@ -635,8 +609,9 @@ class SprintSimLabViewProvider {
       aiPane.style.display = 'block';
     });
 
-    openStarterBtn.addEventListener('click', () => {
-      vscode.postMessage({ type: 'openFile', filePath: 'app/formatter.py' });
+    openTargetBtn.addEventListener('click', () => {
+      const ex = exercises[activeIdx];
+      vscode.postMessage({ type: 'openFile', filePath: ex?.targetFile || 'app/main.py' });
     });
 
     runTestsBtn.addEventListener('click', () => {
@@ -662,11 +637,14 @@ class SprintSimLabViewProvider {
       aiInput.value = '';
       askAiBtn.disabled = true;
       renderAi();
-      vscode.postMessage({ type: 'askAi', prompt: text });
-    });
-
-    dashboardBtn.addEventListener('click', () => {
-      vscode.postMessage({ type: 'returnToDashboard' });
+      const ex = exercises[activeIdx];
+      const failed = lastChecks.find((c) => !c.passed);
+      vscode.postMessage({
+        type: 'askAi',
+        prompt: text,
+        activeExerciseTitle: ex?.title || '',
+        latestFailure: failed?.detail || '',
+      });
     });
 
     window.addEventListener('message', (event) => {
@@ -676,11 +654,22 @@ class SprintSimLabViewProvider {
         const dayStr = String(msg.config?.dayNumber || 1).padStart(2, '0');
         document.getElementById('moduleBadge').textContent = 'DAY_' + dayStr + '_PROJECT_INIT';
         const progList = msg.progress?.labProgress || [];
-        const cleared = progList.some((p) => p.status === 'CLEARED');
-        if (cleared) {
-          unlockedIdx = exercises.length - 1;
-          exercises.forEach((e) => passedIds.add(e.id));
-          document.getElementById('scorePill').textContent = 'Score: 20/20';
+        const stepKeys = ['DAY_01_STEP_1_1', 'DAY_01_STEP_1_2', 'DAY_01_STEP_1_3', 'DAY_01_STEP_1_4'];
+        stepKeys.forEach((sk, idx) => {
+          const hit = progList.find((p) => (p.moduleKey || p.module_key) === sk && p.status === 'CLEARED');
+          if (hit && exercises[idx]) {
+            passedIds.add(exercises[idx].id);
+            if (idx + 1 > unlockedIdx && idx + 1 < exercises.length) unlockedIdx = idx + 1;
+          }
+        });
+        const mainProg = progList.find((p) => (p.moduleKey || p.module_key) === 'DAY_01_PROJECT_INIT');
+        if (mainProg) {
+          const best = mainProg.bestScore ?? mainProg.best_score ?? 0;
+          document.getElementById('scorePill').textContent = 'Score: ' + best + '/20';
+          if (mainProg.status === 'CLEARED') {
+            unlockedIdx = exercises.length - 1;
+            exercises.forEach((e) => passedIds.add(e.id));
+          }
         }
         renderStepper();
         renderExercise();
@@ -691,20 +680,12 @@ class SprintSimLabViewProvider {
         document.getElementById('scorePill').textContent = 'Score: ' + (r.score || 0) + '/' + (r.maxScore || 20);
         lastChecks = r.checks || [];
         if (Array.isArray(r.exercises)) {
+          passedIds = new Set();
+          unlockedIdx = 0;
           r.exercises.forEach((ex, i) => {
-            if (ex.completed) {
-              passedIds.add(ex.id);
-              if (i + 1 > unlockedIdx && i + 1 < exercises.length) {
-                unlockedIdx = i + 1;
-              }
-            }
+            if (ex.completed) passedIds.add(ex.id);
+            if (ex.unlocked && i > unlockedIdx) unlockedIdx = i;
           });
-        }
-        if (r.passed) {
-          exercises.forEach((e) => passedIds.add(e.id));
-          unlockedIdx = exercises.length - 1;
-        } else if (unlockedIdx < 1) {
-          unlockedIdx = 1;
         }
         renderStepper();
         renderExercise();
@@ -736,7 +717,6 @@ function activate(context) {
     })
   );
 
-  // Open the SprintSim Lab side panel automatically on workspace load
   setTimeout(() => {
     vscode.commands.executeCommand('workbench.view.extension.sprintsim-lab').then(
       () => vscode.commands.executeCommand('sprintsim.labView.focus'),
