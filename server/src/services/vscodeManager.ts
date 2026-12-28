@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -254,7 +254,17 @@ class VscodeSessionManager {
   private idleTimeoutMs = VSCODE_IDLE_TIMEOUT_MS;
 
   constructor() {
+    this.cleanupOrphanedProcesses();
     this.startCleanupLoop();
+  }
+
+  private cleanupOrphanedProcesses(): void {
+    if (process.platform === 'win32') return;
+    try {
+      spawnSync('pkill', ['-f', 'code-server'], { stdio: 'ignore' });
+    } catch {
+      // Ignore if pkill is unavailable or no matching processes exist
+    }
   }
 
   makeKey(userId: string, roomId: string, dayNumber: number): string {
@@ -383,10 +393,20 @@ class VscodeSessionManager {
     ];
 
     const internalPort = Number(process.env.PORT) || 3001;
+    const childEnv: NodeJS.ProcessEnv = { ...process.env };
+    delete childEnv.PORT;
+    delete childEnv.ADDRESS;
+    delete childEnv.BIND_ADDR;
+    for (const key of Object.keys(childEnv)) {
+      if (key.startsWith('CODE_SERVER_')) {
+        delete childEnv[key];
+      }
+    }
+
     const proc = spawn(codeServerBin, args, {
       cwd: workspaceDir,
       env: {
-        ...process.env,
+        ...childEnv,
         HOME: userDataDir,
         XDG_CONFIG_HOME: path.join(userDataDir, '.config'),
         XDG_DATA_HOME: dataHome,
