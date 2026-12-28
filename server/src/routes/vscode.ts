@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import type http from 'node:http';
+import path from 'node:path';
 import type { Duplex } from 'node:stream';
 import { getDb } from '../db.ts';
 import { getUserFromCookieHeader, requireAuth, type AuthUser, type AuthedRequest } from '../auth.ts';
@@ -7,11 +8,38 @@ import type { RoomRow } from '../stateMachine.ts';
 import {
   VscodeUnavailableError,
   buildUpstreamPath,
+  getWorkspacesRoot,
   isSafeIdentifier,
   proxyVscodeHttp,
   proxyVscodeWebSocket,
   vscodeManager,
 } from '../services/vscodeManager.ts';
+
+export function validateRequestedFolderQuery(
+  rawUrl: string,
+  roomId: string,
+  userId: string
+): { ok: true } | { ok: false; status: number; error: string } {
+  const queryIdx = rawUrl.indexOf('?');
+  if (queryIdx < 0) return { ok: true };
+
+  const params = new URLSearchParams(rawUrl.slice(queryIdx + 1));
+  const folderParam = params.get('folder') || params.get('workspace');
+  if (!folderParam) return { ok: true };
+
+  const allowedRoot = path.resolve(getWorkspacesRoot(), roomId, userId);
+  const requestedResolved = path.resolve(folderParam);
+
+  // Must be strictly inside /workspaces/<roomId>/<userId>/day_NN (never parent root or another student)
+  if (!requestedResolved.startsWith(allowedRoot + path.sep)) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Forbidden: folder path must belong to your own isolated student workspace.',
+    };
+  }
+  return { ok: true };
+}
 
 export function verifyVscodeRoomAccess(
   roomId: string,
@@ -60,6 +88,12 @@ router.use('/:roomId/:dayNumber', async (req: AuthedRequest, res) => {
   const access = verifyVscodeRoomAccess(roomId, dayNumber, user);
   if (!access.ok) {
     res.status(access.status).json({ error: access.error });
+    return;
+  }
+
+  const folderCheck = validateRequestedFolderQuery(req.originalUrl, roomId, user.id);
+  if (!folderCheck.ok) {
+    res.status(folderCheck.status).json({ error: folderCheck.error });
     return;
   }
 
@@ -131,6 +165,12 @@ export function attachVscodeWebSocketProxy(server: http.Server): void {
     const access = verifyVscodeRoomAccess(roomId, dayNumber, user);
     if (!access.ok) {
       rejectUpgrade(socket, access.status, access.error);
+      return;
+    }
+
+    const folderCheck = validateRequestedFolderQuery(rawUrl, roomId, user.id);
+    if (!folderCheck.ok) {
+      rejectUpgrade(socket, folderCheck.status, folderCheck.error);
       return;
     }
 

@@ -1528,6 +1528,31 @@ def test_format_ticket_id_invalid():
     assert.ok(String(statusDay2.data.iframeUrl).includes('?folder='));
     assert.ok(decodeURIComponent(String(statusDay2.data.iframeUrl)).includes('day_02'));
 
+    // Verify strict ?folder= isolation: blocks other student's folder and parent /workspaces root with 403
+    const otherStudentFolder = path.join(process.cwd(), 'workspaces', 'room_acme_billing', 'usr_student_maya', 'day_01');
+    const crossStudentRes = await aarav.request(
+      'GET',
+      `/api/vscode/room_acme_billing/1/?folder=${encodeURIComponent(otherStudentFolder)}`
+    );
+    assert.equal(crossStudentRes.status, 403);
+
+    const parentRootFolder = path.join(process.cwd(), 'workspaces');
+    const parentRootRes = await aarav.request(
+      'GET',
+      `/api/vscode/room_acme_billing/1/?folder=${encodeURIComponent(parentRootFolder)}`
+    );
+    assert.equal(parentRootRes.status, 403);
+
+    // Verify per-student terminal.integrated.cwd & GIT_CONFIG_GLOBAL seeded in .vscode/settings.json
+    const settingsRes = await aarav.request(
+      'GET',
+      '/api/rooms/room_acme_billing/lab-workspace/read?dayNumber=1&filePath=.vscode%2Fsettings.json'
+    );
+    assert.equal(settingsRes.status, 200);
+    const parsedSettings = JSON.parse(settingsRes.data.content);
+    assert.ok(String(parsedSettings['terminal.integrated.cwd']).includes('usr_student_aarav'));
+    assert.ok(String(parsedSettings['terminal.integrated.env.linux']?.HOME).includes('usr_student_aarav'));
+
     // Verify Day 2 (2.1 -> 2.3 feat/hello + greet) & Day 3 (3.1 -> 3.3 notes.txt + count_lines)
     const day2Content = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-content/2');
     assert.equal(day2Content.status, 200);

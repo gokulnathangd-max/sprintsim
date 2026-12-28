@@ -269,6 +269,15 @@ export function ensureStudentWorkspace(roomId: string, userId: string, dayNumber
     'chat.commandCenter.enabled': false,
     'github.copilot.enable': false,
     'extensions.autoUpdate': false,
+    'terminal.integrated.cwd': workspaceDir,
+    'terminal.integrated.env.linux': {
+      HOME: workspaceDir,
+      GIT_CONFIG_GLOBAL: path.join(workspaceDir, '.gitconfig'),
+    },
+    'terminal.integrated.env.windows': {
+      HOME: workspaceDir,
+      GIT_CONFIG_GLOBAL: path.join(workspaceDir, '.gitconfig'),
+    },
     'files.watcherExclude': {
       '**/.git/objects/**': true,
       '**/venv/**': true,
@@ -639,6 +648,7 @@ class VscodeSessionManager {
       env: {
         ...childEnv,
         HOME: userDataDir,
+        GIT_CONFIG_GLOBAL: path.join(studentRootDir, '.gitconfig'),
         XDG_CONFIG_HOME: path.join(userDataDir, '.config'),
         XDG_DATA_HOME: dataHome,
         XDG_CACHE_HOME: cacheHome,
