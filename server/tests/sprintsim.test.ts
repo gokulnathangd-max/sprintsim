@@ -1420,16 +1420,22 @@ def test_format_ticket_id_invalid():
     assert.ok(Array.isArray(gateRes.data.exercises) && gateRes.data.exercises.length === 3);
     assert.ok(gateRes.data.exercises.every((e: { completed: boolean; unlocked: boolean }) => e.completed && e.unlocked));
 
-    // Verify file creation + deletion endpoints
+    // Verify file creation + rename + deletion endpoints
     await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/create', {
       dayNumber: 1,
       filePath: 'temp_note.txt',
       type: 'file',
       content: 'scratch',
     });
+    const renameRes = await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/rename', {
+      dayNumber: 1,
+      oldPath: 'temp_note.txt',
+      newPath: 'renamed_note.txt',
+    });
+    assert.equal(renameRes.status, 200);
     const delRes = await aarav.request(
       'DELETE',
-      '/api/rooms/room_acme_billing/lab-workspace/file?dayNumber=1&filePath=temp_note.txt'
+      '/api/rooms/room_acme_billing/lab-workspace/file?dayNumber=1&filePath=renamed_note.txt'
     );
     assert.equal(delRes.status, 200);
 
@@ -1511,9 +1517,12 @@ def test_format_ticket_id_invalid():
     const prewarmRes = await aarav.request('POST', '/api/rooms/room_acme_billing/vscode-prewarm', { dayNumber: 1 });
     assert.equal(prewarmRes.status, 200);
     assert.equal(prewarmRes.data.ok, true);
+    assert.equal(prewarmRes.data.disabled, true);
 
     const statusDay2 = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-vscode/2/status');
     assert.equal(statusDay2.status, 200);
+    assert.equal(statusDay2.data.available, false);
+    assert.equal(statusDay2.data.error, undefined);
     assert.ok(String(statusDay2.data.iframeUrl).includes('?folder='));
     assert.ok(decodeURIComponent(String(statusDay2.data.iframeUrl)).includes('day_02'));
 

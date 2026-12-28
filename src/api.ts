@@ -229,6 +229,14 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
+    labWorkspaceRename: (
+      roomId: string,
+      payload: { dayNumber: number; oldPath: string; newPath: string }
+    ) =>
+      request<{ ok: boolean; oldPath: string; newPath: string }>(`/api/rooms/${roomId}/lab-workspace/rename`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
     labWorkspaceDelete: (roomId: string, params: { dayNumber: number; filePath: string }) =>
       request<{ ok: boolean; filePath: string }>(
         `/api/rooms/${roomId}/lab-workspace/file?dayNumber=${params.dayNumber}&filePath=${encodeURIComponent(params.filePath)}`,

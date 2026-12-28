@@ -12,6 +12,7 @@ import {
   Folder,
   FolderPlus,
   Loader2,
+  Pencil,
   Play,
   RefreshCw,
   Save,
@@ -41,7 +42,7 @@ interface TerminalLine {
 }
 
 function buildDefaultExercises(dayNumber: number): LabExerciseStatus[] {
-  return [1, 2, 3, 4].map((step) => ({
+  return [1, 2, 3].map((step) => ({
     id: `${dayNumber}.${step}`,
     key: `step_${dayNumber}_${step}`,
     title: `${dayNumber}.${step} — Engineering Milestone`,
@@ -92,6 +93,8 @@ export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps
 
   const [createMode, setCreateMode] = useState<'file' | 'directory' | null>(null);
   const [createPath, setCreatePath] = useState('');
+  const [renamingPath, setRenamingPath] = useState<string | null>(null);
+  const [renameTarget, setRenameTarget] = useState('');
 
   const [termLines, setTermLines] = useState<TerminalLine[]>([
     { kind: 'out', text: 'SprintSim Terminal ready. Working directory: isolated day_01 workspace.' },
@@ -374,6 +377,32 @@ export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps
     }
   }
 
+  async function handleRenameEntry(e: React.FormEvent) {
+    e.preventDefault();
+    const oldPath = renamingPath;
+    const newPath = renameTarget.trim();
+    if (!oldPath || !newPath || oldPath === newPath) {
+      setRenamingPath(null);
+      return;
+    }
+    try {
+      await api.rooms.labWorkspaceRename(roomId, { dayNumber, oldPath, newPath });
+      await refreshWorkspaceFiles();
+      setFileContents((prev) => {
+        if (prev[oldPath] === undefined) return prev;
+        const next = { ...prev, [newPath]: prev[oldPath] };
+        delete next[oldPath];
+        return next;
+      });
+      setOpenTabs((prev) => prev.map((p) => (p === oldPath ? newPath : p)));
+      if (activeFile === oldPath) setActiveFile(newPath);
+      setRenamingPath(null);
+      setRenameTarget('');
+    } catch (err) {
+      setGateError(err instanceof Error ? err.message : 'Failed to rename entry.');
+    }
+  }
+
   async function handleDeleteEntry(filePath: string) {
     try {
       await api.rooms.labWorkspaceDelete(roomId, { dayNumber, filePath });
@@ -526,7 +555,7 @@ export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps
 
       <div className="flex items-center gap-2.5 shrink-0">
         <span className="text-[11px] font-mono text-[#94a3b8] tabular-nums hidden sm:inline">
-          {completedCount}/4 Sub-Labs
+          {completedCount}/{exercises.length} Sub-Labs
         </span>
         <span
           className={`px-2.5 py-1 rounded text-[11px] font-mono font-semibold border tabular-nums ${
@@ -723,6 +752,29 @@ export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps
                 </form>
               )}
 
+              {renamingPath && (
+                <form onSubmit={handleRenameEntry} className="p-2 border-b border-[#27272a] flex items-center gap-1">
+                  <input
+                    type="text"
+                    autoFocus
+                    value={renameTarget}
+                    onChange={(e) => setRenameTarget(e.target.value)}
+                    placeholder="New path..."
+                    className="flex-1 min-w-0 px-2 py-1 rounded bg-[#0f172a] border border-[#334155] text-[11px] font-mono text-white"
+                  />
+                  <button type="submit" className="px-2 py-1 rounded bg-[#2563eb] text-white text-[10px] font-semibold">
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRenamingPath(null)}
+                    className="px-1.5 py-1 rounded bg-[#27272a] text-[#cbd5e1] text-[10px]"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </form>
+              )}
+
               <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
                 {files.map((f) => (
                   <div
@@ -746,14 +798,27 @@ export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps
                       <span className="truncate">{f.path}</span>
                     </button>
                     {f.path !== 'README.md' && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteEntry(f.path)}
-                        title={`Delete ${f.path}`}
-                        className="opacity-0 group-hover:opacity-100 p-0.5 text-[#94a3b8] hover:text-[#ef4444]"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
+                      <div className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRenamingPath(f.path);
+                            setRenameTarget(f.path);
+                          }}
+                          title={`Rename ${f.path}`}
+                          className="p-0.5 text-[#94a3b8] hover:text-white"
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteEntry(f.path)}
+                          title={`Delete ${f.path}`}
+                          className="p-0.5 text-[#94a3b8] hover:text-[#ef4444]"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
                     )}
                   </div>
                 ))}

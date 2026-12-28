@@ -11,6 +11,7 @@ import {
   ensureStudentWorkspace,
   getLabEnvDir,
   getStudentWorkspaceDir,
+  isCodeServerEnabled,
   isSafeIdentifier,
   saveWorkspaceSnapshot,
   vscodeManager,
@@ -1841,6 +1842,11 @@ router.post('/:roomId/vscode-prewarm', (req: AuthedRequest, res) => {
   }
 
   const workspacePath = ensureStudentWorkspace(roomId, user.id, dayNumber);
+  if (!isCodeServerEnabled()) {
+    res.json({ ok: true, running: false, warming: false, disabled: true, workspacePath });
+    return;
+  }
+
   const existing = vscodeManager.getSession(user.id);
   if (existing && !existing.process.killed && existing.process.exitCode === null) {
     vscodeManager.touchSession(user.id);
@@ -1873,6 +1879,17 @@ router.get('/:roomId/lab-vscode/:dayNumber/status', async (req: AuthedRequest, r
 
   const workspacePath = ensureStudentWorkspace(roomId, user.id, dayNumber);
   const iframeUrl = `/api/vscode/${encodeURIComponent(roomId)}/${dayNumber}/?folder=${encodeURIComponent(workspacePath)}`;
+  if (!isCodeServerEnabled()) {
+    res.json({
+      available: false,
+      running: false,
+      workspacePath,
+      iframeUrl,
+      idleTimeoutMinutes: Math.round(vscodeManager.getIdleTimeoutMs() / 60000),
+    });
+    return;
+  }
+
   const existing = vscodeManager.getSession(user.id);
   if (existing && !existing.process.killed && existing.process.exitCode === null) {
     vscodeManager.touchSession(user.id);
@@ -2132,8 +2149,8 @@ router.get('/:roomId/lab-workspace/read', (req: AuthedRequest, res) => {
     return;
   }
 
-  const workspacePath = getLabWorkspacePath(roomId, user.id, dayNumber);
-  copyLabEnvToWorkspace(roomId, user.id, dayNumber);
+  const workspacePath = ensureStudentWorkspace(roomId, user.id, dayNumber);
+  fs.mkdirSync(workspacePath, { recursive: true });
   const targetPath = path.resolve(path.join(workspacePath, filePath));
   const resolvedWorkspace = path.resolve(workspacePath);
   if (!targetPath.startsWith(resolvedWorkspace + path.sep)) {
@@ -2192,8 +2209,65 @@ router.post('/:roomId/lab-workspace/create', (req: AuthedRequest, res) => {
       fs.writeFileSync(targetPath, content, 'utf-8');
     }
   }
+  saveWorkspaceSnapshot(user.id, roomId, dayNumber, workspacePath);
 
   res.json({ ok: true, filePath, type });
+});
+
+/**
+ * POST /:roomId/lab-workspace/rename
+ * Rename a file or directory inside the student's isolated lab workspace.
+ */
+router.post('/:roomId/lab-workspace/rename', (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const dayNumber = Number(req.body?.dayNumber);
+  const oldPath = String(req.body?.oldPath || '').trim();
+  const newPath = String(req.body?.newPath || '').trim();
+
+  const db = getDb();
+  const access = verifyRoomAccess(db, roomId, user.id, user.accountType);
+  if ('errorStatus' in access) {
+    res.status(access.errorStatus!).json({ error: access.error });
+    return;
+  }
+
+  if (!isSafeIdentifier(roomId) || !Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 15) {
+    res.status(400).json({ error: 'Invalid dayNumber (1-15).' });
+    return;
+  }
+  if (!oldPath || !newPath || !isSafeFileName(oldPath) || !isSafeFileName(newPath)) {
+    res.status(400).json({ error: 'Invalid or unsafe file path.' });
+    return;
+  }
+
+  const workspacePath = ensureStudentWorkspace(roomId, user.id, dayNumber);
+  fs.mkdirSync(workspacePath, { recursive: true });
+  const resolvedWorkspace = path.resolve(workspacePath);
+  const srcTarget = path.resolve(path.join(workspacePath, oldPath));
+  const destTarget = path.resolve(path.join(workspacePath, newPath));
+
+  if (
+    !srcTarget.startsWith(resolvedWorkspace + path.sep) ||
+    !destTarget.startsWith(resolvedWorkspace + path.sep)
+  ) {
+    res.status(403).json({ error: 'File path escapes workspace boundary.' });
+    return;
+  }
+  if (!fs.existsSync(srcTarget)) {
+    res.status(404).json({ error: 'Source file or directory not found.' });
+    return;
+  }
+  if (fs.existsSync(destTarget)) {
+    res.status(409).json({ error: 'Destination path already exists.' });
+    return;
+  }
+
+  fs.mkdirSync(path.dirname(destTarget), { recursive: true });
+  fs.renameSync(srcTarget, destTarget);
+  saveWorkspaceSnapshot(user.id, roomId, dayNumber, workspacePath);
+
+  res.json({ ok: true, oldPath, newPath });
 });
 
 /**
@@ -2222,7 +2296,8 @@ router.delete('/:roomId/lab-workspace/file', (req: AuthedRequest, res) => {
     return;
   }
 
-  const workspacePath = getLabWorkspacePath(roomId, user.id, dayNumber);
+  const workspacePath = ensureStudentWorkspace(roomId, user.id, dayNumber);
+  fs.mkdirSync(workspacePath, { recursive: true });
   const resolvedWorkspace = path.resolve(workspacePath);
   const targetPath = path.resolve(path.join(workspacePath, filePath));
   if (!targetPath.startsWith(resolvedWorkspace + path.sep)) {
@@ -2233,12 +2308,13 @@ router.delete('/:roomId/lab-workspace/file', (req: AuthedRequest, res) => {
   if (fs.existsSync(targetPath)) {
     fs.rmSync(targetPath, { recursive: true, force: true });
   }
+  saveWorkspaceSnapshot(user.id, roomId, dayNumber, workspacePath);
   res.json({ ok: true, filePath });
 });
 
 /**
  * POST /:roomId/lab-workspace/exec
- * Execute a shell command inside the student's isolated lab workspace (for Fallback IDE Terminal).
+ * Execute a shell command inside the student's isolated lab workspace.
  */
 router.post('/:roomId/lab-workspace/exec', (req: AuthedRequest, res) => {
   const user = req.user!;
@@ -2263,6 +2339,7 @@ router.post('/:roomId/lab-workspace/exec', (req: AuthedRequest, res) => {
   }
 
   const workspacePath = ensureStudentWorkspace(roomId, user.id, dayNumber);
+  fs.mkdirSync(workspacePath, { recursive: true });
   vscodeManager.touchSession(user.id, roomId, dayNumber);
 
   const result = spawnSync(command, {
@@ -2276,6 +2353,8 @@ router.post('/:roomId/lab-workspace/exec', (req: AuthedRequest, res) => {
       PYTHONPATH: workspacePath,
     },
   });
+
+  saveWorkspaceSnapshot(user.id, roomId, dayNumber, workspacePath);
 
   const stdout = result.stdout || '';
   const stderr = result.stderr || '';
@@ -2293,7 +2372,7 @@ router.post('/:roomId/lab-workspace/exec', (req: AuthedRequest, res) => {
 
 /**
  * POST /:roomId/lab-workspace/save
- * Student saves a file to their isolated lab workspace.
+ * Student saves a file atomically to their isolated lab workspace.
  */
 router.post('/:roomId/lab-workspace/save', (req: AuthedRequest, res) => {
   const user = req.user!;
@@ -2322,8 +2401,7 @@ router.post('/:roomId/lab-workspace/save', (req: AuthedRequest, res) => {
     return;
   }
 
-  const workspacePath = getLabWorkspacePath(roomId, user.id, dayNumber);
-  copyLabEnvToWorkspace(roomId, user.id, dayNumber);
+  const workspacePath = ensureStudentWorkspace(roomId, user.id, dayNumber);
   fs.mkdirSync(workspacePath, { recursive: true });
 
   const targetPath = path.join(workspacePath, filePath);
@@ -2335,7 +2413,9 @@ router.post('/:roomId/lab-workspace/save', (req: AuthedRequest, res) => {
   }
 
   fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-  fs.writeFileSync(targetPath, content, 'utf-8');
+  const tempWritePath = `${targetPath}.${crypto.randomUUID().slice(0, 8)}.tmp`;
+  fs.writeFileSync(tempWritePath, content, 'utf-8');
+  fs.renameSync(tempWritePath, targetPath);
   saveWorkspaceSnapshot(user.id, roomId, dayNumber, workspacePath);
 
   res.json({ ok: true, filePath, dayNumber, message: 'File saved to workspace.' });
