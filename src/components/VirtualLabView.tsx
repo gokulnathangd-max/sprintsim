@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   BookOpen,
+  Bot,
   CheckCircle2,
   Code2,
   FileCode,
@@ -34,6 +35,7 @@ interface VirtualLabViewProps {
   roomId: string;
   activeWaveNumber: number;
   user: User;
+  onBack?: () => void;
   onOpenAiWithQuestion?: (question: string) => void;
 }
 
@@ -53,9 +55,10 @@ function buildDefaultExercises(dayNumber: number): LabExerciseStatus[] {
   }));
 }
 
-export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps) {
+export function VirtualLabView({ roomId, activeWaveNumber, onBack }: VirtualLabViewProps) {
   const navigate = useNavigate();
   const [dayNumber, setDayNumber] = useState<number>(activeWaveNumber || 1);
+  const [showLiveAiDrawer, setShowLiveAiDrawer] = useState(false);
   const [curriculum, setCurriculum] = useState<LabDayCurriculum | null>(null);
   const [availableDays, setAvailableDays] = useState<LabDaySummary[]>([
     { dayNumber: 1, moduleKey: 'DAY_01_PROJECT_INIT', title: '0-to-1 Python Project Creation' },
@@ -505,17 +508,26 @@ export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps
     );
   }
 
+  const handleBackToRoom = () => {
+    if (onBack) {
+      onBack();
+      return;
+    }
+    navigate(`/rooms/${encodeURIComponent(roomId)}`);
+  };
+
   // Top 48px slim bar shared across both Production VS Code mode and Local Fallback mode
   const topBar = (
-    <header className="h-12 shrink-0 bg-[#0f172a] border-b border-[#27272a] px-4 flex items-center justify-between gap-3">
+    <header className="relative z-30 h-12 shrink-0 bg-[#0f172a] border-b border-[#27272a] px-4 flex items-center justify-between gap-3">
       <div className="flex items-center gap-3 min-w-0">
-        <Link
-          to={`/rooms/${roomId}`}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#cbd5e1] hover:text-white shrink-0"
+        <button
+          type="button"
+          onClick={handleBackToRoom}
+          className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs font-medium text-[#cbd5e1] hover:text-white hover:bg-[#1e293b] shrink-0 cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Back to Room</span>
-        </Link>
+        </button>
         <span className="h-4 w-px bg-[#27272a] shrink-0" />
         <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#18181b] border border-[#27272a] shrink-0">
           <Code2 className="w-3.5 h-3.5 text-[#93c5fd]" />
@@ -547,19 +559,29 @@ export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps
           </select>
         </div>
         <div className="hidden md:flex items-center gap-1.5">
-          {exercises.map((ex) => {
+          {exercises.map((ex, idx) => {
             const badgeStyle = ex.completed
               ? 'bg-[#16A34A] text-white border-[#16A34A]'
               : ex.unlocked
               ? 'bg-[#1e3a8a] text-white border-[#3b82f6]'
-              : 'bg-[#18181b] text-[#64748B] border-[#27272a]';
+              : 'bg-[#18181b] text-[#64748B] border-[#27272a] opacity-60 cursor-not-allowed';
             return (
-              <span
+              <button
                 key={ex.id}
+                type="button"
+                disabled={!ex.unlocked}
+                onClick={() => {
+                  setActiveExerciseIdx(idx);
+                  if (vscodeStatus?.available) {
+                    setShowLiveDrawer(true);
+                  } else {
+                    setSidebarView('instructions');
+                  }
+                }}
                 className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold border ${badgeStyle}`}
               >
                 {ex.id} {ex.completed ? 'PASS' : ex.unlocked ? 'ACTIVE' : 'LOCKED'}
-              </span>
+              </button>
             );
           })}
         </div>
@@ -591,6 +613,24 @@ export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps
         )}
         <button
           type="button"
+          onClick={() => {
+            if (vscodeStatus?.available) {
+              setShowLiveAiDrawer((v) => !v);
+            } else {
+              setBottomTab('ai');
+            }
+          }}
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border text-xs font-medium ${
+            showLiveAiDrawer && vscodeStatus?.available
+              ? 'bg-[#1e3a8a] border-[#3b82f6] text-white'
+              : 'bg-[#18181b] hover:bg-[#27272a] border-[#334155] text-[#e4e4e7]'
+          }`}
+        >
+          <Bot className="w-3.5 h-3.5 text-[#93c5fd]" />
+          <span className="hidden sm:inline">AI Mentor</span>
+        </button>
+        <button
+          type="button"
           onClick={handleRunEvaluation}
           disabled={running}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#16A34A] hover:bg-[#15803d] text-white text-xs font-semibold disabled:opacity-55"
@@ -614,6 +654,33 @@ export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps
             allow="clipboard-read; clipboard-write"
             className="w-full h-full border-0 block bg-[#1e1e1e]"
           />
+          {showLiveAiDrawer && (
+            <div className="absolute top-3 right-3 w-[400px] max-w-[calc(100vw-24px)] max-h-[70vh] bg-[#18181b] border border-[#334155] rounded shadow-xl flex flex-col overflow-hidden z-20">
+              <div className="px-3 py-2 bg-[#0f172a] border-b border-[#27272a] flex items-center justify-between text-xs font-semibold">
+                <span className="inline-flex items-center gap-1.5">
+                  <Bot className="w-3.5 h-3.5 text-[#93c5fd]" />
+                  Socratic AI Mentor (Day {dayNumber})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowLiveAiDrawer(false)}
+                  className="text-[#94a3b8] hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-2.5 overflow-y-auto bg-[#0f172a]">
+                <AiAssistantPanel
+                  roomId={roomId}
+                  waveNumber={dayNumber}
+                  filePath={activeFile || 'app/main.py'}
+                  codeSnippet={fileContents['app/main.py'] || ''}
+                  defaultOpen={true}
+                  open={true}
+                />
+              </div>
+            </div>
+          )}
           {showLiveDrawer && (
             <div className="absolute bottom-3 right-3 w-[440px] max-w-[calc(100vw-24px)] max-h-72 bg-[#18181b] border border-[#334155] rounded shadow-xl flex flex-col overflow-hidden z-20">
               <div className="px-3 py-2 bg-[#0f172a] border-b border-[#27272a] flex items-center justify-between text-xs font-semibold">

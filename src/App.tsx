@@ -19,12 +19,65 @@ import { VirtualLabView } from './components/VirtualLabView';
 function LabRouteWrapper({ user }: { user: User }) {
   const { roomId: routeRoomId, dayNumber: routeDayNumber } = useParams<{ roomId?: string; dayNumber?: string }>();
   const [searchParams] = useSearchParams();
-
-  // Support /rooms/:roomId/lab/:dayNumber (route params) and /lab?roomId=...&day=... (query params)
-  const roomId = routeRoomId || searchParams.get('roomId') || '1';
+  const navigate = useNavigate();
+  const explicitRoomId = routeRoomId || searchParams.get('roomId') || '';
   const dayNum = Number(routeDayNumber || searchParams.get('day') || searchParams.get('dayNumber') || '1') || 1;
+  const [resolvedRoomId, setResolvedRoomId] = useState<string>(explicitRoomId);
+  const [resolving, setResolving] = useState<boolean>(!explicitRoomId);
 
-  return <VirtualLabView roomId={roomId} activeWaveNumber={dayNum} user={user} />;
+  useEffect(() => {
+    if (explicitRoomId) {
+      setResolvedRoomId(explicitRoomId);
+      setResolving(false);
+      return;
+    }
+    let active = true;
+    api.rooms
+      .list()
+      .then((res) => {
+        if (!active) return;
+        const firstId = res.rooms?.[0]?.id || '';
+        setResolvedRoomId(firstId);
+        if (firstId) {
+          navigate(`/rooms/${encodeURIComponent(firstId)}/lab/${dayNum}`, { replace: true });
+        }
+      })
+      .catch(() => {
+        if (active) setResolvedRoomId('');
+      })
+      .finally(() => {
+        if (active) setResolving(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [explicitRoomId, dayNum, navigate]);
+
+  if (resolving) {
+    return (
+      <div className="h-screen w-screen bg-[#1e1e1e] text-[#e4e4e7] flex items-center justify-center text-xs font-mono">
+        Loading Virtual Lab...
+      </div>
+    );
+  }
+
+  if (!resolvedRoomId) {
+    return (
+      <div className="h-screen w-screen bg-[#1e1e1e] text-[#e4e4e7] flex flex-col items-center justify-center gap-3 p-6 text-center">
+        <div className="text-sm font-semibold">No active SprintSim room found</div>
+        <p className="text-xs text-[#94a3b8]">Join or create a project room from the dashboard before opening the Virtual Lab.</p>
+        <button
+          type="button"
+          onClick={() => navigate('/')}
+          className="px-3 py-1.5 rounded bg-[#2563EB] hover:bg-[#1d4ed8] text-white text-xs font-medium"
+        >
+          Back to Dashboard
+        </button>
+      </div>
+    );
+  }
+
+  return <VirtualLabView roomId={resolvedRoomId} activeWaveNumber={dayNum} user={user} />;
 }
 
 function AppShell() {

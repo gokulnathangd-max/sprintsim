@@ -296,6 +296,7 @@ export function RoomView({ user }: { user: User }) {
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-inset border border-hairline text-xs text-ink-muted tabular-nums">
               <Users className="w-3.5 h-3.5" />
               {members.length}
+            </div>
             {isMentor && (
               <button
                 type="button"
@@ -622,6 +623,12 @@ export function RoomView({ user }: { user: User }) {
           roomId={room.id}
           activeWaveNumber={room.activeWaveNumber || 1}
           user={user}
+          onBack={() => {
+            setActiveTab('board');
+            if (isLabMode) {
+              navigate(`/rooms/${encodeURIComponent(room.id)}`, { replace: true });
+            }
+          }}
           onOpenAiWithQuestion={() => setShowRoomAi(true)}
         />
       ) : activeTab === 'oversight' && isMentor ? (
@@ -715,6 +722,5 @@ export function RoomView({ user }: { user: User }) {
         }}
       />
     </div>
-  </div>
   );
 }
