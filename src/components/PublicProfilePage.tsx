@@ -16,6 +16,7 @@ import {
 import { api } from '../api';
 import { ROLE_META, ROLES, formatDateTime, formatShortDate } from '../constants';
 import { ThemeToggle } from '../theme';
+import { AnimatedCounter, SpotlightCard } from './MotionPrimitives';
 import type { PublicEngineerProfile } from '../types';
 
 export function PublicProfilePage() {
@@ -86,7 +87,7 @@ export function PublicProfilePage() {
             <p className="text-xs text-ink-muted mt-1">{error}</p>
           </div>
         ) : (
-          <div className="bg-surface border border-strong rounded-[4px] overflow-hidden">
+          <SpotlightCard className="bg-surface border border-strong rounded-[4px] overflow-hidden">
             {/* Printed Transcript Header */}
             <div className="p-7 border-b border-hairline flex flex-col md:flex-row md:items-center md:justify-between gap-5">
               <div>
@@ -257,7 +258,7 @@ export function PublicProfilePage() {
                 )}
               </div>
             </div>
-          </div>
+          </SpotlightCard>
         )}
       </div>
     </div>

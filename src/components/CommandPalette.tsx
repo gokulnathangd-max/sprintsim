@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Compass, CornerDownLeft, FolderKanban, Search, Terminal, X } from 'lucide-react';
 import { api } from '../api';
+import { EASE_APPLE } from './MotionPrimitives';
 import type { RoomSummary } from '../types';
 
 interface PaletteItem {
@@ -21,6 +23,7 @@ export function CommandPalette({
   onClose: () => void;
 }) {
   const navigate = useNavigate();
+  const reduced = useReducedMotion();
   const [query, setQuery] = useState('');
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
   const [selectedIdx, setSelectedIdx] = useState(0);
@@ -102,11 +105,17 @@ export function CommandPalette({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/50 flex items-start justify-center pt-[14vh] px-4"
+    <motion.div
+      initial={reduced ? undefined : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.14 }}
+      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-start justify-center pt-[14vh] px-4"
       onClick={onClose}
     >
-      <div
+      <motion.div
+        initial={reduced ? undefined : { opacity: 0, y: -8, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.18, ease: EASE_APPLE }}
         className="w-full max-w-xl bg-surface border border-strong rounded-lg shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
@@ -192,7 +201,7 @@ export function CommandPalette({
           <span>Arrows to navigate • Enter to open</span>
           <span>ESC to close</span>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

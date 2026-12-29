@@ -11,6 +11,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import { api } from '../api';
+import { InteractivePipelineSvg } from './MotionPrimitives';
 import { RolePill } from './StatusPill';
 import type { EngineeringRole, GuidedRoomDetail, GuidedTaskItem } from '../types';
 
@@ -141,6 +142,23 @@ export function GuidedRoomContent({
             </div>
           </div>
         </div>
+
+        {/* Sequential Task Pipeline SVG */}
+        {tasks.length > 0 && (
+          <div className="px-5 py-3 border-b border-hairline bg-inset/50">
+            <InteractivePipelineSvg
+              nodes={tasks.map((t, idx) => ({
+                id: t.id,
+                label: `${idx + 1}. ${t.title}`,
+                status: t.completed ? 'done' : t.unlocked ? 'active' : 'locked',
+              }))}
+              onSelectNode={(node) => {
+                const target = tasks.find((t) => t.id === node.id);
+                if (target?.unlocked) setSelectedTaskId(target.id);
+              }}
+            />
+          </div>
+        )}
 
         {/* Segmented Task Stepper Rail */}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-hairline bg-inset">

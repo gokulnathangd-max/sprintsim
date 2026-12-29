@@ -1,10 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Plus, Users, AlertTriangle, Calendar, ArrowRight, X, CheckCircle2, Layers, Download, Trash2 } from 'lucide-react';
 import { api } from '../api';
 import { COHORT_WAVES } from '../constants';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
-import { AnimatedCounter, SprintPulseHeatmap } from './EngineeringPrimitives';
+import { SprintPulseHeatmap } from './EngineeringPrimitives';
+import { AnimatedCounter, EASE_APPLE, SpotlightCard } from './MotionPrimitives';
 import type {
   CohortSummary,
   ProjectBlueprint,
@@ -15,6 +17,7 @@ import type {
 
 export function MentorDashboard({ user }: { user: User }) {
   const navigate = useNavigate();
+  const reduced = useReducedMotion();
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
   const [cohorts, setCohorts] = useState<CohortSummary[]>([]);
   const [blueprints, setBlueprints] = useState<ProjectBlueprint[]>([]);
@@ -143,32 +146,32 @@ export function MentorDashboard({ user }: { user: User }) {
       {/* Swiss-Grid Cohort Telemetry + Sprint Pulse */}
       {!loading && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 lg:grid-cols-4 border border-hairline rounded-md bg-surface divide-y lg:divide-y-0 lg:divide-x divide-hairline">
-            <div className="p-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <SpotlightCard className="p-4 rounded-md border border-hairline bg-surface">
               <div className="text-[10px] font-mono uppercase tracking-wider text-ink-faint">
                 Active Rooms
               </div>
               <div className="text-xl font-bold text-ink mt-1">
                 <AnimatedCounter value={activeRooms.length} />
               </div>
-            </div>
-            <div className="p-4">
+            </SpotlightCard>
+            <SpotlightCard className="p-4 rounded-md border border-hairline bg-surface">
               <div className="text-[10px] font-mono uppercase tracking-wider text-ink-faint">
                 Total Enrolled
               </div>
               <div className="text-xl font-bold text-ink mt-1">
                 <AnimatedCounter value={rooms.reduce((sum, r) => sum + (r.studentCount || 0), 0)} />
               </div>
-            </div>
-            <div className="p-4">
+            </SpotlightCard>
+            <SpotlightCard className="p-4 rounded-md border border-hairline bg-surface">
               <div className="text-[10px] font-mono uppercase tracking-wider text-ink-faint">
                 Lab Modules Cleared
               </div>
               <div className="text-xl font-bold text-[#16A34A] mt-1">
                 <AnimatedCounter value={labProgress.filter((l) => l.status === 'CLEARED').length} />
               </div>
-            </div>
-            <div className="p-4">
+            </SpotlightCard>
+            <SpotlightCard className="p-4 rounded-md border border-hairline bg-surface">
               <div className="text-[10px] font-mono uppercase tracking-wider text-ink-faint">
                 Cohort Pass Rate
               </div>
@@ -185,7 +188,7 @@ export function MentorDashboard({ user }: { user: User }) {
                   suffix="%"
                 />
               </div>
-            </div>
+            </SpotlightCard>
           </div>
 
           <SprintPulseHeatmap
@@ -495,7 +498,14 @@ export function MentorDashboard({ user }: { user: User }) {
                       ))}
                     </tr>
                   </thead>
-                  <tbody>
+                  <motion.tbody
+                    initial={reduced ? undefined : 'hidden'}
+                    animate="show"
+                    variants={{
+                      hidden: {},
+                      show: { transition: { staggerChildren: 0.04 } },
+                    }}
+                  >
                     {Array.from(
                       new Set(labProgress.map((l) => `${l.userId}|${l.name}|${l.email}`))
                     ).map((key) => {
@@ -506,7 +516,18 @@ export function MentorDashboard({ user }: { user: User }) {
                         return row ? row.status : 'LOCKED';
                       };
                       return (
-                        <tr key={userId} className="border-b border-hairline hover:bg-subtle">
+                        <motion.tr
+                          key={userId}
+                          variants={
+                            reduced
+                              ? undefined
+                              : {
+                                  hidden: { opacity: 0, y: 6 },
+                                  show: { opacity: 1, y: 0, transition: { duration: 0.2, ease: EASE_APPLE } },
+                                }
+                          }
+                          className="border-b border-hairline hover:bg-subtle"
+                        >
                           <td className="py-3 pr-4 text-xs text-ink">
                             <div className="font-medium">{name}</div>
                             <div className="text-[10px] text-ink-muted">{email}</div>
@@ -529,10 +550,10 @@ export function MentorDashboard({ user }: { user: User }) {
                               );
                             }
                           )}
-                        </tr>
+                        </motion.tr>
                       );
                     })}
-                  </tbody>
+                  </motion.tbody>
                 </table>
               </div>
             )}

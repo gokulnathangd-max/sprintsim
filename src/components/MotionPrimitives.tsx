@@ -1,5 +1,6 @@
-import { useRef, type MouseEventHandler, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEventHandler, type ReactNode } from 'react';
 import {
+  animate,
   motion,
   useMotionValue,
   useReducedMotion,
@@ -51,7 +52,7 @@ interface SpotlightCardProps {
 export function SpotlightCard({
   children,
   className = '',
-  spotlightColor = 'rgba(59, 130, 246, 0.16)',
+  spotlightColor = 'rgba(59, 130, 246, 0.08)',
   hoverLift = true,
 }: SpotlightCardProps) {
   const cardRef = useRef<HTMLDivElement>(null);
@@ -179,5 +180,209 @@ export function RevealBlock({
     >
       {children}
     </motion.div>
+  );
+}
+
+/**
+ * Smooth numeric count-up (tabular-nums) respecting prefers-reduced-motion.
+ */
+export function AnimatedCounter({
+  value,
+  suffix = '',
+  duration = 0.45,
+  className = '',
+}: {
+  value: number;
+  suffix?: string;
+  duration?: number;
+  className?: string;
+}) {
+  const reduced = useReducedMotion();
+  const [display, setDisplay] = useState(value);
+  const prevRef = useRef(value);
+
+  useEffect(() => {
+    if (reduced) {
+      setDisplay(value);
+      prevRef.current = value;
+      return;
+    }
+    const controls = animate(prevRef.current, value, {
+      duration,
+      ease: EASE_APPLE,
+      onUpdate: (latest) => setDisplay(Math.round(latest)),
+    });
+    prevRef.current = value;
+    return () => controls.stop();
+  }, [value, duration, reduced]);
+
+  return (
+    <span className={`tabular-nums font-mono ${className}`}>
+      {display}
+      {suffix}
+    </span>
+  );
+}
+
+/**
+ * Crisp 180ms fade + 8px vertical slide transition on route changes.
+ */
+export function PageTransitionWrapper({
+  children,
+  routeKey,
+  className = '',
+}: {
+  children: ReactNode;
+  routeKey: string;
+  className?: string;
+}) {
+  const reduced = useReducedMotion();
+
+  if (reduced) {
+    return <div className={className}>{children}</div>;
+  }
+
+  return (
+    <motion.div
+      key={routeKey}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.18, ease: EASE_APPLE }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+export interface PipelineNode {
+  id: string;
+  label: string;
+  status: 'done' | 'active' | 'locked';
+  href?: string;
+}
+
+/**
+ * Animated SVG node-and-track visualizer for peer-review loops and sequential stages.
+ */
+export function InteractivePipelineSvg({
+  nodes,
+  onSelectNode,
+  className = '',
+}: {
+  nodes: PipelineNode[];
+  onSelectNode?: (node: PipelineNode) => void;
+  className?: string;
+}) {
+  const reduced = useReducedMotion();
+  if (nodes.length === 0) return null;
+
+  const width = Math.max(320, nodes.length * 140);
+  const height = 74;
+  const stepX = nodes.length > 1 ? (width - 80) / (nodes.length - 1) : 0;
+
+  return (
+    <div className={`w-full overflow-x-auto ${className}`}>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="w-full min-w-[320px] h-[74px] select-none"
+        role="img"
+        aria-label="Engineering pipeline stage progression"
+      >
+        {/* Base connector track */}
+        {nodes.length > 1 && (
+          <line
+            x1={40}
+            y1={28}
+            x2={width - 40}
+            y2={28}
+            stroke="currentColor"
+            strokeOpacity={0.18}
+            strokeWidth={2}
+          />
+        )}
+
+        {/* Active animated progress track */}
+        {nodes.map((node, idx) => {
+          if (idx === nodes.length - 1) return null;
+          const x1 = 40 + idx * stepX;
+          const x2 = 40 + (idx + 1) * stepX;
+          const isLit = node.status === 'done';
+          if (!isLit) return null;
+          return (
+            <motion.line
+              key={`track-${node.id}`}
+              x1={x1}
+              y1={28}
+              x2={x2}
+              y2={28}
+              stroke="#16A34A"
+              strokeWidth={2.5}
+              initial={reduced ? undefined : { pathLength: 0 }}
+              animate={{ pathLength: 1 }}
+              transition={{ duration: 0.35, delay: idx * 0.06, ease: EASE_APPLE }}
+            />
+          );
+        })}
+
+        {/* Stage Nodes */}
+        {nodes.map((node, idx) => {
+          const cx = nodes.length === 1 ? width / 2 : 40 + idx * stepX;
+          const cy = 28;
+          const fill =
+            node.status === 'done'
+              ? '#16A34A'
+              : node.status === 'active'
+              ? '#2563EB'
+              : '#334155';
+
+          return (
+            <g
+              key={node.id}
+              onClick={onSelectNode ? () => onSelectNode(node) : undefined}
+              className={onSelectNode ? 'cursor-pointer' : undefined}
+            >
+              {node.status === 'active' && !reduced && (
+                <motion.circle
+                  cx={cx}
+                  cy={cy}
+                  r={14}
+                  fill="none"
+                  stroke="#3B82F6"
+                  strokeWidth={1.5}
+                  initial={{ opacity: 0.65, scale: 0.85 }}
+                  animate={{ opacity: 0, scale: 1.35 }}
+                  transition={{ duration: 1.6, repeat: Infinity, ease: 'easeOut' }}
+                  style={{ transformOrigin: `${cx}px ${cy}px` }}
+                />
+              )}
+              <circle cx={cx} cy={cy} r={10} fill={fill} />
+              <text
+                x={cx}
+                y={cy + 3.5}
+                textAnchor="middle"
+                fill="#FFFFFF"
+                fontSize="9"
+                fontFamily="JetBrains Mono, monospace"
+                fontWeight="700"
+              >
+                {idx + 1}
+              </text>
+              <text
+                x={cx}
+                y={56}
+                textAnchor="middle"
+                fill="currentColor"
+                fillOpacity={node.status === 'locked' ? 0.45 : 0.85}
+                fontSize="10"
+                fontFamily="JetBrains Mono, monospace"
+              >
+                {node.label.length > 16 ? `${node.label.slice(0, 15)}…` : node.label}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
   );
 }

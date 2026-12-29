@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEventHandler } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from 'framer-motion';
 import { Check, CheckCircle2, Copy, ShieldCheck, ArrowLeft } from 'lucide-react';
 import { api } from '../api';
 import { formatShortDate } from '../constants';
 import { ThemeToggle } from '../theme';
 import { BrandLogo } from './BrandLogo';
+import { AnimatedCounter } from './MotionPrimitives';
 import type { PublicBadgeVerification } from '../types';
 
 export function BadgeVerifyPage() {
@@ -13,6 +15,25 @@ export function BadgeVerifyPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
+
+  const cardRef = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotion();
+  const normX = useMotionValue(0);
+  const normY = useMotionValue(0);
+  const rotateY = useSpring(useTransform(normX, [-0.5, 0.5], [-4, 4]), { stiffness: 260, damping: 24 });
+  const rotateX = useSpring(useTransform(normY, [-0.5, 0.5], [4, -4]), { stiffness: 260, damping: 24 });
+
+  const handleCardMove: MouseEventHandler<HTMLDivElement> = (e) => {
+    if (reduced || !cardRef.current) return;
+    const rect = cardRef.current.getBoundingClientRect();
+    normX.set((e.clientX - rect.left) / rect.width - 0.5);
+    normY.set((e.clientY - rect.top) / rect.height - 0.5);
+  };
+
+  const handleCardLeave: MouseEventHandler<HTMLDivElement> = () => {
+    normX.set(0);
+    normY.set(0);
+  };
 
   useEffect(() => {
     if (!verificationId) return;
@@ -58,7 +79,14 @@ export function BadgeVerifyPage() {
             <p className="text-xs text-ink-muted mt-1">{error || 'Invalid Verification ID.'}</p>
           </div>
         ) : (
-          <div className="credential-frame rounded-[6px] p-[2px] shadow-sm">
+          <div style={{ perspective: '1200px' }}>
+          <motion.div
+            ref={cardRef}
+            onMouseMove={handleCardMove}
+            onMouseLeave={handleCardLeave}
+            style={reduced ? undefined : { rotateX, rotateY, transformStyle: 'preserve-3d' }}
+            className="credential-frame rounded-[6px] p-[2px] shadow-xl bg-gradient-to-br from-[#3B82F6]/35 via-white/15 to-[#16A34A]/30"
+          >
             <div className="bg-surface border border-hairline rounded-[4px] overflow-hidden">
               {/* Top Certificate Seal */}
               <div className="px-7 py-6 border-b border-hairline bg-inset flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -125,7 +153,9 @@ export function BadgeVerifyPage() {
                       ['Releases', badge.statsSummary.releasesClosed],
                     ].map(([label, val]) => (
                       <div key={String(label)} className="p-3.5 bg-surface">
-                        <div className="text-xl font-bold font-mono text-ink">{val}</div>
+                        <div className="text-xl font-bold font-mono text-ink">
+                          <AnimatedCounter value={Number(val)} />
+                        </div>
                         <div className="text-[10px] font-mono uppercase text-ink-muted mt-0.5">{label}</div>
                       </div>
                     ))}
@@ -187,6 +217,7 @@ export function BadgeVerifyPage() {
                 </div>
               </div>
             </div>
+          </motion.div>
           </div>
         )}
       </div>

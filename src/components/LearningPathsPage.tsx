@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Award, CheckCircle2, Clock, Compass, ExternalLink, Terminal, Users } from 'lucide-react';
 import { api } from '../api';
+import { InteractivePipelineSvg, RevealBlock } from './MotionPrimitives';
 import { RolePill } from './StatusPill';
 import type { LearningPathSummary } from '../types';
 
 export function LearningPathsPage() {
+  const navigate = useNavigate();
   const [paths, setPaths] = useState<LearningPathSummary[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -107,6 +109,23 @@ export function LearningPathsPage() {
                     )}
                   </div>
                 </div>
+
+                {/* Sequential Scenario Pipeline Visualizer */}
+                {path.rooms.length > 0 && (
+                  <div className="px-6 py-3 border-b border-hairline bg-inset/60">
+                    <InteractivePipelineSvg
+                      nodes={path.rooms.map((r, rIdx) => ({
+                        id: r.id,
+                        label: `Lab 0${rIdx + 1}: ${r.companyName}`,
+                        status: r.completed ? 'done' : rIdx === 0 || path.rooms[rIdx - 1]?.completed ? 'active' : 'locked',
+                        href: `/guided-rooms/${r.id}`,
+                      }))}
+                      onSelectNode={(node) => {
+                        if (node.href) navigate(node.href);
+                      }}
+                    />
+                  </div>
+                )}
 
                 {/* Rooms Matrix */}
                 <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-hairline bg-inset/40">

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   AlertTriangle,
   ExternalLink,
@@ -13,6 +14,7 @@ import { Link } from 'react-router-dom';
 import { STAGES, STAGE_META, formatAgeHours } from '../constants';
 import { useTheme } from '../theme';
 import { CrimsonPill, PriorityBadge } from './StatusPill';
+import { SPRING_TACTILE } from './MotionPrimitives';
 import { TooltipButton } from './TooltipButton';
 import type { EngineeringRole, Ticket, TransitionAction, User } from '../types';
 
@@ -155,8 +157,11 @@ export function KanbanBoard({
                           : null;
 
                       return (
-                      <div
+                      <motion.div
                         key={ticket.id}
+                        layout
+                        transition={SPRING_TACTILE}
+                        whileHover={{ y: -2 }}
                         className="tactile-card rounded-md p-3 flex flex-col gap-2.5"
                       >
                         <div onClick={() => onSelectTicket(ticket)} className="cursor-pointer space-y-1.5">
@@ -338,7 +343,7 @@ export function KanbanBoard({
                             </>
                           )}
                         </div>
-                      </div>
+                      </motion.div>
                       );
                     })
                   )}

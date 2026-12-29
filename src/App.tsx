@@ -7,6 +7,7 @@ import { CommandPalette } from './components/CommandPalette';
 import { GuidedRoomPage } from './components/GuidedRoomPage';
 import { LearningPathsPage } from './components/LearningPathsPage';
 import { MentorDashboard } from './components/MentorDashboard';
+import { PageTransitionWrapper } from './components/MotionPrimitives';
 import { Navbar } from './components/Navbar';
 import { PublicProfilePage } from './components/PublicProfilePage';
 import { RoomView } from './components/RoomView';
@@ -142,6 +143,7 @@ function AppShell() {
               )}
               <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
               <main className={isFullScreenLab ? 'w-full h-full' : 'flex-1 min-w-0'}>
+                <PageTransitionWrapper routeKey={isFullScreenLab ? 'lab' : pathname} className="h-full">
                 <Routes>
                   <Route
                     path="/"
@@ -167,6 +169,7 @@ function AppShell() {
                   <Route path="/lab" element={<LabRouteWrapper user={user} />} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
+                </PageTransitionWrapper>
               </main>
             </div>
           )

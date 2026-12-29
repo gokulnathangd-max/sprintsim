@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import {
   Activity,
   ArrowLeft,
@@ -34,6 +35,7 @@ import { TicketDrawer } from './TicketDrawer';
 import { TransitionModals, type ActiveTransitionModal } from './TransitionModals';
 import { VirtualLabView } from './VirtualLabView';
 import { WorkflowGuide } from './WorkflowGuide';
+import { SPRING_TACTILE } from './MotionPrimitives';
 import type { EngineeringRole, RoomDetail, RoomMember, Ticket, TransitionAction, User } from '../types';
 
 type RoomTab = 'board' | 'theory' | 'steps' | 'certification' | 'lab' | 'oversight' | 'performance';
@@ -314,110 +316,68 @@ export function RoomView({ user }: { user: User }) {
         {/* Crisp Underline Navigation Tabs */}
         {room.status !== 'LOBBY' && (
           <div className="flex flex-wrap items-center gap-5 border-t border-hairline">
-            <button
-              type="button"
-              onClick={() => setActiveTab('board')}
-              className={`inline-flex items-center gap-1.5 py-2.5 border-b-2 text-xs font-medium transition-colors ${
-                activeTab === 'board'
-                  ? 'border-[#2563EB] text-ink'
-                  : 'border-transparent text-ink-muted hover:text-ink'
-              }`}
-            >
-              <Kanban className="w-3.5 h-3.5" />
-              Project Board
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('theory')}
-              className={`inline-flex items-center gap-1.5 py-2.5 border-b-2 text-xs font-medium transition-colors ${
-                activeTab === 'theory'
-                  ? 'border-[#2563EB] text-ink'
-                  : 'border-transparent text-ink-muted hover:text-ink'
-              }`}
-            >
-              <GraduationCap className="w-3.5 h-3.5" />
-              Day Theory
-              {room.activeWave?.daysLabel && (
-                <span className="px-1.5 py-0.5 rounded bg-inset border border-hairline text-[10px] font-medium text-ink-muted tabular-nums">
-                  {room.activeWave.daysLabel}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('steps')}
-              className={`inline-flex items-center gap-1.5 py-2.5 border-b-2 text-xs font-medium transition-colors ${
-                activeTab === 'steps'
-                  ? 'border-[#2563EB] text-ink'
-                  : 'border-transparent text-ink-muted hover:text-ink'
-              }`}
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              Project Steps &amp; Roles
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('certification')}
-              className={`inline-flex items-center gap-1.5 py-2.5 border-b-2 text-xs font-medium transition-colors ${
-                activeTab === 'certification'
-                  ? 'border-[#2563EB] text-ink'
-                  : 'border-transparent text-ink-muted hover:text-ink'
-              }`}
-            >
-              <Award className="w-3.5 h-3.5" />
-              Certification Progress
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('lab')}
-              className={`inline-flex items-center gap-1.5 py-2.5 border-b-2 text-xs font-medium transition-colors ${
-                activeTab === 'lab'
-                  ? 'border-[#2563EB] text-ink'
-                  : 'border-transparent text-ink-muted hover:text-ink'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              Virtual Lab
-            </button>
-
-            {isMentor && (
-              <>
+            {(
+              [
+                { id: 'board', label: 'Project Board', icon: Kanban },
+                {
+                  id: 'theory',
+                  label: 'Day Theory',
+                  icon: GraduationCap,
+                  badge: room.activeWave?.daysLabel,
+                },
+                { id: 'steps', label: 'Project Steps & Roles', icon: BookOpen },
+                { id: 'certification', label: 'Certification Progress', icon: Award },
+                { id: 'lab', label: 'Virtual Lab', icon: Sparkles },
+                ...(isMentor
+                  ? [
+                      {
+                        id: 'oversight' as const,
+                        label: 'Activity & Overrides',
+                        icon: Activity,
+                        stuck: room.stuckCount,
+                      },
+                      {
+                        id: 'performance' as const,
+                        label: 'Performance & Badges',
+                        icon: Award,
+                      },
+                    ]
+                  : []),
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
                 <button
+                  key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab('oversight')}
-                  className={`inline-flex items-center gap-1.5 py-2.5 border-b-2 text-xs font-medium transition-colors ${
-                    activeTab === 'oversight'
-                      ? 'border-[#2563EB] text-ink'
-                      : 'border-transparent text-ink-muted hover:text-ink'
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`relative inline-flex items-center gap-1.5 py-2.5 text-xs font-medium transition-colors cursor-pointer ${
+                    isActive ? 'text-ink' : 'text-ink-muted hover:text-ink'
                   }`}
                 >
-                  <Activity className="w-3.5 h-3.5" />
-                  Activity &amp; Overrides
-                  {room.stuckCount > 0 && (
-                    <span className="ml-0.5 px-1.5 py-0.2 rounded bg-[#FEF2F2] text-[#B91C1C] text-[10px] font-semibold tabular-nums">
-                      {room.stuckCount}
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{tab.label}</span>
+                  {'badge' in tab && tab.badge && (
+                    <span className="px-1.5 py-0.5 rounded bg-inset border border-hairline text-[10px] font-medium text-ink-muted tabular-nums">
+                      {tab.badge}
                     </span>
                   )}
+                  {'stuck' in tab && typeof tab.stuck === 'number' && tab.stuck > 0 && (
+                    <span className="ml-0.5 px-1.5 py-0.2 rounded bg-[#FEF2F2] text-[#B91C1C] text-[10px] font-semibold tabular-nums">
+                      {tab.stuck}
+                    </span>
+                  )}
+                  {isActive && (
+                    <motion.span
+                      layoutId="room-tab-pill"
+                      transition={SPRING_TACTILE}
+                      className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#2563EB]"
+                    />
+                  )}
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('performance')}
-                  className={`inline-flex items-center gap-1.5 py-2.5 border-b-2 text-xs font-medium transition-colors ${
-                    activeTab === 'performance'
-                      ? 'border-[#2563EB] text-ink'
-                      : 'border-transparent text-ink-muted hover:text-ink'
-                  }`}
-                >
-                  <Award className="w-3.5 h-3.5" />
-                  Performance &amp; Badges
-                </button>
-              </>
-            )}
+              );
+            })}
           </div>
         )}
       </div>
