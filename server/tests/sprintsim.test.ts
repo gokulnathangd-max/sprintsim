@@ -1526,10 +1526,10 @@ def test_format_ticket_id_invalid():
     assert.equal(statusDay2.status, 200);
     assert.equal(statusDay2.data.available, true);
     assert.ok(String(statusDay2.data.iframeUrl).includes('?folder='));
-    assert.ok(decodeURIComponent(String(statusDay2.data.iframeUrl)).includes('day_02'));
+    assert.ok(decodeURIComponent(String(statusDay2.data.iframeUrl)).endsWith('project'));
 
     // Verify strict ?folder= isolation: blocks other student's folder and parent /workspaces root with 403
-    const otherStudentFolder = path.join(process.cwd(), 'workspaces', 'room_acme_billing', 'usr_student_maya', 'day_01');
+    const otherStudentFolder = path.join(process.cwd(), 'workspaces', 'room_acme_billing', 'usr_student_maya', 'project');
     const crossStudentRes = await aarav.request(
       'GET',
       `/api/vscode/room_acme_billing/1/?folder=${encodeURIComponent(otherStudentFolder)}`
@@ -1553,7 +1553,7 @@ def test_format_ticket_id_invalid():
     assert.ok(String(parsedSettings['terminal.integrated.cwd']).includes('usr_student_aarav'));
     assert.ok(String(parsedSettings['terminal.integrated.env.linux']?.HOME).includes('usr_student_aarav'));
 
-    // Verify Day 2 (2.1 -> 2.3 feat/hello + greet) & Day 3 (3.1 -> 3.3 notes.txt + count_lines)
+    // Verify Day 2 (2.1 -> 2.3) builds directly inside Day 1's project/ (reusing venv & .git)
     const day2Content = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-content/2');
     assert.equal(day2Content.status, 200);
     assert.equal(day2Content.data.curriculum.moduleKey, 'DAY_02_GIT_SCHEMA_VALIDATION');
@@ -1562,13 +1562,7 @@ def test_format_ticket_id_invalid():
 
     await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/exec', {
       dayNumber: 2,
-      command:
-        'git init -b main && git config user.email "aarav@sprintsim.io" && git config user.name "Aarav" && git add . && git commit -m "chore: init main" && git checkout -b feat/hello',
-    });
-    await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
-      dayNumber: 2,
-      filePath: 'app/__init__.py',
-      content: '',
+      command: 'git checkout -b feat/hello',
     });
     await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
       dayNumber: 2,
@@ -1591,6 +1585,7 @@ def test_format_ticket_id_invalid():
     assert.equal(day2Gate.data.exercises[0].id, '2.1');
     assert.equal(day2Gate.data.exercises[2].id, '2.3');
 
+    // Verify Day 3 (3.1 -> 3.3) builds inside the same project/ alongside Day 1 & Day 2 files
     const day3Content = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-content/3');
     assert.equal(day3Content.status, 200);
     assert.equal(day3Content.data.curriculum.moduleKey, 'DAY_03_LOG_PARSER_TRIAGE');
@@ -1601,14 +1596,13 @@ def test_format_ticket_id_invalid():
     assert.equal(day3Files.status, 200);
     assert.ok(
       day3Files.data.files.some((f: { path: string }) => f.path.replace(/\\/g, '/') === 'notes.txt'),
-      'Expected notes.txt to be seeded in Day 3 workspace'
+      'Expected notes.txt to be additively seeded in unified project/ workspace'
+    );
+    assert.ok(
+      day3Files.data.files.some((f: { path: string }) => f.path.replace(/\\/g, '/') === 'app/hello.py'),
+      'Expected Day 2 app/hello.py to remain intact in unified project/ workspace'
     );
 
-    await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
-      dayNumber: 3,
-      filePath: 'app/__init__.py',
-      content: '',
-    });
     await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
       dayNumber: 3,
       filePath: 'app/counter.py',
@@ -1621,23 +1615,21 @@ def test_format_ticket_id_invalid():
     });
     await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/exec', {
       dayNumber: 3,
-      command:
-        'git init && git config user.email "aarav@sprintsim.io" && git config user.name "Aarav" && git add . && git commit -m "feat: add count_lines and test"',
+      command: 'git add . && git commit -m "feat: add count_lines and test"',
     });
     const day3Gate = await aarav.request('POST', '/api/rooms/room_acme_billing/lab-gate/3', {});
     assert.equal(day3Gate.status, 200);
     assert.equal(day3Gate.data.passed, true, day3Gate.data.output);
     assert.equal(day3Gate.data.exercises.length, 3);
 
-    // Verify idempotent reopening + SQLite snapshot/restore across container restarts
+    // Verify idempotent reopening + unified SQLite snapshot/restore across container restarts
     await aarav.request('POST', '/api/rooms/room_acme_billing/lab-workspace/save', {
       dayNumber: 1,
       filePath: 'README.md',
       content: '# Custom Student Notes\nDo not overwrite me.\n',
     });
-    // Reopen lab-content & lab-vscode/status: custom README.md and app/main.py must remain intact
-    await aarav.request('GET', '/api/rooms/room_acme_billing/lab-content/1');
-    const reopenedStatus = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-vscode/1/status');
+    await aarav.request('GET', '/api/rooms/room_acme_billing/lab-content/2');
+    const reopenedStatus = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-vscode/3/status');
     assert.equal(reopenedStatus.status, 200);
     const readmeAfterReopen = await aarav.request(
       'GET',
@@ -1645,13 +1637,13 @@ def test_format_ticket_id_invalid():
     );
     assert.equal(readmeAfterReopen.data.content, '# Custom Student Notes\nDo not overwrite me.\n');
 
-    // Simulate Railway container restart: delete the Day 1 workspace directory from disk
-    const day1DiskDir = path.join(process.cwd(), 'workspaces', 'room_acme_billing', 'usr_student_aarav', 'day_01');
-    fs.rmSync(day1DiskDir, { recursive: true, force: true });
-    assert.equal(fs.existsSync(day1DiskDir), false);
+    // Simulate Railway container restart: delete the unified project/ directory from disk
+    const projectDiskDir = path.join(process.cwd(), 'workspaces', 'room_acme_billing', 'usr_student_aarav', 'project');
+    fs.rmSync(projectDiskDir, { recursive: true, force: true });
+    assert.equal(fs.existsSync(projectDiskDir), false);
 
-    // Reopen lab: should auto-restore from SQLite workspace_snapshots
-    const restoredFiles = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-workspace/files?dayNumber=1');
+    // Reopen lab: should auto-restore entire cumulative project/ (Day 1 + Day 2 + Day 3) from SQLite
+    const restoredFiles = await aarav.request('GET', '/api/rooms/room_acme_billing/lab-workspace/files?dayNumber=3');
     assert.equal(restoredFiles.status, 200);
     const restoredMain = await aarav.request(
       'GET',
@@ -1659,6 +1651,18 @@ def test_format_ticket_id_invalid():
     );
     assert.equal(restoredMain.status, 200);
     assert.ok(restoredMain.data.content.includes('format_ticket_id'));
+    const restoredHello = await aarav.request(
+      'GET',
+      '/api/rooms/room_acme_billing/lab-workspace/read?dayNumber=2&filePath=app%2Fhello.py'
+    );
+    assert.equal(restoredHello.status, 200);
+    assert.ok(restoredHello.data.content.includes('greet'));
+    const restoredCounter = await aarav.request(
+      'GET',
+      '/api/rooms/room_acme_billing/lab-workspace/read?dayNumber=3&filePath=app%2Fcounter.py'
+    );
+    assert.equal(restoredCounter.status, 200);
+    assert.ok(restoredCounter.data.content.includes('count_lines'));
     const restoredReadme = await aarav.request(
       'GET',
       '/api/rooms/room_acme_billing/lab-workspace/read?dayNumber=1&filePath=README.md'

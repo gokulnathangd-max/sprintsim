@@ -101,7 +101,28 @@ function ensureBadgesSupportsPaths(db: DatabaseSync): void {
   `);
 }
 
-export function initSchema(db: DatabaseSync): void {
+export function ensureWorkspaceSnapshotsSchema(db: DatabaseSync): void {
+  const cols = db.prepare('PRAGMA table_info(workspace_snapshots)').all() as { name: string }[];
+  if (cols.some((c) => c.name === 'day_number')) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS workspace_snapshots_v2 (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+        files_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, room_id)
+      );
+      INSERT OR REPLACE INTO workspace_snapshots_v2 (user_id, room_id, files_json, updated_at)
+      SELECT user_id, room_id, files_json, updated_at
+      FROM workspace_snapshots
+      ORDER BY updated_at ASC;
+      DROP TABLE workspace_snapshots;
+      ALTER TABLE workspace_snapshots_v2 RENAME TO workspace_snapshots;
+    `);
+  }
+}
+
+function initSchema(db: DatabaseSync): void {
   db.exec(`
     PRAGMA foreign_keys = ON;
     PRAGMA journal_mode = WAL;
@@ -421,10 +442,9 @@ export function initSchema(db: DatabaseSync): void {
     CREATE TABLE IF NOT EXISTS workspace_snapshots (
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
-      day_number INTEGER NOT NULL,
       files_json TEXT NOT NULL,
       updated_at TEXT NOT NULL,
-      PRIMARY KEY (user_id, room_id, day_number)
+      PRIMARY KEY (user_id, room_id)
     );
 
     CREATE INDEX IF NOT EXISTS idx_room_members_room ON room_members(room_id);
@@ -448,6 +468,7 @@ export function initSchema(db: DatabaseSync): void {
   ensureUserColumns(db);
   ensureBlueprintColumns(db);
   ensureBadgesSupportsPaths(db);
+  ensureWorkspaceSnapshotsSchema(db);
 }
 
 export function getDb(): DatabaseSync {

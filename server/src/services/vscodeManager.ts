@@ -68,7 +68,7 @@ export function isSafeIdentifier(value: string): boolean {
   return /^[A-Za-z0-9_-]{1,120}$/.test(value);
 }
 
-export function getStudentWorkspaceDir(roomId: string, userId: string, dayNumber: number): string {
+export function getStudentWorkspaceDir(roomId: string, userId: string, dayNumber = 1): string {
   if (!isSafeIdentifier(roomId) || !isSafeIdentifier(userId)) {
     throw new Error('Invalid roomId or userId.');
   }
@@ -76,23 +76,24 @@ export function getStudentWorkspaceDir(roomId: string, userId: string, dayNumber
     throw new Error('Invalid dayNumber (1-15).');
   }
   const root = getWorkspacesRoot();
-  const target = path.resolve(root, roomId, userId, `day_${String(dayNumber).padStart(2, '0')}`);
+  const target = path.resolve(root, roomId, userId, 'project');
   if (!target.startsWith(root + path.sep)) {
     throw new Error('Workspace path escapes workspace root.');
   }
   return target;
 }
 
-function copyDirectoryRecursive(srcDir: string, destDir: string): void {
+function copyDirectoryAdditive(srcDir: string, destDir: string, skipReadme = false): void {
   fs.mkdirSync(destDir, { recursive: true });
   const entries = fs.readdirSync(srcDir, { withFileTypes: true });
   for (const entry of entries) {
     // Keep server-side test_gate.py and exercises.json out of student workspaces
     if (entry.name === 'test_gate.py' || entry.name === 'exercises.json') continue;
+    if (skipReadme && entry.name === 'README.md') continue;
     const srcPath = path.join(srcDir, entry.name);
     const destPath = path.join(destDir, entry.name);
     if (entry.isDirectory()) {
-      copyDirectoryRecursive(srcPath, destPath);
+      copyDirectoryAdditive(srcPath, destPath, false);
     } else if (!fs.existsSync(destPath)) {
       fs.copyFileSync(srcPath, destPath);
     }
@@ -136,10 +137,10 @@ function collectWorkspaceFiles(rootDir: string): Record<string, string> {
 export function saveWorkspaceSnapshot(
   userId: string,
   roomId: string,
-  dayNumber: number,
+  _dayNumber?: number,
   workspaceDir?: string
 ): number {
-  const targetDir = workspaceDir || getStudentWorkspaceDir(roomId, userId, dayNumber);
+  const targetDir = workspaceDir || getStudentWorkspaceDir(roomId, userId);
   if (!fs.existsSync(targetDir)) return 0;
 
   const filesMap = collectWorkspaceFiles(targetDir);
@@ -150,11 +151,11 @@ export function saveWorkspaceSnapshot(
     const db = getDb();
     const now = new Date().toISOString();
     db.prepare(
-      `INSERT INTO workspace_snapshots (user_id, room_id, day_number, files_json, updated_at)
-       VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT(user_id, room_id, day_number)
+      `INSERT INTO workspace_snapshots (user_id, room_id, files_json, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(user_id, room_id)
        DO UPDATE SET files_json = excluded.files_json, updated_at = excluded.updated_at`
-    ).run(userId, roomId, dayNumber, JSON.stringify(filesMap), now);
+    ).run(userId, roomId, JSON.stringify(filesMap), now);
     return fileCount;
   } catch {
     return 0;
@@ -168,18 +169,18 @@ export function saveWorkspaceSnapshot(
 export function restoreWorkspaceSnapshot(
   userId: string,
   roomId: string,
-  dayNumber: number,
+  _dayNumber?: number,
   workspaceDir?: string
 ): boolean {
-  const targetDir = workspaceDir || getStudentWorkspaceDir(roomId, userId, dayNumber);
+  const targetDir = workspaceDir || getStudentWorkspaceDir(roomId, userId);
   try {
     const db = getDb();
     const row = db
       .prepare(
         `SELECT files_json FROM workspace_snapshots
-         WHERE user_id = ? AND room_id = ? AND day_number = ?`
+         WHERE user_id = ? AND room_id = ?`
       )
-      .get(userId, roomId, dayNumber) as { files_json: string } | undefined;
+      .get(userId, roomId) as { files_json: string } | undefined;
     if (!row?.files_json) return false;
 
     const filesMap = JSON.parse(row.files_json) as Record<string, string>;
@@ -240,7 +241,13 @@ export function ensureStudentWorkspace(roomId: string, userId: string, dayNumber
 
   const labEnvDir = getLabEnvDir(dayNumber);
   if (fs.existsSync(labEnvDir)) {
-    copyDirectoryRecursive(labEnvDir, workspaceDir);
+    // Never overwrite existing files; on Day > 1 preserve Day 1 README.md and also write DAY_NN_BRIEF.md
+    copyDirectoryAdditive(labEnvDir, workspaceDir, dayNumber > 1 && fs.existsSync(path.join(workspaceDir, 'README.md')));
+    const dayReadmeSrc = path.join(labEnvDir, 'README.md');
+    const dayBriefDest = path.join(workspaceDir, `DAY_${String(dayNumber).padStart(2, '0')}_BRIEF.md`);
+    if (fs.existsSync(dayReadmeSrc) && !fs.existsSync(dayBriefDest)) {
+      fs.copyFileSync(dayReadmeSrc, dayBriefDest);
+    }
   } else {
     fs.mkdirSync(workspaceDir, { recursive: true });
   }
@@ -628,7 +635,7 @@ class VscodeSessionManager {
       userDataDir,
       '--extensions-dir',
       extensionsDir,
-      studentRootDir,
+      workspaceDir,
     ];
 
     const internalPort = Number(process.env.PORT) || 3001;

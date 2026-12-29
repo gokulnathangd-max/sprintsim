@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 DAY 03 — Reading a File & 2-Line count_lines() Function Gate
-Evaluates sequential sub-labs 3.1 -> 3.3 in the student's workspace directory.
+Evaluates sequential sub-labs 3.1 -> 3.3 inside the student's cumulative project/ workspace.
 """
 
 import importlib.util
@@ -24,7 +24,16 @@ def check(condition, message, hint=""):
 def main():
     print("=== DAY 03 FILE READING & COUNT_LINES (3.1 -> 3.3) — Auto-Check Gate ===\n")
 
-    # 3.1 — Create app/counter.py & tests/test_counter.py
+    # 3.1 — Verify Day 1 venv/.git intact and app/counter.py + tests/test_counter.py exist
+    venv_bins = [
+        os.path.join(WORKSPACE_DIR, "venv", "bin", "python"),
+        os.path.join(WORKSPACE_DIR, "venv", "bin", "python3"),
+        os.path.join(WORKSPACE_DIR, "venv", "Scripts", "python.exe"),
+        os.path.join(WORKSPACE_DIR, ".venv", "bin", "python"),
+        os.path.join(WORKSPACE_DIR, ".venv", "Scripts", "python.exe"),
+    ]
+    check(any(os.path.isfile(p) for p in venv_bins), "3.1 Day 1 virtual environment (venv/) is intact.", "Ensure Day 1 venv/ exists.")
+
     init_path = os.path.join(WORKSPACE_DIR, "app", "__init__.py")
     counter_path = os.path.join(WORKSPACE_DIR, "app", "counter.py")
     test_file = os.path.join(WORKSPACE_DIR, "tests", "test_counter.py")
@@ -32,7 +41,7 @@ def main():
     check(
         files_ok,
         "3.1 app/__init__.py, app/counter.py, and tests/test_counter.py exist.",
-        "Create app/__init__.py, app/counter.py, and tests/test_counter.py.",
+        "Create app/counter.py and tests/test_counter.py inside project/.",
     )
 
     # 3.2 — Write count_lines(text) in app/counter.py
@@ -75,13 +84,15 @@ def main():
     )
 
     has_git = os.path.isdir(os.path.join(WORKSPACE_DIR, ".git"))
-    has_commit = False
+    clean_commit = False
     if has_git:
         has_commit = subprocess.run(["git", "log", "-n", "1"], cwd=WORKSPACE_DIR, capture_output=True).returncode == 0
+        st = subprocess.run(["git", "status", "--porcelain"], cwd=WORKSPACE_DIR, capture_output=True, text=True)
+        clean_commit = has_commit and st.returncode == 0 and st.stdout.strip() == ""
     check(
-        has_git and has_commit,
-        "3.3 Changes are committed in Git.",
-        'Run: git init && git add . && git commit -m "feat: add count_lines and test"',
+        clean_commit,
+        "3.3 Changes are committed cleanly in Git.",
+        'Run: git add . && git commit -m "feat: add count_lines and test"',
     )
 
     passed = sum(1 for ok, _, _ in results if ok)

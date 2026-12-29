@@ -7,36 +7,33 @@
       "id": "2.1",
       "key": "feature_branch",
       "shortLabel": "2.1 Branch",
-      "title": "2.1 — Create a Feature Branch",
-      "objective": "Initialize Git on main with an initial commit, then create and switch to a new branch feat/hello.",
-      "rationale": "Feature branches isolate new changes from main so teammates can review them cleanly.",
+      "title": "2.1 — Create Feature Branch (feat/hello)",
+      "objective": "Inside your existing Day 1 project/ repository (with venv/ and .git/ intact), create and switch to a new branch feat/hello.",
+      "rationale": "Feature branches let you build new features on top of your existing repository without destabilizing main.",
       "acceptanceCriteria": [
-        "Run git init -b main && git add . && git commit -m \"chore: init main\".",
+        "Day 1 venv/ and .git/ remain intact in project/.",
         "Run git checkout -b feat/hello.",
         "Active Git branch equals feat/hello."
       ],
       "commands": [
-        "git init -b main",
-        "git add .",
-        "git commit -m \"chore: init main\"",
-        "git checkout -b feat/hello"
+        "git checkout -b feat/hello",
+        "git branch --show-current"
       ],
-      "targetFile": "README.md"
+      "targetFile": "DAY_02_BRIEF.md"
     },
     {
       "id": "2.2",
       "key": "greet_function",
       "shortLabel": "2.2 greet()",
-      "title": "2.2 — Write greet(name) in app/hello.py",
-      "objective": "Create app/__init__.py and app/hello.py with a 2-line function greet(name: str) -> str.",
-      "rationale": "Organizing functions inside an app/ package keeps application code separate from tests.",
+      "title": "2.2 — Add greet(name) in app/hello.py",
+      "objective": "Add app/hello.py inside your existing app/ package with a 2-line function greet(name: str) -> str.",
+      "rationale": "Growing your app/ package cumulatively keeps modules organized alongside app/main.py.",
       "acceptanceCriteria": [
-        "Create app/__init__.py and app/hello.py.",
+        "app/__init__.py and app/hello.py exist.",
         "Implement def greet(name: str) -> str: return f\"Hello, {name}\"."
       ],
       "commands": [
-        "mkdir -p app",
-        "touch app/__init__.py app/hello.py"
+        "touch app/hello.py"
       ],
       "targetFile": "app/hello.py"
     },
@@ -44,16 +41,15 @@
       "id": "2.3",
       "key": "greet_test_commit",
       "shortLabel": "2.3 Test & Commit",
-      "title": "2.3 — Run 1 Unit Test & Commit",
-      "objective": "Create tests/test_hello.py with test_greet(), run pytest, and commit your work on feat/hello.",
+      "title": "2.3 — Add tests/test_hello.py, Run pytest & Commit",
+      "objective": "Create tests/test_hello.py with test_greet(), run pytest, and commit your changes on feat/hello.",
       "rationale": "Running pytest before committing ensures your feature branch passes automated checks.",
       "acceptanceCriteria": [
         "Create tests/test_hello.py with def test_greet(): assert greet(\"Aarav\") == \"Hello, Aarav\".",
-        "Run pytest and confirm it passes.",
+        "Run pytest tests/test_hello.py and confirm it passes.",
         "Commit all changes on feat/hello (clean working tree)."
       ],
       "commands": [
-        "mkdir -p tests",
         "pytest tests/test_hello.py -v",
         "git add .",
         "git commit -m \"feat: add greet function and test\""

@@ -7,16 +7,15 @@
       "id": "3.1",
       "key": "create_counter_files",
       "shortLabel": "3.1 Files",
-      "title": "3.1 — Create app/counter.py & tests/test_counter.py",
-      "objective": "Create app/__init__.py, app/counter.py, and tests/test_counter.py alongside the seeded notes.txt file.",
-      "rationale": "Consistent module and test file placement lets pytest discover and import your code automatically.",
+      "title": "3.1 — Add app/counter.py & tests/test_counter.py",
+      "objective": "Inside your cumulative project/ folder (alongside Day 1 & Day 2 files), add app/counter.py and tests/test_counter.py.",
+      "rationale": "Consistent module and test file placement lets pytest discover and run all project tests together.",
       "acceptanceCriteria": [
-        "Create app/__init__.py and app/counter.py.",
-        "Create tests/test_counter.py."
+        "Day 1 venv/ and .git/ remain intact in project/.",
+        "Create app/counter.py and tests/test_counter.py."
       ],
       "commands": [
-        "mkdir -p app tests",
-        "touch app/__init__.py app/counter.py tests/test_counter.py"
+        "touch app/counter.py tests/test_counter.py"
       ],
       "targetFile": "app/counter.py"
     },
@@ -41,17 +40,18 @@
       "id": "3.3",
       "key": "counter_test_commit",
       "shortLabel": "3.3 Test & Commit",
-      "title": "3.3 — Run 1 Unit Test & Commit",
-      "objective": "Add test_count_lines() in tests/test_counter.py, pass pytest, and make a Git commit.",
+      "title": "3.3 — Run pytest & Commit",
+      "objective": "Add test_count_lines() in tests/test_counter.py, pass pytest, and commit your changes in Git.",
       "rationale": "Combining a passing unit test with a clean Git commit completes the daily engineering workflow.",
       "acceptanceCriteria": [
         "Add def test_count_lines(): assert count_lines(\"one\\ntwo\") == 2 in tests/test_counter.py.",
-        "Run pytest and confirm it passes.",
-        "Initialize Git (if needed) and commit your changes."
+        "Run pytest tests/test_counter.py and confirm it passes.",
+        "Commit all changes in Git (clean working tree)."
       ],
       "commands": [
         "pytest tests/test_counter.py -v",
-        "git init && git add . && git commit -m \"feat: add count_lines and test\""
+        "git add .",
+        "git commit -m \"feat: add count_lines and test\""
       ],
       "targetFile": "tests/test_counter.py"
     }

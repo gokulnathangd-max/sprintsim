@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 DAY 02 — Branching & 2-Line greet() Function Gate
-Evaluates sequential sub-labs 2.1 -> 2.3 in the student's workspace directory.
+Evaluates sequential sub-labs 2.1 -> 2.3 inside the student's cumulative project/ workspace.
 """
 
 import importlib.util
@@ -24,7 +24,17 @@ def check(condition, message, hint=""):
 def main():
     print("=== DAY 02 BRANCHING & GREET (2.1 -> 2.3) — Auto-Check Gate ===\n")
 
-    # 2.1 — Create a Feature Branch
+    # 2.1 — Verify Day 1 venv + .git intact and active branch is feat/hello
+    venv_bins = [
+        os.path.join(WORKSPACE_DIR, "venv", "bin", "python"),
+        os.path.join(WORKSPACE_DIR, "venv", "bin", "python3"),
+        os.path.join(WORKSPACE_DIR, "venv", "Scripts", "python.exe"),
+        os.path.join(WORKSPACE_DIR, ".venv", "bin", "python"),
+        os.path.join(WORKSPACE_DIR, ".venv", "Scripts", "python.exe"),
+    ]
+    has_venv = any(os.path.isfile(p) for p in venv_bins)
+    check(has_venv, "2.1 Day 1 virtual environment (venv/) is intact.", "Ensure Day 1 venv/ exists.")
+
     has_git = os.path.isdir(os.path.join(WORKSPACE_DIR, ".git"))
     current_branch = ""
     if has_git:
@@ -33,10 +43,10 @@ def main():
     check(
         has_git and current_branch == "feat/hello",
         f'2.1 Active Git branch is "feat/hello" (got "{current_branch or "none"}").',
-        'Run: git init -b main && git add . && git commit -m "chore: init main" && git checkout -b feat/hello',
+        "Run: git checkout -b feat/hello",
     )
 
-    # 2.2 — Write greet(name) in app/hello.py
+    # 2.2 — Add app/hello.py with greet(name)
     hello_path = os.path.join(WORKSPACE_DIR, "app", "hello.py")
     init_path = os.path.join(WORKSPACE_DIR, "app", "__init__.py")
     greet_ok = False
@@ -53,7 +63,7 @@ def main():
     check(
         greet_ok,
         '2.2 app/hello.py defines greet(name) returning "Hello, Aarav" for greet("Aarav").',
-        'Create app/__init__.py and app/hello.py with: def greet(name: str) -> str: return f"Hello, {name}"',
+        'Create app/hello.py with: def greet(name: str) -> str: return f"Hello, {name}"',
     )
 
     # 2.3 — Run 1 Unit Test & Commit
