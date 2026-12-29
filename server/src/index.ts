@@ -12,9 +12,7 @@ try {
   // Ignore missing or unreadable .env in containerized environments
 }
 
-import { getDb, getDbPath } from './db.ts';
-import crypto from 'node:crypto';
-import os from 'node:os';
+import { getDb } from './db.ts';
 import { seedDemoData } from './seed.ts';
 import authRouter from './routes/auth.ts';
 import roomsRouter from './routes/rooms.ts';
@@ -42,35 +40,6 @@ export function createApp() {
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'SprintSim API' });
-  });
-
-  // TEMPORARY: One-time SQLite migration export endpoint (removed immediately after backup)
-  app.get('/api/admin/export-db', (req, res) => {
-    const provided = String(req.query.secret || '');
-    const expected = process.env.SPRINTSIM_SECRET || '';
-    const oneTime = '9f4c8e2a1b7d6035e8a4f2c91d0b7e63a5f8c2d1e9b4a7063c5e8f1a2b4d6e80';
-    const valid =
-      (expected.length > 0 && provided === expected) ||
-      (provided.length === oneTime.length &&
-        crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(oneTime)));
-    if (!valid) {
-      res.status(403).json({ error: 'Forbidden' });
-      return;
-    }
-    try {
-      const db = getDb();
-      db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
-      const tmpBackup = path.join(os.tmpdir(), `sprintsim_export_${Date.now()}.sqlite`);
-      if (fs.existsSync(tmpBackup)) fs.unlinkSync(tmpBackup);
-      db.exec(`VACUUM INTO '${tmpBackup.replace(/'/g, "''")}';`);
-      res.download(tmpBackup, 'sprintsim_backup.sqlite', () => {
-        try {
-          if (fs.existsSync(tmpBackup)) fs.unlinkSync(tmpBackup);
-        } catch {}
-      });
-    } catch (err) {
-      res.status(500).json({ error: String(err), dbPath: getDbPath() });
-    }
   });
 
   app.use('/api/auth', authRouter);
