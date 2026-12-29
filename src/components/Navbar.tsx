@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import {
   Command,
   Compass,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { ThemeToggle } from '../theme';
 import { BrandLogo } from './BrandLogo';
+import { SPRING_TACTILE } from './MotionPrimitives';
 import type { User } from '../types';
 
 interface NavbarProps {
@@ -108,15 +110,22 @@ export function Navbar({ user, onLogout, onOpenCommandPalette }: NavbarProps) {
               isCollapsed ? 'justify-center px-2' : 'gap-2.5 px-2.5'
             } py-2 rounded text-xs font-medium spring-transition ${
               isRooms
-                ? 'bg-subtle text-ink border border-hairline'
-                : 'text-ink-muted hover:text-ink hover:bg-inset border border-transparent'
+                ? 'text-ink'
+                : 'text-ink-muted hover:text-ink hover:bg-inset'
             }`}
           >
             {isRooms && (
-              <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r bg-[#2563EB]" />
+              <motion.span
+                layoutId="sidebar-active-pill"
+                transition={SPRING_TACTILE}
+                className="absolute inset-0 rounded bg-subtle border border-hairline"
+              />
             )}
-            <FolderKanban className="w-4 h-4 shrink-0" />
-            {!isCollapsed && <span>Project Rooms</span>}
+            {isRooms && (
+              <span className="relative z-10 w-0.5 h-4 rounded-r bg-[#2563EB] -ml-1" />
+            )}
+            <FolderKanban className="relative z-10 w-4 h-4 shrink-0" />
+            {!isCollapsed && <span className="relative z-10">Project Rooms</span>}
           </Link>
 
           <Link
@@ -127,15 +136,22 @@ export function Navbar({ user, onLogout, onOpenCommandPalette }: NavbarProps) {
               isCollapsed ? 'justify-center px-2' : 'gap-2.5 px-2.5'
             } py-2 rounded text-xs font-medium spring-transition ${
               isPaths
-                ? 'bg-subtle text-ink border border-hairline'
-                : 'text-ink-muted hover:text-ink hover:bg-inset border border-transparent'
+                ? 'text-ink'
+                : 'text-ink-muted hover:text-ink hover:bg-inset'
             }`}
           >
             {isPaths && (
-              <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r bg-[#2563EB]" />
+              <motion.span
+                layoutId="sidebar-active-pill"
+                transition={SPRING_TACTILE}
+                className="absolute inset-0 rounded bg-subtle border border-hairline"
+              />
             )}
-            <Compass className="w-4 h-4 shrink-0" />
-            {!isCollapsed && <span>Role Mastery Paths</span>}
+            {isPaths && (
+              <span className="relative z-10 w-0.5 h-4 rounded-r bg-[#2563EB] -ml-1" />
+            )}
+            <Compass className="relative z-10 w-4 h-4 shrink-0" />
+            {!isCollapsed && <span className="relative z-10">Role Mastery Paths</span>}
           </Link>
         </div>
       </div>

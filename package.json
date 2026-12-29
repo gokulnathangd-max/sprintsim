@@ -27,6 +27,7 @@
     "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
     "express": "^5.1.0",
+    "framer-motion": "^15.0.3",
     "lucide-react": "^0.511.0",
     "marked": "^18.4.4",
     "react": "^19.1.0",

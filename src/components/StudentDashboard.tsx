@@ -4,6 +4,7 @@ import { ArrowRight, Award, Calendar, ExternalLink, KeyRound, Users } from 'luci
 import { api } from '../api';
 import { formatShortDate } from '../constants';
 import { AnimatedCounter, SprintPulseHeatmap } from './EngineeringPrimitives';
+import { MagneticButton, RevealBlock, SpotlightCard } from './MotionPrimitives';
 import { RolePill } from './StatusPill';
 import type { IssuedBadge, RoomSummary, User } from '../types';
 
@@ -61,13 +62,13 @@ export function StudentDashboard({ user }: { user: User }) {
               className="pl-8 pr-3 py-2 w-48 text-xs font-semibold tracking-wider uppercase border rounded-lg tabular-nums"
             />
           </div>
-          <button
+          <MagneticButton
             type="submit"
             disabled={joining || inviteCode.trim().length !== 6}
-            className="btn-primary px-3.5 py-2 rounded-lg text-xs font-medium disabled:opacity-45"
+            className="btn-primary px-3.5 py-2 rounded-lg text-xs font-medium disabled:opacity-45 cursor-pointer"
           >
             {joining ? 'Joining...' : 'Join Room'}
-          </button>
+          </MagneticButton>
         </form>
       </div>
 
@@ -156,52 +157,55 @@ export function StudentDashboard({ user }: { user: User }) {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {rooms.map((room) => (
-              <Link
-                key={room.id}
-                to={`/rooms/${room.id}`}
-                className="tactile-card rounded-md p-5 flex flex-col justify-between gap-4"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2 mb-2">
-                      <span
-                        className={`px-2 py-0.5 rounded-md text-xs font-medium ${
-                          room.status === 'ACTIVE'
-                            ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                            : room.status === 'COMPLETED'
-                            ? 'bg-[#ECFDF5] text-[#047857]'
-                            : 'bg-[#FFFBEB] text-[#B45309]'
-                        }`}
-                      >
-                        {room.status === 'ACTIVE'
-                          ? 'In Progress'
-                          : room.status === 'COMPLETED'
-                          ? 'Completed'
-                          : 'Lobby'}
-                      </span>
-                      <RolePill role={room.myRole} />
+            {rooms.map((room, idx) => (
+              <RevealBlock key={room.id} delay={Math.min(idx * 0.05, 0.25)}>
+                <SpotlightCard className="tactile-card rounded-md h-full">
+                  <Link
+                    to={`/rooms/${room.id}`}
+                    className="p-5 flex flex-col justify-between gap-4 h-full"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-2 mb-2">
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-xs font-medium ${
+                              room.status === 'ACTIVE'
+                                ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                                : room.status === 'COMPLETED'
+                                ? 'bg-[#ECFDF5] text-[#047857]'
+                                : 'bg-[#FFFBEB] text-[#B45309]'
+                            }`}
+                          >
+                            {room.status === 'ACTIVE'
+                              ? 'In Progress'
+                              : room.status === 'COMPLETED'
+                              ? 'Completed'
+                              : 'Lobby'}
+                          </span>
+                          <RolePill role={room.myRole} />
+                        </div>
+                        <ArrowRight className="w-4 h-4 text-ink-faint shrink-0 mt-0.5" />
+                      </div>
+                      <h3 className="text-base font-semibold text-ink">{room.name}</h3>
+                      <p className="text-xs text-ink-muted mt-1.5 line-clamp-2 leading-relaxed">{room.scope}</p>
                     </div>
-                    <ArrowRight className="w-4 h-4 text-ink-faint shrink-0 mt-0.5" />
-                  </div>
-                  <h3 className="text-base font-semibold text-ink">{room.name}</h3>
-                  <p className="text-xs text-ink-muted mt-1.5 line-clamp-2 leading-relaxed">{room.scope}</p>
-                </div>
 
-                <div className="pt-3 border-t border-hairline flex flex-wrap items-center gap-4 text-xs text-ink-muted tabular-nums">
-                  <span>Mentor: {room.mentorName}</span>
-                  <span className="inline-flex items-center gap-1">
-                    <Users className="w-3.5 h-3.5" />
-                    {room.studentCount} Members
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Calendar className="w-3.5 h-3.5" />
-                    {room.status === 'LOBBY'
-                      ? `${room.durationDays} days`
-                      : `Day ${room.sprintDay} of ${room.durationDays}`}
-                  </span>
-                </div>
-              </Link>
+                    <div className="pt-3 border-t border-hairline flex flex-wrap items-center gap-4 text-xs text-ink-muted tabular-nums">
+                      <span>Mentor: {room.mentorName}</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Users className="w-3.5 h-3.5" />
+                        {room.studentCount} Members
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Calendar className="w-3.5 h-3.5" />
+                        {room.status === 'LOBBY'
+                          ? `${room.durationDays} days`
+                          : `Day ${room.sprintDay} of ${room.durationDays}`}
+                      </span>
+                    </div>
+                  </Link>
+                </SpotlightCard>
+              </RevealBlock>
             ))}
           </div>
         )}
