@@ -8,5 +8,6 @@ workspaces/
 .env
 .env.local
 *.log
+*.pem
 !lab_env/**/logs/*.log
 !lab_env/day_03/logs/app.log

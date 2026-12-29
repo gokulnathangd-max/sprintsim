@@ -11,6 +11,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3-pip \
     python3-pytest \
     && ln -sf /usr/bin/pip3 /usr/local/bin/pip \
+    && git config --system user.name "SprintSim Student" \
+    && git config --system user.email "student@sprintsim.io" \
+    && git config --system init.defaultBranch main \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
