@@ -1,0 +1,20 @@
+services:
+  sprintsim:
+    build: .
+    container_name: sprintsim
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3001"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "3001"
+      SPRINTSIM_DB_PATH: /app/data/sprintsim.db
+    volumes:
+      - ./data/workspaces:/app/workspaces
+      - ./data/db:/app/data
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
