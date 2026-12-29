@@ -4,6 +4,7 @@ import {
   ExternalLink,
   Filter,
   FolderCode,
+  GitBranch,
   Lock,
   Search,
   ShieldAlert,
@@ -97,9 +98,13 @@ export function KanbanBoard({
         )}
       </div>
 
-      {/* 6-Column Project Board */}
+      {/* 6-Column Gated Pipeline with Hairline Connector Tracks */}
       <div className="overflow-x-auto xl:overflow-visible pb-4">
-        <div className="grid grid-cols-6 gap-3 min-w-[1160px] xl:min-w-0">
+        <div className="relative grid grid-cols-6 gap-3 min-w-[1160px] xl:min-w-0">
+          <div
+            aria-hidden="true"
+            className="hidden xl:block absolute left-4 right-4 top-6 h-px bg-hairline pointer-events-none"
+          />
           {STAGES.map((stage, idx) => {
             const meta = STAGE_META[stage];
             const columnTickets = filteredTickets.filter((t) => t.stage === stage);
@@ -107,12 +112,12 @@ export function KanbanBoard({
             return (
               <div
                 key={stage}
-                className="bg-subtle/70 border border-hairline rounded-xl flex flex-col min-h-[500px]"
+                className="relative bg-subtle/70 border border-hairline rounded-md flex flex-col min-h-[500px]"
               >
-                <div className="p-3 border-b border-hairline bg-surface rounded-t-xl">
+                <div className="p-3 border-b border-hairline bg-surface rounded-t-md">
                   <div className="flex items-center justify-between gap-2">
                     <span
-                      className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold"
+                      className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono font-semibold"
                       style={{
                         color: theme === 'dark' ? meta.darkColor : meta.color,
                         backgroundColor: theme === 'dark' ? meta.darkBg : meta.bg,
@@ -120,7 +125,7 @@ export function KanbanBoard({
                     >
                       {idx + 1}. {meta.label}
                     </span>
-                    <span className="text-xs font-semibold text-ink-muted tabular-nums">
+                    <span className="text-xs font-mono font-semibold text-ink-muted tabular-nums">
                       {columnTickets.length}
                     </span>
                   </div>
@@ -129,24 +134,40 @@ export function KanbanBoard({
 
                 <div className="p-2.5 space-y-2.5 flex-1">
                   {columnTickets.length === 0 ? (
-                    <div className="py-10 px-3 text-center text-xs text-ink-faint">
+                    <div className="py-10 px-3 text-center text-xs font-mono text-ink-faint">
                       No tasks
                     </div>
                   ) : (
-                    columnTickets.map((ticket) => (
+                    columnTickets.map((ticket) => {
+                      const branchSlug = `feat/${ticket.ticketKey.toLowerCase()}`;
+                      const assigneeInitials = (ticket.assigneeName || 'U')
+                        .split(/\s+/)
+                        .slice(0, 2)
+                        .map((p) => p[0]?.toUpperCase() || '')
+                        .join('');
+                      const gateLabel =
+                        ticket.stage === 'CODE_REVIEW'
+                          ? 'Tech Lead Gate'
+                          : ticket.stage === 'QA_TESTING'
+                          ? 'QA Gate Required'
+                          : ticket.stage === 'READY_FOR_RELEASE'
+                          ? 'Release Gate'
+                          : null;
+
+                      return (
                       <div
                         key={ticket.id}
-                        className="bg-surface border border-hairline hover:border-strong rounded-lg p-3 transition-colors flex flex-col gap-2.5"
+                        className="tactile-card rounded-md p-3 flex flex-col gap-2.5"
                       >
                         <div onClick={() => onSelectTicket(ticket)} className="cursor-pointer space-y-1.5">
                           <div className="flex items-center justify-between gap-1.5">
-                            <span className="text-[11px] font-semibold text-ink-muted tabular-nums">
+                            <span className="text-[11px] font-mono font-semibold text-ink-muted tabular-nums">
                               {ticket.ticketKey}
                             </span>
                             <div className="flex items-center gap-1">
                               <PriorityBadge priority={ticket.priority} />
                               {ticket.isLocked && (
-                                <span title="Done & Locked" className="text-[#047857] bg-[#ECFDF5] p-0.5 rounded">
+                                <span title="Done & Locked" className="text-[#16A34A] bg-[#16A34A]/10 p-0.5 rounded">
                                   <Lock className="w-3 h-3" />
                                 </span>
                               )}
@@ -156,6 +177,19 @@ export function KanbanBoard({
                           <h4 className="text-xs font-semibold text-ink leading-snug hover:text-link">
                             {ticket.title}
                           </h4>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-inset border border-hairline text-[10px] font-mono text-ink-muted">
+                              <GitBranch className="w-2.5 h-2.5" />
+                              {branchSlug}
+                            </span>
+                            {gateLabel && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#D97706]/10 border border-[#D97706]/30 text-[10px] font-mono text-[#D97706]">
+                                <Lock className="w-2.5 h-2.5" />
+                                {gateLabel}
+                              </span>
+                            )}
+                          </div>
 
                           {(ticket.isChangeRequest ||
                             ticket.isStuck ||
@@ -183,8 +217,13 @@ export function KanbanBoard({
                           )}
 
                           <div className="flex items-center justify-between text-[11px] text-ink-muted pt-1">
-                            <span className="truncate">{ticket.assigneeName || 'Unassigned'}</span>
-                            <span className="tabular-nums shrink-0 ml-2">
+                            <span className="inline-flex items-center gap-1.5 min-w-0">
+                              <span className="w-4 h-4 rounded-sm bg-subtle border border-hairline text-[9px] font-mono font-semibold flex items-center justify-center shrink-0">
+                                {assigneeInitials}
+                              </span>
+                              <span className="truncate">{ticket.assigneeName || 'Unassigned'}</span>
+                            </span>
+                            <span className="font-mono tabular-nums shrink-0 ml-2">
                               {formatAgeHours(ticket.stageEnteredAt)}
                             </span>
                           </div>
@@ -300,7 +339,8 @@ export function KanbanBoard({
                           )}
                         </div>
                       </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </div>

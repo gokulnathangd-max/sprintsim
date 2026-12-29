@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Award, Calendar, ExternalLink, KeyRound, Users } from 'lucide-react';
 import { api } from '../api';
 import { formatShortDate } from '../constants';
+import { AnimatedCounter, SprintPulseHeatmap } from './EngineeringPrimitives';
 import { RolePill } from './StatusPill';
 import type { IssuedBadge, RoomSummary, User } from '../types';
 
@@ -76,6 +77,66 @@ export function StudentDashboard({ user }: { user: User }) {
         </div>
       )}
 
+      {/* Swiss-Grid Telemetry Strip + Live Sprint Pulse */}
+      {!loading && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 border border-hairline rounded-md bg-surface divide-y lg:divide-y-0 lg:divide-x divide-hairline">
+            <div className="p-4">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-ink-faint">
+                Active Sprints
+              </div>
+              <div className="text-xl font-bold text-ink mt-1">
+                <AnimatedCounter value={rooms.filter((r) => r.status === 'ACTIVE').length} />
+              </div>
+            </div>
+            <div className="p-4">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-ink-faint">
+                Joined Rooms
+              </div>
+              <div className="text-xl font-bold text-ink mt-1">
+                <AnimatedCounter value={rooms.length} />
+              </div>
+            </div>
+            <div className="p-4">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-ink-faint">
+                Current Wave
+              </div>
+              <div className="text-xl font-bold text-ink mt-1">
+                <AnimatedCounter
+                  value={Math.max(1, ...rooms.map((r) => r.sprintDay || 1))}
+                  suffix="/15"
+                />
+              </div>
+            </div>
+            <div className="p-4">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-ink-faint">
+                Verified Credentials
+              </div>
+              <div className="text-xl font-bold text-[#16A34A] mt-1">
+                <AnimatedCounter value={badges.length} />
+              </div>
+            </div>
+          </div>
+
+          <SprintPulseHeatmap
+            activeDays={Math.max(1, ...rooms.map((r) => r.sprintDay || 1))}
+            velocityValue={
+              rooms.length > 0
+                ? Math.min(
+                    100,
+                    Math.round(
+                      (rooms.reduce((acc, r) => acc + (r.sprintDay || 1), 0) /
+                        Math.max(1, rooms.reduce((acc, r) => acc + (r.durationDays || 15), 0))) *
+                        100
+                    )
+                  )
+                : 0
+            }
+            velocityLabel="Sprint Progress"
+          />
+        </div>
+      )}
+
       {/* My Rooms */}
       <section className="space-y-3">
         <h2 className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
@@ -99,7 +160,7 @@ export function StudentDashboard({ user }: { user: User }) {
               <Link
                 key={room.id}
                 to={`/rooms/${room.id}`}
-                className="bg-surface border border-hairline hover:border-strong rounded-xl p-5 transition-colors flex flex-col justify-between gap-4"
+                className="tactile-card rounded-md p-5 flex flex-col justify-between gap-4"
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">

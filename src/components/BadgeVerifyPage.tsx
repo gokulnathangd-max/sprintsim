@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Award, Check, CheckCircle2, Copy, ShieldCheck, ArrowLeft } from 'lucide-react';
+import { Check, CheckCircle2, Copy, ShieldCheck, ArrowLeft } from 'lucide-react';
 import { api } from '../api';
 import { formatShortDate } from '../constants';
 import { ThemeToggle } from '../theme';
@@ -58,18 +58,18 @@ export function BadgeVerifyPage() {
             <p className="text-xs text-ink-muted mt-1">{error || 'Invalid Verification ID.'}</p>
           </div>
         ) : (
-          <div className="bg-surface border-2 border-strong rounded-[4px] p-1.5">
-            <div className="border border-hairline rounded-[2px] overflow-hidden">
+          <div className="credential-frame rounded-[6px] p-[2px] shadow-sm">
+            <div className="bg-surface border border-hairline rounded-[4px] overflow-hidden">
               {/* Top Certificate Seal */}
               <div className="px-7 py-6 border-b border-hairline bg-inset flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div className="flex items-center gap-3.5">
-                  <div className="w-11 h-11 rounded-[4px] bg-[#ECFDF5] border border-[#A7F3D0] text-[#047857] flex items-center justify-center shrink-0">
-                    <Award className="w-6 h-6" />
+                  <div className="w-11 h-11 rounded-[4px] bg-[#16A34A]/10 border border-[#16A34A]/30 text-[#16A34A] flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-6 h-6" />
                   </div>
                   <div>
-                    <div className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider font-semibold text-[#047857]">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Verified Proof-of-Work Transcript
+                    <div className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider font-semibold text-[#16A34A]">
+                      <CheckCircle2 className="w-3.5 h-3.5 animate-check-draw" />
+                      Cryptographic Proof-of-Work Transcript • {badge.verificationId}
                     </div>
                     <h1 className="text-xl font-bold text-ink tracking-tight mt-0.5">{badge.badgeTitle}</h1>
                   </div>

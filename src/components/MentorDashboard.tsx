@@ -4,6 +4,7 @@ import { Plus, Users, AlertTriangle, Calendar, ArrowRight, X, CheckCircle2, Laye
 import { api } from '../api';
 import { COHORT_WAVES } from '../constants';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
+import { AnimatedCounter, SprintPulseHeatmap } from './EngineeringPrimitives';
 import type {
   CohortSummary,
   ProjectBlueprint,
@@ -138,6 +139,71 @@ export function MentorDashboard({ user }: { user: User }) {
           New Project Room
         </button>
       </div>
+
+      {/* Swiss-Grid Cohort Telemetry + Sprint Pulse */}
+      {!loading && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 border border-hairline rounded-md bg-surface divide-y lg:divide-y-0 lg:divide-x divide-hairline">
+            <div className="p-4">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-ink-faint">
+                Active Rooms
+              </div>
+              <div className="text-xl font-bold text-ink mt-1">
+                <AnimatedCounter value={activeRooms.length} />
+              </div>
+            </div>
+            <div className="p-4">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-ink-faint">
+                Total Enrolled
+              </div>
+              <div className="text-xl font-bold text-ink mt-1">
+                <AnimatedCounter value={rooms.reduce((sum, r) => sum + (r.studentCount || 0), 0)} />
+              </div>
+            </div>
+            <div className="p-4">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-ink-faint">
+                Lab Modules Cleared
+              </div>
+              <div className="text-xl font-bold text-[#16A34A] mt-1">
+                <AnimatedCounter value={labProgress.filter((l) => l.status === 'CLEARED').length} />
+              </div>
+            </div>
+            <div className="p-4">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-ink-faint">
+                Cohort Pass Rate
+              </div>
+              <div className="text-xl font-bold text-ink mt-1">
+                <AnimatedCounter
+                  value={
+                    labProgress.length > 0
+                      ? Math.round(
+                          (labProgress.filter((l) => l.status === 'CLEARED').length / labProgress.length) *
+                            100
+                        )
+                      : 0
+                  }
+                  suffix="%"
+                />
+              </div>
+            </div>
+          </div>
+
+          <SprintPulseHeatmap
+            title="Cohort Sprint Pulse"
+            subtitle="Live 15-Day Squad Delivery & Lab Gate Activity"
+            activeDays={Math.max(1, ...rooms.map((r) => r.sprintDay || 1))}
+            velocityValue={
+              labProgress.length > 0
+                ? Math.round(
+                    (labProgress.filter((l) => l.status === 'CLEARED').length / labProgress.length) *
+                      100
+                  )
+                : Math.min(100, activeRooms.length * 20)
+            }
+            velocityLabel="Cohort Pass Rate"
+          />
+        </div>
+      )}
 
       {/* Synchronized Cohort Wave Dashboards */}
       {cohorts.length > 0 && (

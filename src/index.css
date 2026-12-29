@@ -2,35 +2,41 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg-canvas: #f8fafc;
+  --bg-canvas: #fafafa;
   --bg-surface: #ffffff;
-  --bg-subtle: #f1f5f9;
-  --bg-inset: #f8fafc;
-  --border-hairline: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --ink-primary: #0f172a;
-  --ink-secondary: #334155;
-  --ink-muted: #64748b;
-  --ink-faint: #94a3b8;
-  --accent-bg: #0f172a;
+  --bg-subtle: #f4f4f5;
+  --bg-inset: #fafafa;
+  --border-hairline: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --ink-primary: #09090b;
+  --ink-secondary: #27272a;
+  --ink-muted: #52525b;
+  --ink-faint: #71717a;
+  --accent-bg: #2563eb;
   --accent-ink: #ffffff;
   --link-ink: #2563eb;
+  --status-pass: #16a34a;
+  --status-review: #d97706;
+  --status-blocked: #dc2626;
 }
 
 html.dark {
-  --bg-canvas: #090d16;
-  --bg-surface: #0f1523;
-  --bg-subtle: #182235;
-  --bg-inset: #0c111d;
-  --border-hairline: #1e293b;
-  --border-strong: #334155;
-  --ink-primary: #f8fafc;
-  --ink-secondary: #cbd5e1;
-  --ink-muted: #94a3b8;
-  --ink-faint: #64748b;
-  --accent-bg: #2563eb;
+  --bg-canvas: #09090b;
+  --bg-surface: #121215;
+  --bg-subtle: #18181b;
+  --bg-inset: #0e0e11;
+  --border-hairline: #27272a;
+  --border-strong: #3f3f46;
+  --ink-primary: #fafafa;
+  --ink-secondary: #e4e4e7;
+  --ink-muted: #a1a1aa;
+  --ink-faint: #71717a;
+  --accent-bg: #3b82f6;
   --accent-ink: #ffffff;
   --link-ink: #60a5fa;
+  --status-pass: #22c55e;
+  --status-review: #f59e0b;
+  --status-blocked: #ef4444;
 }
 
 @layer base {
@@ -40,6 +46,13 @@ html.dark {
     background-color: var(--bg-canvas);
     color: var(--ink-primary);
     -webkit-font-smoothing: antialiased;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
 
   button:not(:disabled),
@@ -56,7 +69,6 @@ html.dark {
     border-color: var(--border-hairline);
   }
 
-  /* Prevent Chrome/Edge autofill from painting bright white inputs in Dark Mode */
   input:-webkit-autofill,
   input:-webkit-autofill:hover,
   input:-webkit-autofill:focus,
@@ -119,12 +131,86 @@ html.dark {
   background-color: var(--accent-bg);
   color: var(--accent-ink);
   border: 1px solid var(--accent-bg);
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease;
 }
 .btn-primary:hover:not(:disabled) {
-  opacity: 0.9;
+  opacity: 0.92;
+}
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.985);
 }
 
-/* Night Mode surface & semantic overrides */
+/* Swiss-Grid Hairline Background */
+.swiss-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(161, 161, 170, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(161, 161, 170, 0.08) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Tactile Card & Ticket Physics */
+.tactile-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  transition:
+    border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tactile-card:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px -4px rgba(9, 9, 11, 0.08);
+}
+html.dark .tactile-card:hover {
+  box-shadow: 0 6px 16px -4px rgba(0, 0, 0, 0.45);
+}
+
+/* Spring-physics sliding indicator */
+.spring-transition {
+  transition: all 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Staggered row-by-row test-gate reveal */
+@keyframes gateRowIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.animate-gate-row {
+  animation: gateRowIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* SVG Checkmark Stroke Draw */
+@keyframes checkDraw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.animate-check-draw path,
+.animate-check-draw polyline {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: checkDraw 260ms cubic-bezier(0.22, 1, 0.36, 1) 60ms forwards;
+}
+
+/* Metallic Credential Border */
+.credential-frame {
+  background: linear-gradient(135deg, rgba(228, 228, 231, 0.7), rgba(161, 161, 170, 0.25), rgba(228, 228, 231, 0.7));
+}
+html.dark .credential-frame {
+  background: linear-gradient(135deg, rgba(63, 63, 70, 0.8), rgba(39, 39, 42, 0.4), rgba(63, 63, 70, 0.8));
+}
+
+/* Night Mode surface & legacy utility overrides */
 html.dark .bg-\[\#F8FAFC\] {
   background-color: var(--bg-canvas) !important;
 }
@@ -161,9 +247,9 @@ html.dark .hover\:bg-\[\#F1F5F9\]:hover {
   background-color: var(--bg-subtle) !important;
 }
 html.dark .bg-\[\#0F172A\].text-white {
-  background-color: #f8fafc !important;
-  color: #0f172a !important;
-  border-color: #f8fafc !important;
+  background-color: #fafafa !important;
+  color: #09090b !important;
+  border-color: #fafafa !important;
 }
 
 /* Semantic Status Pills in Night Mode */
@@ -232,9 +318,9 @@ html.dark .border-\[\#FECACA\] {
 .card-elevated {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-hairline);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 1px 2px rgba(9, 9, 11, 0.04);
 }
 
 html.dark .card-elevated {
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }

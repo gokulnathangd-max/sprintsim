@@ -28,6 +28,7 @@ import { oneDark } from '@codemirror/theme-one-dark';
 import { api } from '../api';
 import type { LabDayCurriculum, LabDaySummary, LabExerciseStatus, LabGateCheck, LabVscodeStatus, User } from '../types';
 import { AiAssistantPanel } from './AiAssistantPanel';
+import { AnimatedCounter } from './EngineeringPrimitives';
 
 interface VirtualLabViewProps {
   roomId: string;
@@ -575,7 +576,7 @@ export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps
               : 'bg-[#18181b] text-[#e4e4e7] border-[#27272a]'
           }`}
         >
-          Score: {score}/20
+          Score: <AnimatedCounter value={score} suffix="/20" />
         </span>
         {!vscodeStatus?.available && (
           <button
@@ -631,16 +632,18 @@ export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps
                     {gateError}
                   </div>
                 )}
-                {checks.map((chk) => (
-                  <div key={chk.id} className="p-2 rounded bg-[#1e1e1e] border border-[#27272a]">
+                {checks.map((chk, idx) => (
+                  <div
+                    key={chk.id}
+                    style={{ animationDelay: `${idx * 40}ms` }}
+                    className="animate-gate-row p-2 rounded bg-[#1e1e1e] border border-[#27272a]"
+                  >
                     <div className="flex items-start gap-2">
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold shrink-0 ${
-                          chk.passed ? 'bg-[#16A34A] text-white' : 'bg-[#DC2626] text-white'
-                        }`}
-                      >
-                        {chk.passed ? 'PASS' : 'FAIL'}
-                      </span>
+                      {chk.passed ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0 mt-0.5 animate-check-draw" />
+                      ) : (
+                        <XCircle className="w-3.5 h-3.5 text-[#DC2626] shrink-0 mt-0.5" />
+                      )}
                       <span className="text-[#e4e4e7]">{chk.detail}</span>
                     </div>
                     {!chk.passed && chk.hint && (
@@ -1002,14 +1005,15 @@ export function VirtualLabView({ roomId, activeWaveNumber }: VirtualLabViewProps
                       {gateError}
                     </div>
                   )}
-                  {checks.map((chk) => (
+                  {checks.map((chk, idx) => (
                     <div
                       key={chk.id}
-                      className="p-2 rounded bg-[#18181b] border border-[#27272a] text-xs space-y-1"
+                      style={{ animationDelay: `${idx * 40}ms` }}
+                      className="animate-gate-row p-2 rounded bg-[#18181b] border border-[#27272a] text-xs space-y-1"
                     >
                       <div className="flex items-start gap-2">
                         {chk.passed ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0 mt-0.5" />
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0 mt-0.5 animate-check-draw" />
                         ) : (
                           <XCircle className="w-3.5 h-3.5 text-[#DC2626] shrink-0 mt-0.5" />
                         )}

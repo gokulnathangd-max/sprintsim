@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useSe
 import { api } from './api';
 import { AuthPage } from './components/AuthPage';
 import { BadgeVerifyPage } from './components/BadgeVerifyPage';
+import { CommandPalette } from './components/CommandPalette';
 import { GuidedRoomPage } from './components/GuidedRoomPage';
 import { LearningPathsPage } from './components/LearningPathsPage';
 import { MentorDashboard } from './components/MentorDashboard';
@@ -31,7 +32,19 @@ function AppShell() {
   const { pathname } = useLocation();
   const [user, setUser] = useState<User | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const isFullScreenLab = pathname === '/lab' || /^\/rooms\/[^/]+\/lab\/\d+/.test(pathname);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const refreshUser = useCallback(() => {
     api.auth
@@ -67,7 +80,14 @@ function AppShell() {
             <AuthPage onAuthenticated={setUser} />
           ) : (
             <div className={isFullScreenLab ? 'w-screen h-screen overflow-hidden bg-[#0D1117]' : 'min-h-screen bg-canvas flex flex-col lg:flex-row'}>
-              {!isFullScreenLab && <Navbar user={user} onLogout={handleLogout} />}
+              {!isFullScreenLab && (
+                <Navbar
+                  user={user}
+                  onLogout={handleLogout}
+                  onOpenCommandPalette={() => setPaletteOpen(true)}
+                />
+              )}
+              <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
               <main className={isFullScreenLab ? 'w-full h-full' : 'flex-1 min-w-0'}>
                 <Routes>
                   <Route
