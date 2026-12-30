@@ -1148,10 +1148,6 @@ router.post('/:roomId/assign-role', requireMentor, (req: AuthedRequest, res) => 
     res.status(403).json({ error: 'Only the room Mentor can assign roles.' });
     return;
   }
-  if (room.status === 'COMPLETED') {
-    res.status(400).json({ error: 'Cannot change roles in a completed sprint.' });
-    return;
-  }
 
   const member = db
     .prepare(

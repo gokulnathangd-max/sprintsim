@@ -14,6 +14,7 @@ interface OversightViewProps {
   onAction: (ticket: Ticket, action: TransitionAction) => void;
   onReassignTicket: (ticketId: string, assigneeId: string | null) => Promise<void>;
   onRemoveStudent: (member: RoomMember) => void;
+  onAssignRole: (userId: string, role: EngineeringRole) => Promise<void>;
   onOpenCreateTicket: () => void;
   onAddStudent: (userId: string, role?: EngineeringRole) => Promise<{ ok: boolean; userId: string; role: string | null }>;
 }
@@ -28,6 +29,7 @@ export function OversightView({
   onAction,
   onReassignTicket,
   onRemoveStudent,
+  onAssignRole,
   onOpenCreateTicket,
   onAddStudent,
 }: OversightViewProps) {
@@ -239,6 +241,25 @@ export function OversightView({
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <RolePill role={m.currentRole} />
+                  <select
+                    aria-label={`Assign role for ${m.name}`}
+                    value={m.currentRole || ''}
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        onAssignRole(m.userId, e.target.value as EngineeringRole);
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded border border-hairline bg-inset text-[11px] font-medium text-ink cursor-pointer"
+                  >
+                    <option value="" disabled>
+                      Assign role...
+                    </option>
+                    {ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {ROLE_META[r].label}
+                      </option>
+                    ))}
+                  </select>
                   <button
                     type="button"
                     onClick={() => onRemoveStudent(m)}

@@ -275,25 +275,26 @@ export function RoomView({ user }: { user: User }) {
               </button>
             )}
 
+            {isMentor && (
+              <button
+                type="button"
+                onClick={() => setShowRotateModal(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-surface text-xs font-medium text-ink hover:bg-subtle"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                {room.status === 'ACTIVE' ? 'Rotate / Assign Roles' : 'Assign Roles'}
+              </button>
+            )}
+
             {isMentor && room.status === 'ACTIVE' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setShowRotateModal(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hairline bg-surface text-xs font-medium text-ink hover:bg-subtle"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Rotate Roles
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowCreateTicket(true)}
-                  className="btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Add Task
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => setShowCreateTicket(true)}
+                className="btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add Task
+              </button>
             )}
 
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-inset border border-hairline text-xs text-ink-muted tabular-nums">
@@ -610,6 +611,7 @@ export function RoomView({ user }: { user: User }) {
           onAction={handleTicketAction}
           onReassignTicket={(tid, assigneeId) => handleUpdateTicket(tid, { assigneeId })}
           onRemoveStudent={(member) => setMemberToRemove(member)}
+          onAssignRole={(uid, role) => handleAssignRole(uid, role)}
           onOpenCreateTicket={() => setShowCreateTicket(true)}
           onAddStudent={(userId, role) => api.rooms.addMember(room.id, { userId, role })}
         />

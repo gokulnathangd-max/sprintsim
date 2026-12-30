@@ -119,9 +119,16 @@ export function RotateRolesModal({
                 <select
                   disabled={busy}
                   value={m.currentRole || ''}
-                  onChange={(e) => handleSingleChange(m.userId, e.target.value as EngineeringRole)}
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      handleSingleChange(m.userId, e.target.value as EngineeringRole);
+                    }
+                  }}
                   className="px-3 py-1.5 text-xs font-medium border border-[#E2E8F0] rounded-md bg-white text-[#0F172A]"
                 >
+                  <option value="" disabled>
+                    Unassigned — Select role...
+                  </option>
                   {ROLES.map((r) => (
                     <option key={r} value={r}>
                       {ROLE_META[r].label}
