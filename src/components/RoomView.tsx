@@ -34,11 +34,12 @@ import { CrimsonPill, RolePill } from './StatusPill';
 import { TicketDrawer } from './TicketDrawer';
 import { TransitionModals, type ActiveTransitionModal } from './TransitionModals';
 import { VirtualLabView } from './VirtualLabView';
+import { MentorLabMatrix } from './MentorLabMatrix';
 import { WorkflowGuide } from './WorkflowGuide';
 import { SPRING_TACTILE } from './MotionPrimitives';
 import type { EngineeringRole, RoomDetail, RoomMember, Ticket, TransitionAction, User } from '../types';
 
-type RoomTab = 'board' | 'theory' | 'steps' | 'certification' | 'lab' | 'oversight' | 'performance';
+type RoomTab = 'board' | 'theory' | 'steps' | 'certification' | 'lab' | 'labProgress' | 'oversight' | 'performance';
 
 const MODAL_ACTIONS: TransitionAction[] = [
   'SUBMIT_FOR_REVIEW',
@@ -331,6 +332,11 @@ export function RoomView({ user }: { user: User }) {
                 ...(isMentor
                   ? [
                       {
+                        id: 'labProgress' as const,
+                        label: 'Lab Progress',
+                        icon: Layers,
+                      },
+                      {
                         id: 'oversight' as const,
                         label: 'Activity & Overrides',
                         icon: Activity,
@@ -591,6 +597,8 @@ export function RoomView({ user }: { user: User }) {
           }}
           onOpenAiWithQuestion={() => setShowRoomAi(true)}
         />
+      ) : activeTab === 'labProgress' && isMentor ? (
+        <MentorLabMatrix fixedRoomId={room.id} />
       ) : activeTab === 'oversight' && isMentor ? (
         <OversightView
           tickets={tickets}

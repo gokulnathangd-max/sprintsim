@@ -684,6 +684,162 @@ router.post('/join', (req: AuthedRequest, res) => {
   res.status(201).json({ roomId: room.id, status: room.status, alreadyMember: false });
 });
 
+router.get('/mentor/lab-matrix', requireMentor, (req: AuthedRequest, res) => {
+  const mentor = req.user!;
+  const db = getDb();
+
+  const availableDays = listAvailableLabDays();
+  const days = availableDays.map((d) => {
+    const curriculum = loadDayCurriculum(d.dayNumber);
+    return {
+      dayNumber: d.dayNumber,
+      title: curriculum.title || d.title,
+      moduleKey: curriculum.moduleKey,
+      steps: curriculum.exercises.map((ex) => ({ id: ex.id, title: ex.title })),
+    };
+  });
+
+  const roomRows = db
+    .prepare(
+      `SELECT id, name, invite_code, status, active_wave_number
+       FROM rooms
+       WHERE mentor_id = ?
+       ORDER BY created_at DESC`
+    )
+    .all(mentor.id) as {
+      id: string;
+      name: string;
+      invite_code: string;
+      status: 'LOBBY' | 'ACTIVE' | 'COMPLETED';
+      active_wave_number: number | null;
+    }[];
+
+  const rooms = roomRows.map((room) => {
+    const memberRows = db
+      .prepare(
+        `SELECT rm.user_id, rm.current_role, u.name, u.email
+         FROM room_members rm
+         JOIN users u ON u.id = rm.user_id
+         WHERE rm.room_id = ?
+         ORDER BY u.name ASC`
+      )
+      .all(room.id) as {
+        user_id: string;
+        current_role: EngineeringRole | null;
+        name: string;
+        email: string;
+      }[];
+
+    const progRows = db
+      .prepare(
+        `SELECT user_id, day_number, module_key, status, attempts, best_score, cleared_at, updated_at
+         FROM room_lab_progress
+         WHERE room_id = ?`
+      )
+      .all(room.id) as {
+        user_id: string;
+        day_number: number;
+        module_key: string;
+        status: 'LOCKED' | 'IN_PROGRESS' | 'CLEARED';
+        attempts: number;
+        best_score: number;
+        cleared_at: string | null;
+        updated_at: string;
+      }[];
+
+    const snapRows = db
+      .prepare(`SELECT user_id, updated_at FROM workspace_snapshots WHERE room_id = ?`)
+      .all(room.id) as { user_id: string; updated_at: string }[];
+    const snapMap = new Map(snapRows.map((s) => [s.user_id, s.updated_at]));
+
+    const students = memberRows.map((m) => {
+      const userProg = progRows.filter((p) => p.user_id === m.user_id);
+      const dayProgress: Record<
+        number,
+        {
+          status: 'CLEARED' | 'IN_PROGRESS' | 'NOT_STARTED';
+          score: number;
+          attempts: number;
+          clearedAt: string | null;
+          updatedAt: string | null;
+          steps: { id: string; status: 'CLEARED' | 'IN_PROGRESS' | 'LOCKED' }[];
+        }
+      > = {};
+
+      let lastActiveAt: string | null = snapMap.get(m.user_id) || null;
+
+      for (const day of days) {
+        const dayRows = userProg.filter((p) => p.day_number === day.dayNumber);
+        const dayPrefix = `DAY_${String(day.dayNumber).padStart(2, '0')}_STEP_${day.dayNumber}_`;
+        const mainRow =
+          dayRows.find((r) => r.module_key === day.moduleKey) ||
+          dayRows.find((r) => !r.module_key.startsWith('DAY_'));
+
+        const steps = day.steps.map((st, idx) => {
+          const stepKey = `${dayPrefix}${idx + 1}`;
+          const row = dayRows.find((r) => r.module_key === stepKey);
+          return {
+            id: st.id,
+            status: (row?.status || 'LOCKED') as 'CLEARED' | 'IN_PROGRESS' | 'LOCKED',
+          };
+        });
+
+        const clearedSteps = steps.filter((s) => s.status === 'CLEARED').length;
+        const anyActivity = dayRows.length > 0;
+        const overallStatus: 'CLEARED' | 'IN_PROGRESS' | 'NOT_STARTED' =
+          mainRow?.status === 'CLEARED' || (steps.length > 0 && clearedSteps === steps.length)
+            ? 'CLEARED'
+            : anyActivity
+            ? 'IN_PROGRESS'
+            : 'NOT_STARTED';
+
+        const maxScore = Math.max(
+          mainRow?.best_score || 0,
+          ...dayRows.map((r) => r.best_score || 0)
+        );
+        const totalAttempts = mainRow?.attempts || Math.max(0, ...dayRows.map((r) => r.attempts || 0));
+        const latestUpdate = dayRows.reduce<string | null>(
+          (acc, r) => (!acc || r.updated_at > acc ? r.updated_at : acc),
+          null
+        );
+        if (latestUpdate && (!lastActiveAt || latestUpdate > lastActiveAt)) {
+          lastActiveAt = latestUpdate;
+        }
+
+        dayProgress[day.dayNumber] = {
+          status: overallStatus,
+          score: overallStatus === 'CLEARED' ? Math.max(20, maxScore) : maxScore,
+          attempts: totalAttempts,
+          clearedAt: mainRow?.cleared_at || null,
+          updatedAt: latestUpdate,
+          steps,
+        };
+      }
+
+      return {
+        userId: m.user_id,
+        name: m.name,
+        email: m.email,
+        currentRole: m.current_role,
+        hasSnapshot: snapMap.has(m.user_id),
+        lastActiveAt,
+        days: dayProgress,
+      };
+    });
+
+    return {
+      id: room.id,
+      name: room.name,
+      inviteCode: room.invite_code,
+      status: room.status,
+      activeWaveNumber: room.active_wave_number || 1,
+      students,
+    };
+  });
+
+  res.json({ days, rooms });
+});
+
 router.get('/:roomId', (req: AuthedRequest, res) => {
   const user = req.user!;
   const roomId = String(req.params.roomId);
@@ -1543,6 +1699,35 @@ router.get('/:roomId/lab-progress', (req: AuthedRequest, res) => {
   res.json({ labProgress: rows });
 });
 
+router.get('/:roomId/lab-snapshot/:studentId', requireMentor, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const studentId = String(req.params.studentId);
+  const db = getDb();
+
+  const access = verifyRoomAccess(db, roomId, user.id, user.accountType);
+  if ('errorStatus' in access) {
+    res.status(access.errorStatus!).json({ error: access.error });
+    return;
+  }
+
+  const snap = db
+    .prepare(`SELECT files_json, updated_at FROM workspace_snapshots WHERE room_id = ? AND user_id = ?`)
+    .get(roomId, studentId) as { files_json: string; updated_at: string } | undefined;
+
+  if (!snap) {
+    res.json({ files: {}, updatedAt: null });
+    return;
+  }
+
+  try {
+    const files = JSON.parse(snap.files_json) as Record<string, string>;
+    res.json({ files, updatedAt: snap.updated_at });
+  } catch {
+    res.json({ files: {}, updatedAt: snap.updated_at });
+  }
+});
+
 router.get('/:roomId/lab-progress/my', (req: AuthedRequest, res) => {
   const user = req.user!;
   const roomId = String(req.params.roomId);
@@ -1573,6 +1758,35 @@ router.get('/:roomId/lab-progress/my', (req: AuthedRequest, res) => {
     }[];
 
   res.json({ labProgress: rows });
+});
+
+router.get('/:roomId/lab-snapshot/:studentId', requireMentor, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const roomId = String(req.params.roomId);
+  const studentId = String(req.params.studentId);
+  const db = getDb();
+
+  const access = verifyRoomAccess(db, roomId, user.id, user.accountType);
+  if ('errorStatus' in access) {
+    res.status(access.errorStatus!).json({ error: access.error });
+    return;
+  }
+
+  const snap = db
+    .prepare(`SELECT files_json, updated_at FROM workspace_snapshots WHERE room_id = ? AND user_id = ?`)
+    .get(roomId, studentId) as { files_json: string; updated_at: string } | undefined;
+
+  if (!snap) {
+    res.json({ files: {}, updatedAt: null });
+    return;
+  }
+
+  try {
+    const files = JSON.parse(snap.files_json) as Record<string, string>;
+    res.json({ files, updatedAt: snap.updated_at });
+  } catch {
+    res.json({ files: {}, updatedAt: snap.updated_at });
+  }
 });
 
 router.post('/:roomId/lab-progress/:dayNumber/:moduleKey', (req: AuthedRequest, res) => {

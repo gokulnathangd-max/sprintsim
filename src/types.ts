@@ -660,3 +660,43 @@ export interface DayTheoryLesson {
   };
   customizedByMentor?: boolean;
 }
+
+export interface MentorLabDayMeta {
+  dayNumber: number;
+  title: string;
+  moduleKey: string;
+  steps: { id: string; title: string }[];
+}
+
+export interface MentorLabStudentDayProgress {
+  status: 'CLEARED' | 'IN_PROGRESS' | 'NOT_STARTED';
+  score: number;
+  attempts: number;
+  clearedAt: string | null;
+  updatedAt: string | null;
+  steps: { id: string; status: 'CLEARED' | 'IN_PROGRESS' | 'LOCKED' }[];
+}
+
+export interface MentorLabStudentRow {
+  userId: string;
+  name: string;
+  email: string;
+  currentRole: EngineeringRole | null;
+  hasSnapshot: boolean;
+  lastActiveAt: string | null;
+  days: Record<number, MentorLabStudentDayProgress>;
+}
+
+export interface MentorLabRoomRow {
+  id: string;
+  name: string;
+  inviteCode: string;
+  status: 'LOBBY' | 'ACTIVE' | 'COMPLETED';
+  activeWaveNumber: number;
+  students: MentorLabStudentRow[];
+}
+
+export interface MentorLabMatrixResponse {
+  days: MentorLabDayMeta[];
+  rooms: MentorLabRoomRow[];
+}

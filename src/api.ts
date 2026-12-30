@@ -165,6 +165,12 @@ export const api = {
       }),
     labProgress: (roomId: string) =>
       request<{ labProgress: LabProgressEntry[] }>(`/api/rooms/${roomId}/lab-progress`),
+    mentorLabMatrix: () =>
+      request<import('./types').MentorLabMatrixResponse>('/api/rooms/mentor/lab-matrix'),
+    mentorStudentSnapshot: (roomId: string, studentId: string) =>
+      request<{ files: Record<string, string>; updatedAt: string | null }>(
+        `/api/rooms/${roomId}/lab-snapshot/${studentId}`
+      ),
     labProgressMy: (roomId: string) =>
       request<{ labProgress: LabProgressEntry[] }>(`/api/rooms/${roomId}/lab-progress/my`),
     labProgressUpdate: (

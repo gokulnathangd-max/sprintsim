@@ -6,6 +6,7 @@ import { api } from '../api';
 import { COHORT_WAVES } from '../constants';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { SprintPulseHeatmap } from './EngineeringPrimitives';
+import { MentorLabMatrix } from './MentorLabMatrix';
 import { AnimatedCounter, EASE_APPLE, SpotlightCard } from './MotionPrimitives';
 import type {
   CohortSummary,
@@ -455,109 +456,13 @@ export function MentorDashboard({ user }: { user: User }) {
         </section>
       )}
 
-      {/* Virtual Lab Progress */}
+      {/* Virtual Lab Progress (All Rooms × All Days Matrix) */}
       {activeRooms.length > 0 && (
-        <section className="space-y-4">
+        <section className="space-y-3">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-            Virtual Lab Progress
+            Virtual Lab Progress (All Rooms &amp; Students)
           </h2>
-          <div className="bg-surface border border-hairline rounded-xl p-5">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-              <label className="text-xs font-medium text-ink-muted">Room</label>
-              <select
-                value={selectedRoomForLab}
-                onChange={(e) => setSelectedRoomForLab(e.target.value)}
-                className="px-3 py-2 text-xs font-medium border rounded-lg bg-surface"
-              >
-                {activeRooms.map((room) => (
-                  <option key={room.id} value={room.id}>
-                    {room.name} ({room.inviteCode})
-                  </option>
-                ))}
-              </select>
-              <span className="text-xs text-ink-muted">
-                Day 1: Concept → Stub → Gate → Review
-              </span>
-            </div>
-
-            {labProgress.length === 0 ? (
-              <div className="text-sm text-ink-muted text-center py-8">
-                No lab progress recorded yet. Students complete Day 1 modules in the
-                Virtual Lab to appear here.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm border-collapse">
-                  <thead>
-                    <tr className="border-b border-hairline text-[10px] uppercase text-ink-muted">
-                      <th className="text-left pb-2 pr-4">Student</th>
-                      {['concept_block', 'guided_stub', 'auto_check_gate', 'quick_review'].map((m) => (
-                        <th key={m} className="text-left pb-2 pr-4 w-16">
-                          {m.replace(/_/g, ' ')}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <motion.tbody
-                    initial={reduced ? undefined : 'hidden'}
-                    animate="show"
-                    variants={{
-                      hidden: {},
-                      show: { transition: { staggerChildren: 0.04 } },
-                    }}
-                  >
-                    {Array.from(
-                      new Set(labProgress.map((l) => `${l.userId}|${l.name}|${l.email}`))
-                    ).map((key) => {
-                      const [userId, name, email] = key.split('|');
-                      const studentRows = labProgress.filter((l) => l.userId === userId);
-                      const getStatus = (moduleKey: string) => {
-                        const row = studentRows.find((l) => l.moduleKey === moduleKey);
-                        return row ? row.status : 'LOCKED';
-                      };
-                      return (
-                        <motion.tr
-                          key={userId}
-                          variants={
-                            reduced
-                              ? undefined
-                              : {
-                                  hidden: { opacity: 0, y: 6 },
-                                  show: { opacity: 1, y: 0, transition: { duration: 0.2, ease: EASE_APPLE } },
-                                }
-                          }
-                          className="border-b border-hairline hover:bg-subtle"
-                        >
-                          <td className="py-3 pr-4 text-xs text-ink">
-                            <div className="font-medium">{name}</div>
-                            <div className="text-[10px] text-ink-muted">{email}</div>
-                          </td>
-                          {['concept_block', 'guided_stub', 'auto_check_gate', 'quick_review'].map(
-                            (m) => {
-                              const status = getStatus(m);
-                              const color =
-                                status === 'CLEARED'
-                                  ? 'bg-[#ECFDF5] text-[#047857]'
-                                : status === 'IN_PROGRESS'
-                                  ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                                  : 'bg-[#F3F4F6] text-[#6B7280]';
-                              return (
-                                <td key={m} className="py-3 pr-4">
-                                  <span className={`px-2 py-1 rounded text-[10px] font-medium ${color}`}>
-                                    {status === 'CLEARED' ? '✓ Cleared' : status === 'IN_PROGRESS' ? 'In Progress' : 'Locked'}
-                                  </span>
-                                </td>
-                              );
-                            }
-                          )}
-                        </motion.tr>
-                      );
-                    })}
-                  </motion.tbody>
-                </table>
-              </div>
-            )}
-          </div>
+          <MentorLabMatrix />
         </section>
       )}
 
